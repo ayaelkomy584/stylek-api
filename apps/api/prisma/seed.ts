@@ -339,6 +339,26 @@ async function main() {
     }
   }
 
+  // Each fixture business runs on a 14-day trial of the monthly plan, so the
+  // subscription screen has something real to show.
+  const monthlyPlan = await prisma.subscriptionPlan.findUnique({ where: { code: 'monthly' } });
+  if (monthlyPlan) {
+    for (const business of [businessA, businessB]) {
+      const running = await prisma.businessSubscription.findFirst({ where: { businessId: business.id } });
+      if (!running) {
+        await prisma.businessSubscription.create({
+          data: {
+            businessId: business.id,
+            planId: monthlyPlan.id,
+            status: 'trialing',
+            trialEndsAt: new Date(Date.now() + 14 * 86_400_000),
+            priceLockedEgp: monthlyPlan.priceEgp,
+          },
+        });
+      }
+    }
+  }
+
   // Ratings and offers so the app's top-rated and offers sections have content.
   // Every row is labelled demo data, exactly like the branches themselves.
   const branchRatings: { branchId: string; average: string; count: number }[] = [
