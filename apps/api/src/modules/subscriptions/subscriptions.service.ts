@@ -16,10 +16,163 @@ export class SubscriptionsService {
     private readonly audit: AuditService,
   ) {}
 
-  plans() {
-    return this.prisma.subscriptionPlan.findMany({
+  /**
+   * The three plans a business can buy. Each row carries the price, the monthly
+   * equivalent (price divided by the months it covers) and which one is best
+   * value per month, so the app never has to do that arithmetic itself.
+   */
+  async plans() {
+    const rows = await this.prisma.subscriptionPlan.findMany({
       where: { isActive: true },
       orderBy: { durationMonths: 'asc' },
+    });
+    const shaped = rows.map((plan) => {
+      const price = Number(plan.priceEgp);
+      const months = plan.durationMonths;
+      return {
+        code: plan.code,
+        nameAr: plan.nameAr,
+        durationMonths: months,
+        priceEgp: price,
+        monthlyEquivalentEgp: Number((price / months).toFixed(2)),
+        isLaunchOffer: plan.isLaunchOffer,
+        launchPriceEgp: plan.launchPriceEgp == null ? null : Number(plan.launchPriceEgp),
+      };
+    });
+    const cheapest = shaped.reduce((best, row) => (best == null || row.monthlyEquivalentEgp < best.monthlyEquivalentEgp ? row : best), null as null | (typeof shaped)[number]);
+    return shaped.map((row) => ({ ...row, isBestValue: cheapest ? row.code === cheapest.code : false }));
+  }
+
+  /** One subscription per business. Status is computed so an expired one never reads as active. */
+  async forBusiness(access: Access, businessId: string) {
+    const business = await this.prisma.business.findUnique({ where: { id: businessId }, select: { id: true } });
+    if (!business) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Unknown business' });
+    this.access.assertBusiness(access, businessId);
+    const row = await this.prisma.businessSubscription.findFirst({
+      where: { businessId },
+      orderBy: { createdAt: 'desc' },
+      include: { plan: true },
+    });
+    if (!row) return { businessId, status: 'none' as const, plan: null, trialEndsAt: null, endsAt: null, daysLeft: null };
+    const now = new Date();
+    const ends = row.status === 'trialing' ? row.trialEndsAt : row.endsAt;
+    const expired = ends != null && ends.getTime() <= now.getTime();
+    const status = expired ? 'expired' : row.status;
+    return {
+      businessId,
+      status,
+      plan: {
+        code: row.plan.code,
+        nameAr: row.plan.nameAr,
+        durationMonths: row.plan.durationMonths,
+        priceEgp: Number(row.plan.priceEgp),
+        monthlyEquivalentEgp: Number((Number(row.plan.priceEgp) / row.plan.durationMonths).toFixed(2)),
+      },
+      trialEndsAt: row.trialEndsAt,
+      startedAt: row.startedAt,
+      endsAt: row.endsAt,
+      daysLeft: ends == null ? null : Math.max(0, Math.ceil((ends.getTime() - now.getTime()) / 86_400_000)),
+      paymentRoute: row.paymentRoute,
+      paymentReference: row.paymentReference,
+      activatedAt: row.activatedAt,
+    };
+  }
+
+  /**
+   * Platform staff mark a business paid after a bank or wallet transfer. The
+   * reference is stored as given; nothing here moves money.
+   */
+  async activateBusiness(
+    actorId: string,
+    access: Access,
+    businessId: string,
+    dto: { planCode: string; paymentRoute: 'bank_transfer' | 'wallet' | 'cash' | 'other'; paymentReference: string; note?: string },
+  ) {
+    this.access.assertPlatform(access);
+    const plan = await this.prisma.subscriptionPlan.findUnique({ where: { code: dto.planCode } });
+    if (!plan || !plan.isActive) throw new NotFoundException({ code: 'PLAN_NOT_FOUND', message: 'Unknown or inactive plan' });
+    const business = await this.prisma.business.findUnique({ where: { id: businessId }, select: { id: true } });
+    if (!business) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Unknown business' });
+
+    const now = new Date();
+    const endsAt = new Date(now);
+    endsAt.setMonth(endsAt.getMonth() + plan.durationMonths);
+
+    const current = await this.prisma.businessSubscription.findFirst({ where: { businessId }, orderBy: { createdAt: 'desc' } });
+    const row = await this.prisma.$transaction(async (tx) => {
+      const saved = current
+        ? await tx.businessSubscription.update({
+            where: { id: current.id },
+            data: {
+              planId: plan.id,
+              status: 'active',
+              startedAt: now,
+              endsAt,
+              priceLockedEgp: plan.priceEgp,
+              activatedAt: now,
+              activatedBy: actorId,
+              paymentRoute: dto.paymentRoute,
+              paymentReference: dto.paymentReference,
+              note: dto.note ?? null,
+            },
+          })
+        : await tx.businessSubscription.create({
+            data: {
+              businessId,
+              planId: plan.id,
+              status: 'active',
+              startedAt: now,
+              endsAt,
+              priceLockedEgp: plan.priceEgp,
+              activatedAt: now,
+              activatedBy: actorId,
+              paymentRoute: dto.paymentRoute,
+              paymentReference: dto.paymentReference,
+              note: dto.note ?? null,
+            },
+          });
+      await this.audit.log(tx, {
+        actorUserId: actorId,
+        action: 'business.subscription.activate',
+        entityType: 'business',
+        entityId: businessId,
+        businessId,
+        after: {
+          planCode: plan.code,
+          status: saved.status,
+          endsAt: saved.endsAt,
+          paymentRoute: dto.paymentRoute,
+          paymentReference: dto.paymentReference,
+        },
+      });
+      return saved;
+    });
+
+    return {
+      businessId,
+      status: row.status,
+      planCode: plan.code,
+      startedAt: row.startedAt,
+      endsAt: row.endsAt,
+      paymentRoute: row.paymentRoute,
+      paymentReference: row.paymentReference,
+    };
+  }
+
+  /** A brand new business starts on a 14-day trial of the monthly plan. */
+  async startTrial(tx: Prisma.TransactionClient, businessId: string) {
+    const plan = await tx.subscriptionPlan.findUnique({ where: { code: 'monthly' } });
+    if (!plan) return null;
+    const now = new Date();
+    const trialEndsAt = new Date(now.getTime() + 14 * 86_400_000);
+    return tx.businessSubscription.create({
+      data: {
+        businessId,
+        planId: plan.id,
+        status: 'trialing',
+        trialEndsAt,
+        priceLockedEgp: plan.priceEgp,
+      },
     });
   }
 

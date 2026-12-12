@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { BusinessStatus } from '@prisma/client';
-import { IsEnum, IsIn, IsOptional, IsString, Length, MinLength } from 'class-validator';
+import { IsEnum, IsIn, IsInt, IsOptional, IsString, Length, Max, Min, MinLength } from 'class-validator';
 import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
 import { Permissions } from '../../common/decorators/permissions.decorator';
 import { PaginationQueryDto, page } from '../../common/dto/pagination.dto';
@@ -17,6 +17,26 @@ class CreateBusinessDto {
   @IsString()
   @Length(7, 20)
   phone!: string;
+
+  @IsOptional()
+  @IsIn(['barber', 'women_salon', 'makeup_artist', 'care_beauty'])
+  activityType?: 'barber' | 'women_salon' | 'makeup_artist' | 'care_beauty';
+
+  @IsOptional()
+  @IsString()
+  @Length(2, 120)
+  ownerName?: string;
+
+  @IsOptional()
+  @IsString()
+  @Length(7, 20)
+  ownerPhone?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(500)
+  staffCount?: number;
 }
 
 class UpdateBusinessDto {
@@ -29,6 +49,26 @@ class UpdateBusinessDto {
   @IsString()
   @Length(7, 20)
   phone?: string;
+
+  @IsOptional()
+  @IsIn(['barber', 'women_salon', 'makeup_artist', 'care_beauty'])
+  activityType?: 'barber' | 'women_salon' | 'makeup_artist' | 'care_beauty';
+
+  @IsOptional()
+  @IsString()
+  @Length(2, 120)
+  ownerName?: string;
+
+  @IsOptional()
+  @IsString()
+  @Length(7, 20)
+  ownerPhone?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(500)
+  staffCount?: number;
 
 }
 
@@ -59,8 +99,12 @@ export class BusinessesController {
   constructor(private readonly businesses: BusinessesService) {}
 
   @Post('businesses')
-  @Permissions(PERMISSIONS.businessCreate)
-  @ApiOperation({ summary: 'Register a business. It starts in pending_review and the caller becomes its owner.' })
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Register a business. It starts in pending_review on a 14-day trial and the caller becomes its owner.',
+    description:
+      'Open to any signed-in account, because a new business account has no role yet: ownership is what grants it. Capped at 3 businesses per owner.',
+  })
   create(@CurrentUser() user: RequestUser, @Body() dto: CreateBusinessDto) {
     return this.businesses.create(user.id, dto);
   }

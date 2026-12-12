@@ -46,7 +46,7 @@ export class OtpService {
   async requestFor(
     phone: string,
     purpose: OtpPurpose,
-    options: { allowUnknownUser?: boolean } = {},
+    options: { allowUnknownUser?: boolean; email?: string; accountType?: 'customer' | 'business' } = {},
   ) {
     const user = await this.prisma.user.findUnique({ where: { phone } });
     if (!options.allowUnknownUser && (!user || user.deletedAt)) {
@@ -72,14 +72,19 @@ export class OtpService {
     const challenge = await this.prisma.otpChallenge.create({
       data: {
         phone,
+        email: options.email ?? user?.email ?? null,
+        accountType: options.accountType ?? 'customer',
         codeHash: hashCode(code),
         purpose,
         expiresAt: new Date(Date.now() + OTP_TTL_SECONDS * 1000),
       },
     });
 
+    // Codes go to e-mail now. The phone stays the login identity, but it is no
+    // longer where the code is delivered.
+    const target = options.email ?? user?.email ?? null;
     const result = await this.delivery.send({
-      to: phone,
+      to: target ?? phone,
       subject: 'رمز التحقق من ستايلك',
       body: `رمز التحقق الخاص بك هو ${code}. صالح لمدة ${OTP_TTL_SECONDS / 60} دقائق.`,
       code,

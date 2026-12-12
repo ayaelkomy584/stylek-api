@@ -1,8 +1,9 @@
 import { Body, Controller, Get, Param, Post, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { IsString } from 'class-validator';
+import { IsIn, IsOptional, IsString, Length, MinLength } from 'class-validator';
 import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
 import { Permissions } from '../../common/decorators/permissions.decorator';
+import { Public } from '../../common/decorators/public.decorator';
 import type { Access } from '../../common/types/access.types';
 import { PERMISSIONS } from '../rbac/permissions';
 import { SubscriptionsService } from './subscriptions.service';
@@ -12,16 +13,56 @@ class AssignSubscriptionDto {
   planCode!: string;
 }
 
+class ActivateBusinessSubscriptionDto {
+  @IsString()
+  planCode!: string;
+
+  @IsIn(['bank_transfer', 'wallet', 'cash', 'other'])
+  paymentRoute!: 'bank_transfer' | 'wallet' | 'cash' | 'other';
+
+  @IsString()
+  @Length(3, 120)
+  paymentReference!: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  note?: string;
+}
+
 @ApiTags('subscriptions')
 @ApiBearerAuth('access-token')
 @Controller()
 export class SubscriptionsController {
   constructor(private readonly subscriptions: SubscriptionsService) {}
 
+  @Public()
   @Get('subscription-plans')
-  @ApiOperation({ summary: 'Active subscription plans and launch prices' })
+  @ApiOperation({ summary: 'Active plans with price, monthly equivalent and best-value flag' })
   plans() {
     return this.subscriptions.plans();
+  }
+
+  @Get('businesses/:businessId/subscription')
+  @Permissions(PERMISSIONS.subscriptionRead)
+  @ApiOperation({ summary: 'Current subscription of a business: trial, active or expired, with days left' })
+  forBusiness(@Param('businessId') businessId: string, @Req() req: { access: Access }) {
+    return this.subscriptions.forBusiness(req.access, businessId);
+  }
+
+  @Post('platform/businesses/:businessId/subscription/activate')
+  @Permissions(PERMISSIONS.subscriptionManage)
+  @ApiOperation({
+    summary: 'Activate a business after a bank or wallet transfer (platform staff only)',
+    description: 'Records the route and the transfer reference. It does not move money and never sees a card.',
+  })
+  activateBusiness(
+    @CurrentUser() user: RequestUser,
+    @Param('businessId') businessId: string,
+    @Body() dto: ActivateBusinessSubscriptionDto,
+    @Req() req: { access: Access },
+  ) {
+    return this.subscriptions.activateBusiness(user.id, req.access, businessId, dto);
   }
 
   @Get('branches/:branchId/subscription')

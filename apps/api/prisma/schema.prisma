@@ -110,6 +110,43 @@ enum PaymentChannel {
   @@map("payment_channel")
 }
 
+enum AccountType {
+  customer
+  business
+
+  @@map("account_type")
+}
+
+enum Gender {
+  male
+  female
+  unspecified
+
+  @@map("gender")
+}
+
+/// What the business does. Mirrors the public category codes so discovery and
+/// the signup form agree on one vocabulary.
+enum ActivityType {
+  barber
+  women_salon
+  makeup_artist
+  care_beauty
+
+  @@map("activity_type")
+}
+
+/// How a business paid for its subscription. The platform only records what it
+/// was told; it never moves money and never sees a card.
+enum PaymentRoute {
+  bank_transfer
+  wallet
+  cash
+  other
+
+  @@map("payment_route")
+}
+
 enum SlotStatus {
   open
   held
@@ -198,6 +235,12 @@ model User {
   phoneVerifiedAt DateTime?  @map("phone_verified_at") @db.Timestamptz(6)
   email           String?    @unique @db.VarChar(255)
   fullName        String     @map("full_name") @db.VarChar(120)
+  firstName       String?    @map("first_name") @db.VarChar(60)
+  lastName        String?    @map("last_name") @db.VarChar(60)
+  gender          Gender?    @default(unspecified)
+  dateOfBirth     DateTime?  @map("date_of_birth") @db.Date
+  accountType     AccountType @default(customer) @map("account_type")
+  inviteCode      String?    @map("invite_code") @db.VarChar(40)
   status          UserStatus @default(active)
   avatarBytes       Bytes?   @map("avatar_bytes")
   avatarContentType String?  @map("avatar_content_type") @db.VarChar(40)
@@ -247,6 +290,10 @@ model RefreshToken {
 model OtpChallenge {
   id        String     @id @default(uuid()) @db.Uuid
   phone     String     @db.VarChar(20)
+  /// Where the code was actually sent. Codes go to e-mail now; phone stays the login identity.
+  email     String?    @map("email") @db.VarChar(255)
+  /// What the person said they were signing up as, carried from request to verify.
+  accountType AccountType @default(customer) @map("account_type")
   codeHash  String     @map("code_hash") @db.VarChar(255)
   purpose   OtpPurpose
   attempts  Int        @default(0)
@@ -331,6 +378,15 @@ model Business {
   reviewedBy      String?        @map("reviewed_by") @db.Uuid
   reviewedAt      DateTime?      @map("reviewed_at") @db.Timestamptz(6)
   rejectionReason String?        @map("rejection_reason") @db.Text
+  activityType    ActivityType?  @map("activity_type")
+  ownerName       String?        @map("owner_name") @db.VarChar(120)
+  ownerPhone      String?        @map("owner_phone") @db.VarChar(20)
+  staffCount      Int?           @map("staff_count")
+  /// Private ID card photo. Bytes live here and are only ever served to the
+  /// owner and platform admins, never through a public URL.
+  idCardBytes       Bytes?       @map("id_card_bytes")
+  idCardContentType String?      @map("id_card_content_type") @db.VarChar(40)
+  idCardUpdatedAt   DateTime?    @map("id_card_updated_at") @db.Timestamptz(6)
   avatarBytes       Bytes?       @map("avatar_bytes")
   avatarContentType String?      @map("avatar_content_type") @db.VarChar(40)
   avatarUpdatedAt   DateTime?    @map("avatar_updated_at") @db.Timestamptz(6)
@@ -341,6 +397,7 @@ model Business {
   branches Branch[]
   userRoles UserRole[]
   auditLogs AuditLog[]
+  subscriptions BusinessSubscription[]
 
   @@index([status])
   @@index([ownerUserId])
@@ -670,6 +727,33 @@ model Payment {
   @@map("payments")
 }
 
+/// One subscription per business (not per branch): the business is what the
+/// owner pays for. status uses the same vocabulary as branch subscriptions.
+model BusinessSubscription {
+  id                  String             @id @default(uuid()) @db.Uuid
+  businessId          String             @map("business_id") @db.Uuid
+  planId              String             @map("plan_id") @db.Uuid
+  status              SubscriptionStatus @default(trialing)
+  trialEndsAt         DateTime?          @map("trial_ends_at") @db.Timestamptz(6)
+  startedAt           DateTime?          @map("started_at") @db.Timestamptz(6)
+  endsAt              DateTime?          @map("ends_at") @db.Timestamptz(6)
+  priceLockedEgp      Decimal?           @map("price_locked_egp") @db.Decimal(10, 2)
+  activatedAt         DateTime?          @map("activated_at") @db.Timestamptz(6)
+  activatedBy         String?            @map("activated_by") @db.Uuid
+  paymentRoute        PaymentRoute?      @map("payment_route")
+  paymentReference    String?            @map("payment_reference") @db.VarChar(120)
+  note                String?            @db.Text
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  business Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  plan     SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([businessId, status])
+  @@index([endsAt])
+  @@map("business_subscriptions")
+}
+
 model SubscriptionPlan {
   id             String   @id @default(uuid()) @db.Uuid
   code           String   @unique @db.VarChar(40)
@@ -684,6 +768,7 @@ model SubscriptionPlan {
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   subscriptions BranchSubscription[]
+  businessSubscriptions BusinessSubscription[]
 
   @@map("subscription_plans")
 }

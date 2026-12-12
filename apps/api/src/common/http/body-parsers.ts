@@ -8,5 +8,7 @@ import { raw } from 'express';
  */
 export function applyRawBodyParsers(app: INestApplication): void {
   app.use('/api/businesses/:id/avatar', raw({ type: () => true, limit: '3mb' }));
+  // ID card photos are larger than an avatar and arrive the same way.
+  app.use('/api/businesses/:id/id-card', raw({ type: () => true, limit: '6mb' }));
   app.use('/api/users/me/avatar', raw({ type: () => true, limit: '3mb' }));
 }

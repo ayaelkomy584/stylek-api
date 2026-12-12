@@ -1,9 +1,10 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { BusinessStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AccessService } from '../rbac/access.service';
 import { AuditService } from '../audit/audit.service';
 import type { Access } from '../../common/types/access.types';
+import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 
 @Injectable()
 export class BusinessesService {
@@ -11,15 +12,34 @@ export class BusinessesService {
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
     private readonly audit: AuditService,
+    private readonly subscriptions: SubscriptionsService,
   ) {}
 
-  async create(actorId: string, dto: { nameAr: string; phone: string }) {
+  async create(
+    actorId: string,
+    dto: {
+      nameAr: string;
+      phone: string;
+      activityType?: 'barber' | 'women_salon' | 'makeup_artist' | 'care_beauty';
+      ownerName?: string;
+      ownerPhone?: string;
+      staffCount?: number;
+    },
+  ) {
+    const owned = await this.prisma.business.count({ where: { ownerUserId: actorId } });
+    if (owned >= 3) {
+      throw new ForbiddenException({ code: 'BUSINESS_LIMIT', message: 'One account can register up to 3 businesses' });
+    }
     return this.prisma.$transaction(async (tx) => {
       const business = await tx.business.create({
         data: {
           ownerUserId: actorId,
           nameAr: dto.nameAr,
           phone: dto.phone,
+          activityType: dto.activityType ?? null,
+          ownerName: dto.ownerName ?? null,
+          ownerPhone: dto.ownerPhone ?? null,
+          staffCount: dto.staffCount ?? null,
           status: BusinessStatus.pending_review,
           submittedAt: new Date(),
         },
@@ -29,6 +49,7 @@ export class BusinessesService {
       await tx.userRole.create({
         data: { userId: actorId, roleId: ownerRole.id, businessId: business.id, grantedBy: actorId },
       });
+      await this.subscriptions.startTrial(tx, business.id);
       await this.audit.log(tx, {
         actorUserId: actorId,
         action: 'business.create',
@@ -77,7 +98,19 @@ export class BusinessesService {
     };
   }
 
-  async update(actorId: string, access: Access, id: string, dto: { nameAr?: string; phone?: string }) {
+  async update(
+    actorId: string,
+    access: Access,
+    id: string,
+    dto: {
+      nameAr?: string;
+      phone?: string;
+      activityType?: 'barber' | 'women_salon' | 'makeup_artist' | 'care_beauty';
+      ownerName?: string;
+      ownerPhone?: string;
+      staffCount?: number;
+    },
+  ) {
     const before = await this.prisma.business.findUnique({ where: { id } });
     if (!before) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Unknown business' });
     this.access.assertBusiness(access, id);
@@ -89,8 +122,8 @@ export class BusinessesService {
         entityType: 'business',
         entityId: id,
         businessId: id,
-        before: { nameAr: before.nameAr, phone: before.phone },
-        after: { nameAr: after.nameAr, phone: after.phone },
+        before: { nameAr: before.nameAr, phone: before.phone, activityType: before.activityType },
+        after: { nameAr: after.nameAr, phone: after.phone, activityType: after.activityType },
       });
       return after;
     });

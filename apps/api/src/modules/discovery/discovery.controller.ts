@@ -38,6 +38,32 @@ export class DiscoveryController {
   }
 
   @Public()
+  @Get('top-rated')
+  @ApiOperation({ summary: 'Top rated branches, best rating first, then most rated' })
+  topRated(@Query() q: DiscoveryQueryDto) {
+    return this.discovery.topRated({
+      lat: q.lat,
+      lng: q.lng,
+      limit: q.limit ?? 20,
+      offset: q.offset ?? 0,
+    });
+  }
+
+  @Public()
+  @Get('offers')
+  @ApiOperation({
+    summary: 'Offers and ads feed',
+    description: 'Text plus a price. No image is returned: offers never carry images.',
+  })
+  offers(@Query() q: DiscoveryQueryDto, @Query('branchId') branchId?: string) {
+    return this.discovery.offersFeed({
+      limit: q.limit ?? 20,
+      offset: q.offset ?? 0,
+      branchId: branchId || undefined,
+    });
+  }
+
+  @Public()
   @Get('categories')
   @ApiOperation({ summary: 'Categories shown in the app' })
   categories() {

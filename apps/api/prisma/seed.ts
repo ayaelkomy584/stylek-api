@@ -339,6 +339,78 @@ async function main() {
     }
   }
 
+  // Ratings and offers so the app's top-rated and offers sections have content.
+  // Every row is labelled demo data, exactly like the branches themselves.
+  const branchRatings: { branchId: string; average: string; count: number }[] = [
+    { branchId: branchA1.id, average: '4.80', count: 32 },
+    { branchId: branchA2.id, average: '4.50', count: 18 },
+    { branchId: branchB1.id, average: '4.90', count: 41 },
+  ];
+  for (const row of branchRatings) {
+    await prisma.branch.update({
+      where: { id: row.branchId },
+      data: { ratingAverage: row.average, ratingCount: row.count },
+    });
+  }
+
+  const offerFixtures: {
+    branchId: string;
+    businessId: string;
+    titleAr: string;
+    descriptionAr: string;
+    type: 'percent' | 'fixed';
+    value: string;
+    days: number;
+  }[] = [
+    {
+      branchId: branchA1.id,
+      businessId: businessA.id,
+      titleAr: `${FIXTURE_TAG} خصم 20% على قص الشعر`,
+      descriptionAr: 'عرض تجريبي على قص الشعر أيام الأحد والثلاثاء.',
+      type: 'percent',
+      value: '20',
+      days: 14,
+    },
+    {
+      branchId: branchA1.id,
+      businessId: businessA.id,
+      titleAr: `${FIXTURE_TAG} ميكب عرايس بسعر مخفض`,
+      descriptionAr: 'عرض تجريبي: خصم 150 جنيه على ميكب العرايس.',
+      type: 'fixed',
+      value: '150',
+      days: 21,
+    },
+    {
+      branchId: branchB1.id,
+      businessId: businessB.id,
+      titleAr: `${FIXTURE_TAG} جلسة ليزر بخصم 25%`,
+      descriptionAr: 'عرض تجريبي على جلسات الليزر حتى نهاية الشهر.',
+      type: 'percent',
+      value: '25',
+      days: 30,
+    },
+  ];
+  for (const offer of offerFixtures) {
+    const existing = await prisma.offer.findFirst({ where: { branchId: offer.branchId, titleAr: offer.titleAr } });
+    const now = new Date();
+    const data = {
+      businessId: offer.businessId,
+      branchId: offer.branchId,
+      titleAr: offer.titleAr,
+      descriptionAr: offer.descriptionAr,
+      discountType: offer.type,
+      discountValue: offer.value,
+      startsAt: new Date(now.getTime() - 86_400_000),
+      endsAt: new Date(now.getTime() + offer.days * 86_400_000),
+      isActive: true,
+    };
+    if (existing) {
+      await prisma.offer.update({ where: { id: existing.id }, data });
+    } else {
+      await prisma.offer.create({ data });
+    }
+  }
+
   const counts = {
     users: await prisma.user.count(),
     businesses: await prisma.business.count(),

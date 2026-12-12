@@ -183,6 +183,65 @@ export class DiscoveryService {
     };
   }
 
+  /** Top rated branches as their own endpoint, so the app can page them without the whole home payload. */
+  async topRated(query: { lat?: number; lng?: number; limit: number; offset: number }) {
+    const origin = query.lat != null && query.lng != null ? { lat: query.lat, lng: query.lng } : undefined;
+    const rows = await this.prisma.branch.findMany({
+      where: { status: 'active', business: { status: 'approved' }, ratingCount: { gt: 0 } },
+      include: this.include,
+      orderBy: [{ ratingAverage: 'desc' }, { ratingCount: 'desc' }],
+      take: query.limit,
+      skip: query.offset,
+    });
+    return rows.map((row) => this.shape(row, origin));
+  }
+
+  /**
+   * The offers and ads feed. Offers are text plus a price: the payload carries no
+   * image field at all, by design.
+   */
+  async offersFeed(query: { limit: number; offset: number; branchId?: string }) {
+    const rows = await this.prisma.offer.findMany({
+      where: {
+        isActive: true,
+        endsAt: { gte: new Date() },
+        ...(query.branchId ? { branchId: query.branchId } : {}),
+        branch: { status: 'active', business: { status: 'approved' } },
+      },
+      orderBy: [{ endsAt: 'asc' }],
+      take: query.limit,
+      skip: query.offset,
+      include: {
+        branch: {
+          select: {
+            id: true,
+            nameAr: true,
+            city: true,
+            area: true,
+            business: { select: { id: true, nameAr: true } },
+          },
+        },
+      },
+    });
+    return rows.map((offer) => ({
+      id: offer.id,
+      titleAr: offer.titleAr,
+      descriptionAr: offer.descriptionAr,
+      discountType: offer.discountType,
+      discountValue: Number(offer.discountValue),
+      startsAt: offer.startsAt,
+      endsAt: offer.endsAt,
+      branch: {
+        id: offer.branch.id,
+        nameAr: offer.branch.nameAr,
+        city: offer.branch.city,
+        area: offer.branch.area,
+        businessId: offer.branch.business?.id ?? null,
+        businessName: offer.branch.business?.nameAr ?? null,
+      },
+    }));
+  }
+
   categories() {
     return this.prisma.category.findMany({
       where: { isActive: true },

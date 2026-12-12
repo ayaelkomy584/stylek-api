@@ -17,34 +17,81 @@ export class AccountsService {
     private readonly audit: AuditService,
   ) {}
 
-  async requestSignupCode(rawPhone: string) {
+  /**
+   * Signup starts with an e-mail address: the code goes there now, while the
+   * phone stays the identity the account signs in with.
+   */
+  async requestSignupCode(rawPhone: string, input: { email: string; accountType?: 'customer' | 'business' }) {
     const phone = normalisePhone(rawPhone);
     const existing = await this.prisma.user.findUnique({ where: { phone } });
     if (existing && !existing.deletedAt) {
       throw new ConflictException({ code: 'PHONE_TAKEN', message: 'This phone number already has an account' });
     }
-    return this.otp.requestFor(phone, 'signup', { allowUnknownUser: true });
+    const email = input.email.trim().toLowerCase();
+    const emailTaken = await this.prisma.user.findFirst({ where: { email, deletedAt: null } });
+    if (emailTaken) {
+      throw new ConflictException({ code: 'EMAIL_TAKEN', message: 'This e-mail already has an account' });
+    }
+    return this.otp.requestFor(phone, 'signup', {
+      allowUnknownUser: true,
+      email,
+      accountType: input.accountType ?? 'customer',
+    });
   }
 
-  async verifySignup(input: { phone: string; code: string; fullName: string; email?: string }): Promise<TokenPair> {
+  async verifySignup(input: {
+    phone: string;
+    code: string;
+    firstName: string;
+    lastName: string;
+    gender?: 'male' | 'female' | 'unspecified';
+    dateOfBirth?: string;
+    inviteCode?: string;
+  }): Promise<TokenPair> {
     const phone = normalisePhone(input.phone);
     const existing = await this.prisma.user.findUnique({ where: { phone } });
     if (existing && !existing.deletedAt) {
       throw new ConflictException({ code: 'PHONE_TAKEN', message: 'This phone number already has an account' });
     }
+    // The address the code was sent to is the one the account keeps: it was proven.
+    const challenge = await this.prisma.otpChallenge.findFirst({
+      where: { phone, purpose: 'signup', consumedAt: null },
+      orderBy: { createdAt: 'desc' },
+      select: { email: true, accountType: true },
+    });
     await this.otp.consume(phone, 'signup', input.code);
+    const email = challenge?.email ?? null;
+    const accountType = challenge?.accountType ?? 'customer';
+    const fullName = `${input.firstName.trim()} ${input.lastName.trim()}`.trim();
 
     const user = await this.prisma.$transaction(async (tx) => {
       const created = existing
         ? await tx.user.update({
             where: { id: existing.id },
-            data: { deletedAt: null, fullName: input.fullName, email: input.email ?? null, phoneVerifiedAt: new Date() },
+            data: {
+              deletedAt: null,
+              fullName,
+              firstName: input.firstName,
+              lastName: input.lastName,
+              gender: input.gender ?? 'unspecified',
+              dateOfBirth: input.dateOfBirth ? new Date(input.dateOfBirth) : null,
+              inviteCode: input.inviteCode ?? null,
+              email,
+              accountType,
+              phoneVerifiedAt: new Date(),
+            },
           })
         : await tx.user.create({
             data: {
               phone,
-              fullName: input.fullName,
-              email: input.email ?? null,
+              fullName,
+              firstName: input.firstName,
+              lastName: input.lastName,
+              gender: input.gender ?? 'unspecified',
+              dateOfBirth: input.dateOfBirth ? new Date(input.dateOfBirth) : null,
+              inviteCode: input.inviteCode ?? null,
+              email,
+              accountType,
               phoneVerifiedAt: new Date(),
             },
           });
@@ -135,7 +182,22 @@ export class AccountsService {
   async getProfile(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, phone: true, email: true, fullName: true, status: true, locale: true, createdAt: true, avatarUpdatedAt: true },
+      select: {
+        id: true,
+        phone: true,
+        email: true,
+        fullName: true,
+        firstName: true,
+        lastName: true,
+        gender: true,
+        dateOfBirth: true,
+        accountType: true,
+        inviteCode: true,
+        status: true,
+        locale: true,
+        createdAt: true,
+        avatarUpdatedAt: true,
+      },
     });
     if (!user) throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'Unknown user' });
     const { avatarUpdatedAt, ...rest } = user;

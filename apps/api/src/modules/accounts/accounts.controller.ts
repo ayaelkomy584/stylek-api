@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { IsEmail, IsOptional, IsString, Length, MinLength } from 'class-validator';
+import { IsEmail, IsIn, IsISO8601, IsOptional, IsString, Length, MinLength } from 'class-validator';
 import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { AccountsService } from './accounts.service';
@@ -9,6 +9,14 @@ class SignupRequestDto {
   @IsString()
   @MinLength(7)
   phone!: string;
+
+  /** Required now: the verification code goes to this address. */
+  @IsEmail()
+  email!: string;
+
+  @IsOptional()
+  @IsIn(['customer', 'business'])
+  accountType?: 'customer' | 'business';
 }
 
 class SignupVerifyDto {
@@ -21,12 +29,25 @@ class SignupVerifyDto {
   code!: string;
 
   @IsString()
-  @Length(2, 120)
-  fullName!: string;
+  @Length(2, 60)
+  firstName!: string;
+
+  @IsString()
+  @Length(2, 60)
+  lastName!: string;
 
   @IsOptional()
-  @IsEmail()
-  email?: string;
+  @IsIn(['male', 'female', 'unspecified'])
+  gender?: 'male' | 'female' | 'unspecified';
+
+  @IsOptional()
+  @IsISO8601()
+  dateOfBirth?: string;
+
+  @IsOptional()
+  @IsString()
+  @Length(2, 40)
+  inviteCode?: string;
 }
 
 class UpdateProfileDto {
@@ -64,11 +85,12 @@ export class AccountsController {
   @Public()
   @Post('auth/register/request')
   @ApiOperation({
-    summary: 'Start signup: send a code to a phone that has no account yet',
-    description: 'Free delivery only: the console channel in development, e-mail when SMTP is configured.',
+    summary: 'Start signup: send the verification code to an e-mail address',
+    description:
+      'The e-mail is required and is where the code goes. The phone stays the login identity. The console channel echoes the code in development when SMTP is not configured.',
   })
   requestSignup(@Body() dto: SignupRequestDto) {
-    return this.accounts.requestSignupCode(dto.phone);
+    return this.accounts.requestSignupCode(dto.phone, { email: dto.email, accountType: dto.accountType });
   }
 
   @Public()
