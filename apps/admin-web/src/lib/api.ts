@@ -157,8 +157,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ phone, code }),
     }),
-  devLogin: (phone: string) =>
-    call<{ accessToken: string; refreshToken: string }>('/auth/dev-login', {
+  demoLogin: (phone: string) =>
+    call<{ accessToken: string; refreshToken: string }>('/auth/demo-login', {
       method: 'POST',
       body: JSON.stringify({ phone }),
     }),

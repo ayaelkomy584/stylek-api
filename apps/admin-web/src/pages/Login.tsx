@@ -48,7 +48,7 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await api.devLogin(demoPhone);
+      const res = await api.demoLogin(demoPhone);
       setToken(res.accessToken);
       onSignedIn();
     } catch (e) {
