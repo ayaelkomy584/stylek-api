@@ -193,6 +193,8 @@ export type Plan = {
   monthlyEquivalentEgp: number;
   isLaunchOffer: boolean;
   launchPriceEgp: number | null;
+  payablePriceEgp: number;
+  payableMonthlyEquivalentEgp: number;
   isBestValue: boolean;
 };
 

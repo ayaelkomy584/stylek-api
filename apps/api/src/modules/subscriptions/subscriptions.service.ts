@@ -29,6 +29,11 @@ export class SubscriptionsService {
     const shaped = rows.map((plan) => {
       const price = Number(plan.priceEgp);
       const months = plan.durationMonths;
+      const launch = plan.launchPriceEgp == null ? null : Number(plan.launchPriceEgp);
+      // What a customer pays today is the launch price while it exists. Every
+      // per-month figure the app shows is derived from that, never from the
+      // full price, so the two never disagree.
+      const payable = launch ?? price;
       return {
         code: plan.code,
         nameAr: plan.nameAr,
@@ -36,10 +41,15 @@ export class SubscriptionsService {
         priceEgp: price,
         monthlyEquivalentEgp: Number((price / months).toFixed(2)),
         isLaunchOffer: plan.isLaunchOffer,
-        launchPriceEgp: plan.launchPriceEgp == null ? null : Number(plan.launchPriceEgp),
+        launchPriceEgp: launch,
+        payablePriceEgp: payable,
+        payableMonthlyEquivalentEgp: Number((payable / months).toFixed(2)),
       };
     });
-    const cheapest = shaped.reduce((best, row) => (best == null || row.monthlyEquivalentEgp < best.monthlyEquivalentEgp ? row : best), null as null | (typeof shaped)[number]);
+    const cheapest = shaped.reduce(
+      (best, row) => (best == null || row.payableMonthlyEquivalentEgp < best.payableMonthlyEquivalentEgp ? row : best),
+      null as null | (typeof shaped)[number],
+    );
     return shaped.map((row) => ({ ...row, isBestValue: cheapest ? row.code === cheapest.code : false }));
   }
 

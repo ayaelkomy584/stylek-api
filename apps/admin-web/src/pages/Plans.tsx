@@ -52,7 +52,10 @@ export default function PlansPage() {
   return (
     <>
       <h2>الأسعار</h2>
-      <p className="sub">الأسعار محفوظة في قاعدة البيانات، وأي تغيير هنا يظهر في التطبيق وفي لوحة الأسعار فورًا بدون إعادة نشر.</p>
+      <p className="sub">
+        الأسعار محفوظة في قاعدة البيانات، وأي تغيير هنا يظهر في التطبيق فورًا بدون إعادة نشر. «المعادل الشهري المدفوع» هو الرقم اللي يظهر في التطبيق:
+        سعر الإطلاق مقسومًا على عدد الشهور، ولو مفيش سعر إطلاق يبقى السعر الكامل.
+      </p>
       {error && <p className="error">{error}</p>}
       {done && <p className="hint">{done}</p>}
       <div className="card">
@@ -63,7 +66,8 @@ export default function PlansPage() {
               <th>المدة</th>
               <th>السعر (ج)</th>
               <th>سعر الإطلاق (ج)</th>
-              <th>المعادل الشهري</th>
+              <th>المعادل الشهري المدفوع</th>
+              <th>المعادل بالسعر الكامل</th>
               <th>الأفضل</th>
               <th />
             </tr>
@@ -88,7 +92,13 @@ export default function PlansPage() {
                     onChange={(e) => setDraft({ ...draft, [p.code]: { ...draft[p.code], launch: e.target.value } })}
                   />
                 </td>
-                <td>{p.monthlyEquivalentEgp} ج</td>
+                <td>
+                  <strong>{p.payableMonthlyEquivalentEgp} ج</strong>
+                  <div className="hint" style={{ fontSize: 11 }}>
+                    {p.launchPriceEgp != null ? `من ${p.payablePriceEgp} ج بعد الخصم` : 'السعر الكامل'}
+                  </div>
+                </td>
+                <td className="hint">{p.monthlyEquivalentEgp} ج</td>
                 <td>{p.isBestValue ? <span className="badge gold">الأفضل</span> : ''}</td>
                 <td>
                   <button
@@ -102,7 +112,7 @@ export default function PlansPage() {
                 </td>
               </tr>
             ))}
-            {plans.length === 0 && !error && <tr><td colSpan={7} className="hint">لا توجد خطط</td></tr>}
+            {plans.length === 0 && !error && <tr><td colSpan={8} className="hint">لا توجد خطط</td></tr>}
           </tbody>
         </table>
       </div>
