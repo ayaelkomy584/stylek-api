@@ -57,7 +57,10 @@ describe('Phase 4 booking engine', () => {
     expect(body.slots.length).toBeGreaterThan(0);
     const first = body.slots[0];
     expect(first.available).toBe(true);
-    expect(first.startsAt).toContain('T10:00');
+    // 10:00 is the branch's own clock; the instant behind it is UTC and its
+    // offset depends on the season, so the test asserts the wall clock.
+    expect(first.localTime).toBe('10:00');
+    expect(first.localDate).toBe(date);
   });
 
   it('creates a pending appointment that holds the slot', async () => {

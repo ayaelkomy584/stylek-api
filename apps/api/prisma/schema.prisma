@@ -77,6 +77,7 @@ enum BookingType {
 
 enum BookingStatus {
   pending
+  deposit_pending
   confirmed
   approaching
   in_service
@@ -87,6 +88,26 @@ enum BookingStatus {
   expired
 
   @@map("booking_status")
+}
+
+enum DepositStatus {
+  not_required
+  awaiting_transfer
+  transfer_claimed
+  received
+  not_received
+
+  @@map("deposit_status")
+}
+
+/// Where a branch receives a deposit. The app only ever displays these; it never moves money.
+enum PaymentChannel {
+  vodafone_cash
+  instapay
+  bank_transfer
+  other
+
+  @@map("payment_channel")
 }
 
 enum SlotStatus {
@@ -338,6 +359,9 @@ model Branch {
   lat               Decimal?     @db.Decimal(9, 6)
   lng               Decimal?     @db.Decimal(9, 6)
   status            BranchStatus @default(draft)
+  /// IANA zone the branch lives in. Opening hours are wall-clock times here,
+  /// so slot maths must use this zone, never a fixed offset.
+  timezone          String       @default("Africa/Cairo") @db.VarChar(64)
   acceptingBookings Boolean      @default(false) @map("accepting_bookings")
   ratingAverage     Decimal?     @map("rating_average") @db.Decimal(3, 2)
   pendingHoldMinutes   Int      @default(15) @map("pending_hold_minutes")
@@ -360,6 +384,7 @@ model Branch {
   offers        Offer[]
   reviews       Review[]
   payments      Payment[]
+  paymentDetails BranchPaymentDetail[]
   complaints    Complaint[]
   subscriptions BranchSubscription[]
   favorites     Favorite[]
@@ -507,6 +532,10 @@ model Booking {
   slotId          String?       @map("slot_id") @db.Uuid
   priceSnapshot   Decimal?      @map("price_snapshot") @db.Decimal(10, 2)
   depositAmount   Decimal?      @map("deposit_amount") @db.Decimal(10, 2)
+  depositStatus   DepositStatus @default(not_required) @map("deposit_status")
+  depositClaimedAt DateTime?    @map("deposit_claimed_at") @db.Timestamptz(6)
+  depositReceivedAt DateTime?   @map("deposit_received_at") @db.Timestamptz(6)
+  depositReceivedBy String?     @map("deposit_received_by") @db.Uuid
   policySnapshot  Json?         @map("policy_snapshot")
   idempotencyKey  String?       @map("idempotency_key") @db.VarChar(80)
   confirmedAt     DateTime?     @map("confirmed_at") @db.Timestamptz(6)
@@ -532,6 +561,27 @@ model Booking {
   @@index([customerUserId])
   @@index([slotId])
   @@map("bookings")
+}
+
+/// The branch's own receiving details for deposits. Stored as text only: no card data,
+/// no account numbers the app could charge, nothing the platform can act on.
+model BranchPaymentDetail {
+  id           String         @id @default(uuid()) @db.Uuid
+  branchId     String         @map("branch_id") @db.Uuid
+  channel      PaymentChannel
+  label        String         @db.VarChar(80)
+  accountValue String         @map("account_value") @db.VarChar(120)
+  holderName   String?        @map("holder_name") @db.VarChar(120)
+  instructions String?        @db.Text
+  isActive     Boolean        @default(true) @map("is_active")
+  sortOrder    Int            @default(0) @map("sort_order")
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([branchId, isActive])
+  @@map("branch_payment_details")
 }
 
 model AppointmentSlot {

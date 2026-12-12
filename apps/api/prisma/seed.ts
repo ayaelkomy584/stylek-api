@@ -307,6 +307,38 @@ async function main() {
     });
   }
 
+  // Deposit fixtures. Without a service that asks for a deposit and a branch that
+  // publishes where to send it, the deposit screens have nothing to show and the
+  // flow cannot be exercised at all. Every value here is fake and labelled.
+  const depositServices: { branchId: string; nameAr: string; type: 'fixed' | 'percent'; value: string }[] = [
+    { branchId: branchA1.id, nameAr: 'ميكب عرايس', type: 'percent', value: '25' },
+    { branchId: branchA1.id, nameAr: 'تسريحة عرايس', type: 'fixed', value: '200' },
+    { branchId: branchA2.id, nameAr: 'حلاقة شعر', type: 'fixed', value: '20' },
+    { branchId: branchB1.id, nameAr: 'ليزر', type: 'fixed', value: '100' },
+  ];
+  for (const service of depositServices) {
+    await prisma.service.updateMany({
+      where: { branchId: service.branchId, nameAr: service.nameAr },
+      data: { depositType: service.type, depositValue: service.value },
+    });
+  }
+
+  const paymentDetails: { branchId: string; channel: 'vodafone_cash' | 'instapay' | 'bank_transfer' | 'other'; label: string; accountValue: string; holderName: string; sortOrder: number }[] = [];
+  for (const [index, branch] of [branchA1, branchA2, branchB1].entries()) {
+    paymentDetails.push(
+      { branchId: branch.id, channel: 'vodafone_cash', label: `${FIXTURE_TAG} محفظة فودافون كاش`, accountValue: `0100000000${index + 1}`, holderName: `${FIXTURE_TAG} حساب تجريبي`, sortOrder: 1 },
+      { branchId: branch.id, channel: 'instapay', label: `${FIXTURE_TAG} إنستاباي`, accountValue: `fixture.branch${index + 1}@fixture.invalid`, holderName: `${FIXTURE_TAG} حساب تجريبي`, sortOrder: 2 },
+    );
+  }
+  for (const detail of paymentDetails) {
+    const existing = await prisma.branchPaymentDetail.findFirst({ where: { branchId: detail.branchId, channel: detail.channel } });
+    if (existing) {
+      await prisma.branchPaymentDetail.update({ where: { id: existing.id }, data: { ...detail, isActive: true } });
+    } else {
+      await prisma.branchPaymentDetail.create({ data: { ...detail, isActive: true } });
+    }
+  }
+
   const counts = {
     users: await prisma.user.count(),
     businesses: await prisma.business.count(),

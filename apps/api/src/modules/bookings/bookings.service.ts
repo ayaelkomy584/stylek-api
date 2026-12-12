@@ -1,15 +1,30 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { BookingStatus, BookingType, Prisma } from '@prisma/client';
+import { BookingStatus, BookingType, DepositStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AccessService } from '../rbac/access.service';
 import { AuditService } from '../audit/audit.service';
 import type { Access } from '../../common/types/access.types';
 import { AvailabilityService } from './availability.service';
 import { ACTIVE_STATUSES, canTransition } from './booking-status';
+import { localDate, localDayRange, localTime } from '../../common/tz';
+import { canMoveDeposit, depositFor, statusForDeposit, DEPOSIT_NOTICE_AR } from './deposit';
+import { PaymentDetailsService } from './payment-details.service';
 
 const bookingInclude = {
-  service: { select: { id: true, nameAr: true, durationMinutes: true, priceEgp: true } },
-  branch: { select: { id: true, nameAr: true, city: true, area: true, addressLine: true, pendingHoldMinutes: true, freeCancelHours: true } },
+  service: { select: { id: true, nameAr: true, durationMinutes: true, priceEgp: true, depositType: true, depositValue: true } },
+  branch: {
+    select: {
+      id: true,
+      nameAr: true,
+      city: true,
+      area: true,
+      addressLine: true,
+      phone: true,
+      timezone: true,
+      pendingHoldMinutes: true,
+      freeCancelHours: true,
+    },
+  },
   employee: { select: { id: true, titleAr: true, user: { select: { fullName: true } } } },
   queueEntry: true,
 } satisfies Prisma.BookingInclude;
@@ -21,12 +36,13 @@ export class BookingsService {
     private readonly access: AccessService,
     private readonly audit: AuditService,
     private readonly availability: AvailabilityService,
+    private readonly paymentDetails: PaymentDetailsService,
   ) {}
 
   private async branchOrThrow(branchId: string) {
     const branch = await this.prisma.branch.findFirst({
       where: { id: branchId, status: 'active', business: { status: 'approved' } },
-      select: { id: true, businessId: true, pendingHoldMinutes: true, freeCancelHours: true, noShowGraceMinutes: true, maxConcurrentBookings: true },
+      select: { id: true, businessId: true, nameAr: true, phone: true, pendingHoldMinutes: true, freeCancelHours: true, noShowGraceMinutes: true, maxConcurrentBookings: true },
     });
     if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'This branch is not available' });
     return branch;
@@ -40,9 +56,11 @@ export class BookingsService {
     const branch = await this.branchOrThrow(dto.branchId);
     const service = await this.prisma.service.findFirst({
       where: { id: dto.serviceId, branchId: dto.branchId, isActive: true },
-      select: { id: true, durationMinutes: true, priceEgp: true },
+      select: { id: true, durationMinutes: true, priceEgp: true, depositType: true, depositValue: true },
     });
     if (!service) throw new NotFoundException({ code: 'SERVICE_NOT_FOUND', message: 'This service is not offered here' });
+
+    const depositAmount = depositFor(service);
 
     const startsAt = new Date(dto.startsAt);
     if (Number.isNaN(startsAt.getTime()) || startsAt.getTime() < Date.now()) {
@@ -64,7 +82,7 @@ export class BookingsService {
     }
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const created = await this.prisma.$transaction(async (tx) => {
         // One booking at a time per branch: the branch row is the lock that makes
         // capacity checks and ticket numbers safe under concurrent requests.
         await tx.$queryRaw`SELECT id FROM branches WHERE id = ${dto.branchId}::uuid FOR UPDATE`;
@@ -115,7 +133,9 @@ export class BookingsService {
             serviceId: dto.serviceId,
             employeeId,
             type: BookingType.appointment,
-            status: BookingStatus.pending,
+            status: statusForDeposit(depositAmount) as BookingStatus,
+            depositAmount: depositAmount == null ? null : new Prisma.Decimal(depositAmount),
+            depositStatus: depositAmount == null ? DepositStatus.not_required : DepositStatus.awaiting_transfer,
             scheduledAt: startsAt,
             slotId: slot.id,
             priceSnapshot: service.priceEgp,
@@ -131,7 +151,7 @@ export class BookingsService {
           include: bookingInclude,
         });
         await tx.bookingEvent.create({
-          data: { bookingId: booking.id, toStatus: BookingStatus.pending, actorUserId: userId },
+          data: { bookingId: booking.id, toStatus: booking.status, actorUserId: userId },
         });
         await this.audit.log(tx, {
           actorUserId: userId,
@@ -144,13 +164,14 @@ export class BookingsService {
         });
         return booking;
       });
+      return this.withLocalTimes([created])[0];
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' && dto.idempotencyKey) {
         const existing = await this.prisma.booking.findFirst({
           where: { branchId: dto.branchId, idempotencyKey: dto.idempotencyKey },
           include: bookingInclude,
         });
-        if (existing) return existing;
+        if (existing) return this.withLocalTimes([existing])[0];
       }
       throw error;
     }
@@ -496,33 +517,193 @@ export class BookingsService {
 
   async mine(userId: string) {
     await this.availability.expireStale();
-    return this.prisma.booking.findMany({
+    const rows = await this.prisma.booking.findMany({
       where: { customerUserId: userId },
       orderBy: { createdAt: 'desc' },
       take: 50,
       include: bookingInclude,
     });
+    return this.withLocalTimes(rows);
+  }
+
+  /**
+   * Every booking leaves with the branch's own date and clock beside the UTC
+   * instant, so no client has to convert and no client can convert wrongly.
+   */
+  private withLocalTimes<T extends { scheduledAt: Date | null; branch?: { timezone?: string } | null }>(rows: T[]) {
+    return rows.map((row) => {
+      const zone = row.branch?.timezone ?? 'Africa/Cairo';
+      if (!row.scheduledAt) return { ...row, localDate: null, localTime: null, timezone: zone };
+      return {
+        ...row,
+        localDate: localDate(row.scheduledAt, zone),
+        localTime: localTime(row.scheduledAt, zone),
+        timezone: zone,
+      };
+    });
   }
 
   async forBranch(access: Access, branchId: string, query: { date?: string; status?: BookingStatus }) {
-    const branch = await this.prisma.branch.findUnique({ where: { id: branchId }, select: { id: true, businessId: true } });
+    const branch = await this.prisma.branch.findUnique({ where: { id: branchId }, select: { id: true, businessId: true, timezone: true } });
     if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'Unknown branch' });
     this.access.assertBranch(access, branch);
     await this.availability.expireStale();
     const where: Prisma.BookingWhereInput = { branchId };
     if (query.status) where.status = query.status;
     if (query.date) {
-      const start = new Date(`${query.date}T00:00:00.000Z`);
+      // The owner asks for a day in the shop's calendar, not in UTC.
+      const { start, end } = localDayRange(query.date, branch.timezone);
       where.OR = [
-        { scheduledAt: { gte: start, lt: new Date(start.getTime() + 86400000) } },
-        { createdAt: { gte: start, lt: new Date(start.getTime() + 86400000) } },
+        { scheduledAt: { gte: start, lt: end } },
+        { createdAt: { gte: start, lt: end } },
       ];
     }
-    return this.prisma.booking.findMany({
+    const rows = await this.prisma.booking.findMany({
       where,
       orderBy: [{ status: 'asc' }, { scheduledAt: 'asc' }, { createdAt: 'asc' }],
       take: 100,
       include: bookingInclude,
     });
+    return this.withLocalTimes(rows);
+  }
+
+  /** What the booking screen shows when a deposit is required. */
+  async depositInfo(bookingId: string) {
+    const booking = await this.prisma.booking.findUnique({
+      where: { id: bookingId },
+      select: { id: true, branchId: true, depositAmount: true, depositStatus: true, branch: { select: { nameAr: true, phone: true } } },
+    });
+    if (!booking) throw new NotFoundException({ code: 'BOOKING_NOT_FOUND', message: 'Unknown booking' });
+    const channels = await this.paymentDetails.listPublic(booking.branchId);
+    const amount = booking.depositAmount == null ? null : Number(booking.depositAmount);
+    return {
+      bookingId: booking.id,
+      branchName: booking.branch.nameAr,
+      amount,
+      depositStatus: booking.depositStatus,
+      notice: DEPOSIT_NOTICE_AR,
+      reference: booking.id.slice(0, 8).toUpperCase(),
+      channels: channels.channels,
+      ...this.paymentDetails.buildContact(booking.branch, booking.id.slice(0, 8).toUpperCase(), amount),
+    };
+  }
+
+  /** The customer says they sent the deposit. Nothing is verified here; the branch confirms. */
+  async claimDeposit(userId: string, bookingId: string) {
+    const booking = await this.loadOwnBooking(userId, bookingId);
+    if (booking.status !== BookingStatus.deposit_pending) {
+      throw new ConflictException({ code: 'NOT_AWAITING_DEPOSIT', message: 'This booking is not waiting for a deposit' });
+    }
+    if (!canMoveDeposit(booking.depositStatus, DepositStatus.transfer_claimed)) {
+      throw new ConflictException({ code: 'INVALID_DEPOSIT_STEP', message: 'The deposit is already recorded' });
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.booking.update({
+        where: { id: bookingId },
+        data: { depositStatus: DepositStatus.transfer_claimed, depositClaimedAt: new Date() },
+        include: bookingInclude,
+      });
+      await this.audit.log(tx, {
+        actorUserId: userId,
+        action: 'booking.deposit_claimed',
+        entityType: 'booking',
+        entityId: bookingId,
+        businessId: booking.businessId,
+        branchId: booking.branchId,
+        after: { depositStatus: 'transfer_claimed' },
+      });
+      return updated;
+    });
+  }
+
+  /** The branch confirms the money arrived, and only then does the booking confirm. */
+  async confirmDeposit(access: Access, actorUserId: string, bookingId: string) {
+    const booking = await this.loadBranchBooking(access, bookingId);
+    if (booking.status !== BookingStatus.deposit_pending) {
+      throw new ConflictException({ code: 'NOT_AWAITING_DEPOSIT', message: 'This booking is not waiting for a deposit' });
+    }
+    if (!canMoveDeposit(booking.depositStatus, DepositStatus.received)) {
+      throw new ConflictException({ code: 'INVALID_DEPOSIT_STEP', message: 'The deposit is already recorded' });
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.booking.update({
+        where: { id: bookingId },
+        data: {
+          depositStatus: DepositStatus.received,
+          depositReceivedAt: new Date(),
+          depositReceivedBy: actorUserId,
+          status: BookingStatus.confirmed,
+          confirmedAt: new Date(),
+          expiresAt: null,
+        },
+        include: bookingInclude,
+      });
+      await tx.bookingEvent.create({
+        data: { bookingId, fromStatus: booking.status, toStatus: BookingStatus.confirmed, actorUserId, reason: 'deposit received' },
+      });
+      await this.audit.log(tx, {
+        actorUserId,
+        action: 'booking.deposit_received',
+        entityType: 'booking',
+        entityId: bookingId,
+        businessId: booking.businessId,
+        branchId: booking.branchId,
+        after: { depositStatus: 'received' },
+      });
+      return updated;
+    });
+  }
+
+  /** The branch says the deposit never arrived, so the booking lapses and the slot is freed. */
+  async rejectDeposit(access: Access, actorUserId: string, bookingId: string, reason?: string) {
+    const booking = await this.loadBranchBooking(access, bookingId);
+    if (booking.status !== BookingStatus.deposit_pending) {
+      throw new ConflictException({ code: 'NOT_AWAITING_DEPOSIT', message: 'This booking is not waiting for a deposit' });
+    }
+    if (!canMoveDeposit(booking.depositStatus, DepositStatus.not_received)) {
+      throw new ConflictException({ code: 'INVALID_DEPOSIT_STEP', message: 'The deposit is already recorded' });
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.booking.update({
+        where: { id: bookingId },
+        data: { depositStatus: DepositStatus.not_received, status: BookingStatus.expired, cancellationReason: reason ?? null },
+        include: bookingInclude,
+      });
+      await tx.bookingEvent.create({
+        data: { bookingId, fromStatus: booking.status, toStatus: BookingStatus.expired, actorUserId, reason: reason ?? 'deposit not received' },
+      });
+      if (booking.slotId) {
+        await tx.appointmentSlot.updateMany({
+          where: { id: booking.slotId, bookedCount: { gt: 0 } },
+          data: { bookedCount: { decrement: 1 }, version: { increment: 1 } },
+        });
+      }
+      await this.audit.log(tx, {
+        actorUserId,
+        action: 'booking.deposit_not_received',
+        entityType: 'booking',
+        entityId: bookingId,
+        businessId: booking.businessId,
+        branchId: booking.branchId,
+        after: { depositStatus: 'not_received' },
+      });
+      return updated;
+    });
+  }
+
+  private async loadOwnBooking(userId: string, bookingId: string) {
+    const booking = await this.prisma.booking.findUnique({ where: { id: bookingId } });
+    if (!booking) throw new NotFoundException({ code: 'BOOKING_NOT_FOUND', message: 'Unknown booking' });
+    if (booking.customerUserId !== userId) {
+      throw new ForbiddenException({ code: 'NOT_YOUR_BOOKING', message: 'This booking belongs to another customer' });
+    }
+    return booking;
+  }
+
+  private async loadBranchBooking(access: Access, bookingId: string) {
+    const booking = await this.prisma.booking.findUnique({ where: { id: bookingId } });
+    if (!booking) throw new NotFoundException({ code: 'BOOKING_NOT_FOUND', message: 'Unknown booking' });
+    this.access.assertBranch(access, { id: booking.branchId, businessId: booking.businessId });
+    return booking;
   }
 }
