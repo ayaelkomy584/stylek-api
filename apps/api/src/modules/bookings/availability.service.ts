@@ -2,21 +2,19 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { BookingStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { ACTIVE_STATUSES } from './booking-status';
+import { clockFromMinutes, localDayRange, localDate, minutesFromClock, weekdayOf, zonedToUtc } from '../../common/tz';
 
 export type SlotOffer = {
   startsAt: string;
   endsAt: string;
+  /** The branch's own wall clock, so the app never has to convert again. */
+  localDate: string;
+  localTime: string;
   employeeId: string;
   employeeName: string | null;
   available: boolean;
 };
 
-const minutesFromTime = (value: string): number => {
-  const [h, m] = value.split(':').map(Number);
-  return h * 60 + m;
-};
-
-const toIsoTime = (date: Date): string => date.toISOString().slice(11, 16);
 
 @Injectable()
 export class AvailabilityService {
@@ -50,7 +48,7 @@ export class AvailabilityService {
     serviceId: string;
     date: string;
     employeeId?: string;
-  }): Promise<{ date: string; serviceId: string; durationMinutes: number; slots: SlotOffer[] }> {
+  }): Promise<{ date: string; timezone: string; serviceId: string; durationMinutes: number; slots: SlotOffer[] }> {
     await this.expireStale();
 
     const day = new Date(`${params.date}T00:00:00.000Z`);
@@ -60,7 +58,7 @@ export class AvailabilityService {
 
     const branch = await this.prisma.branch.findFirst({
       where: { id: params.branchId, status: 'active', business: { status: 'approved' } },
-      select: { id: true, businessId: true },
+      select: { id: true, businessId: true, timezone: true },
     });
     if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'This branch is not available' });
 
@@ -70,7 +68,8 @@ export class AvailabilityService {
     });
     if (!service) throw new NotFoundException({ code: 'SERVICE_NOT_FOUND', message: 'This service is not offered here' });
 
-    const weekday = day.getUTCDay();
+    const timeZone = branch.timezone;
+    const weekday = weekdayOf(params.date);
     const hours = await this.prisma.branchWorkingHours.findMany({
       where: { branchId: params.branchId, weekday, isClosed: false },
       orderBy: { opensAt: 'asc' },
@@ -79,7 +78,7 @@ export class AvailabilityService {
       where: { branchId: params.branchId, date: day },
     });
     if (holiday || hours.length === 0) {
-      return { date: params.date, serviceId: params.serviceId, durationMinutes: service.durationMinutes, slots: [] };
+      return { date: params.date, timezone: timeZone, serviceId: params.serviceId, durationMinutes: service.durationMinutes, slots: [] };
     }
 
     const employees = await this.prisma.employee.findMany({
@@ -93,11 +92,12 @@ export class AvailabilityService {
       select: { id: true, user: { select: { fullName: true } } },
     });
     if (employees.length === 0) {
-      return { date: params.date, serviceId: params.serviceId, durationMinutes: service.durationMinutes, slots: [] };
+      return { date: params.date, timezone: timeZone, serviceId: params.serviceId, durationMinutes: service.durationMinutes, slots: [] };
     }
 
-    const dayStart = new Date(`${params.date}T00:00:00.000Z`);
-    const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+    // The day is the branch's day, not a UTC day: that is what stops a late
+    // slot from slipping into the next local date.
+    const { start: dayStart, end: dayEnd } = localDayRange(params.date, timeZone);
     const taken = await this.prisma.booking.findMany({
       where: {
         branchId: params.branchId,
@@ -132,10 +132,10 @@ export class AvailabilityService {
         }));
 
       for (const window of hours) {
-        const open = minutesFromTime(window.opensAt);
-        const close = minutesFromTime(window.closesAt);
+        const open = minutesFromClock(window.opensAt);
+        const close = minutesFromClock(window.closesAt);
         for (let minute = open; minute + service.durationMinutes <= close; minute += service.durationMinutes) {
-          const startsAt = new Date(dayStart.getTime() + minute * 60000);
+          const startsAt = zonedToUtc(params.date, minute, timeZone);
           const endsAt = new Date(startsAt.getTime() + service.durationMinutes * 60000);
           const overlaps =
             busy.some((b) => startsAt.getTime() < b.end && endsAt.getTime() > b.start) ||
@@ -143,6 +143,8 @@ export class AvailabilityService {
           offers.push({
             startsAt: startsAt.toISOString(),
             endsAt: endsAt.toISOString(),
+            localDate: params.date,
+            localTime: clockFromMinutes(minute),
             employeeId: employee.id,
             employeeName: employee.user?.fullName ?? null,
             available: !overlaps,
@@ -152,7 +154,7 @@ export class AvailabilityService {
     }
 
     offers.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-    return { date: params.date, serviceId: params.serviceId, durationMinutes: service.durationMinutes, slots: offers };
+    return { date: params.date, timezone: timeZone, serviceId: params.serviceId, durationMinutes: service.durationMinutes, slots: offers };
   }
 
   /** Fewest bookings today wins; ties go to the employee with the earliest finish. */
@@ -163,8 +165,8 @@ export class AvailabilityService {
     });
     if (employees.length === 0) return null;
 
-    const dayStart = new Date(startsAt.toISOString().slice(0, 10) + 'T00:00:00.000Z');
-    const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+    const zone = await this.prisma.branch.findUnique({ where: { id: branchId }, select: { timezone: true } });
+    const { start: dayStart, end: dayEnd } = localDayRange(localDate(startsAt, zone?.timezone ?? 'Africa/Cairo'), zone?.timezone ?? 'Africa/Cairo');
     const counts = await this.prisma.booking.groupBy({
       by: ['employeeId'],
       where: { employeeId: { in: employees.map((e) => e.id) }, status: { in: ACTIVE_STATUSES }, scheduledAt: { gte: dayStart, lt: dayEnd } },

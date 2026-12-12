@@ -1,7 +1,7 @@
-import { Body, Controller, Get, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { BookingStatus } from '@prisma/client';
-import { IsEnum, IsISO8601, IsOptional, IsString, IsUUID, Length, Matches } from 'class-validator';
+import { IsBoolean, IsEnum, IsIn, IsInt, IsISO8601, IsOptional, IsString, IsUUID, Length, Matches, Min } from 'class-validator';
 import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
 import { Permissions } from '../../common/decorators/permissions.decorator';
 import { Public } from '../../common/decorators/public.decorator';
@@ -9,6 +9,7 @@ import type { Access } from '../../common/types/access.types';
 import { PERMISSIONS } from '../rbac/permissions';
 import { AvailabilityService } from './availability.service';
 import { BookingsService } from './bookings.service';
+import { PaymentDetailsService } from './payment-details.service';
 
 class AvailabilityQueryDto {
   @IsUUID() serviceId!: string;
@@ -47,6 +48,26 @@ class WalkInDto {
   @IsOptional() @IsString() @Length(0, 120) name?: string;
 }
 
+class PaymentDetailDto {
+  @IsIn(['vodafone_cash', 'instapay', 'bank_transfer', 'other']) channel!: 'vodafone_cash' | 'instapay' | 'bank_transfer' | 'other';
+  @IsString() @Length(2, 80) label!: string;
+  @IsString() @Length(3, 120) accountValue!: string;
+  @IsOptional() @IsString() @Length(0, 120) holderName?: string;
+  @IsOptional() @IsString() @Length(0, 300) instructions?: string;
+  @IsOptional() @IsBoolean() isActive?: boolean;
+  @IsOptional() @IsInt() @Min(0) sortOrder?: number;
+}
+
+class UpdatePaymentDetailDto {
+  @IsOptional() @IsIn(['vodafone_cash', 'instapay', 'bank_transfer', 'other']) channel?: 'vodafone_cash' | 'instapay' | 'bank_transfer' | 'other';
+  @IsOptional() @IsString() @Length(2, 80) label?: string;
+  @IsOptional() @IsString() @Length(3, 120) accountValue?: string;
+  @IsOptional() @IsString() @Length(0, 120) holderName?: string | null;
+  @IsOptional() @IsString() @Length(0, 300) instructions?: string | null;
+  @IsOptional() @IsBoolean() isActive?: boolean;
+  @IsOptional() @IsInt() @Min(0) sortOrder?: number;
+}
+
 class BranchBookingsQueryDto {
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) date?: string;
   @IsOptional() @IsEnum(BookingStatus) status?: BookingStatus;
@@ -55,7 +76,11 @@ class BranchBookingsQueryDto {
 @ApiTags('bookings')
 @Controller()
 export class BookingsController {
-  constructor(private readonly bookings: BookingsService, private readonly availability: AvailabilityService) {}
+  constructor(
+    private readonly bookings: BookingsService,
+    private readonly availability: AvailabilityService,
+    private readonly paymentDetails: PaymentDetailsService,
+  ) {}
 
   @Public()
   @Get('public/branches/:branchId/availability')
@@ -185,5 +210,81 @@ export class BookingsController {
   @ApiOperation({ summary: 'Call the next waiting ticket' })
   next(@CurrentUser() user: RequestUser, @Param('branchId') branchId: string, @Req() req: { access: Access }) {
     return this.bookings.callNext(user.id, req.access, branchId);
+  }
+
+  // ---- Deposit: the customer pays the business directly. The app only shows details. ----
+
+  @Public()
+  @Get('public/branches/:branchId/payment-details')
+  @ApiOperation({ summary: "A branch's own receiving details for deposits, display only" })
+  publicPaymentDetails(@Param('branchId') branchId: string) {
+    return this.paymentDetails.listPublic(branchId);
+  }
+
+  @Get('bookings/:bookingId/deposit')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Deposit amount, receiving details, WhatsApp and call links, and the no-liability notice' })
+  deposit(@Param('bookingId') bookingId: string) {
+    return this.bookings.depositInfo(bookingId);
+  }
+
+  @Post('bookings/:bookingId/deposit-sent')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Customer says they sent the deposit; the branch still has to confirm it' })
+  depositSent(@CurrentUser() user: RequestUser, @Param('bookingId') bookingId: string) {
+    return this.bookings.claimDeposit(user.id, bookingId);
+  }
+
+  @Post('bookings/:bookingId/deposit-received')
+  @Permissions(PERMISSIONS.bookingManage)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Branch confirms the deposit arrived; the booking then confirms' })
+  depositReceived(@CurrentUser() user: RequestUser, @Param('bookingId') bookingId: string, @Req() req: { access: Access }) {
+    return this.bookings.confirmDeposit(req.access, user.id, bookingId);
+  }
+
+  @Post('bookings/:bookingId/deposit-not-received')
+  @Permissions(PERMISSIONS.bookingManage)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Branch says the deposit never arrived; the booking lapses and the slot is freed' })
+  depositNotReceived(
+    @CurrentUser() user: RequestUser,
+    @Param('bookingId') bookingId: string,
+    @Body() dto: ReasonDto,
+    @Req() req: { access: Access },
+  ) {
+    return this.bookings.rejectDeposit(req.access, user.id, bookingId, dto.reason);
+  }
+
+  @Get('branches/:branchId/payment-details')
+  @Permissions(PERMISSIONS.branchUpdate)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'All receiving details of a branch, active and inactive' })
+  branchPaymentDetails(@Param('branchId') branchId: string, @Req() req: { access: Access }) {
+    return this.paymentDetails.listForBranch(req.access, branchId);
+  }
+
+  @Post('branches/:branchId/payment-details')
+  @Permissions(PERMISSIONS.branchUpdate)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Add a receiving detail (Vodafone Cash, InstaPay, bank) with a label' })
+  addPaymentDetail(@Param('branchId') branchId: string, @Body() dto: PaymentDetailDto, @Req() req: { access: Access }) {
+    return this.paymentDetails.create(req.access, branchId, dto);
+  }
+
+  @Patch('payment-details/:id')
+  @Permissions(PERMISSIONS.branchUpdate)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Edit or deactivate a receiving detail' })
+  updatePaymentDetail(@Param('id') id: string, @Body() dto: UpdatePaymentDetailDto, @Req() req: { access: Access }) {
+    return this.paymentDetails.update(req.access, id, dto);
+  }
+
+  @Delete('payment-details/:id')
+  @Permissions(PERMISSIONS.branchUpdate)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Remove a receiving detail' })
+  removePaymentDetail(@Param('id') id: string, @Req() req: { access: Access }) {
+    return this.paymentDetails.remove(req.access, id);
   }
 }

@@ -2,7 +2,8 @@ import { BookingStatus } from '@prisma/client';
 
 /** Allowed transitions. Anything else is refused with 409 INVALID_TRANSITION. */
 export const TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
-  pending: ['confirmed', 'rejected', 'cancelled', 'expired'],
+  pending: ['deposit_pending', 'confirmed', 'rejected', 'cancelled', 'expired'],
+  deposit_pending: ['confirmed', 'rejected', 'cancelled', 'expired'],
   confirmed: ['approaching', 'in_service', 'completed', 'cancelled', 'no_show'],
   approaching: ['in_service', 'completed', 'no_show', 'cancelled'],
   in_service: ['completed'],
@@ -13,7 +14,7 @@ export const TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
   expired: [],
 };
 
-export const ACTIVE_STATUSES: BookingStatus[] = ['pending', 'confirmed', 'approaching', 'in_service'];
+export const ACTIVE_STATUSES: BookingStatus[] = ['pending', 'deposit_pending', 'confirmed', 'approaching', 'in_service'];
 
 export const isActive = (status: BookingStatus): boolean => ACTIVE_STATUSES.includes(status);
 
