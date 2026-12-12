@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { PrismaModule } from './common/prisma/prisma.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { PermissionsGuard } from './common/guards/permissions.guard';
@@ -19,6 +19,7 @@ import { AccountsModule } from './modules/accounts/accounts.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { FavoritesModule } from './modules/favorites/favorites.module';
 import { BookingsModule } from './modules/bookings/bookings.module';
+import { ColdStartRetryInterceptor } from './common/interceptors/cold-start-retry.interceptor';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { BookingsModule } from './modules/bookings/bookings.module';
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
+    { provide: APP_INTERCEPTOR, useClass: ColdStartRetryInterceptor },
   ],
 })
 export class AppModule {}
