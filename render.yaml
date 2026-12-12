@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: stylek-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install --no-audit --no-fund && npm --workspace apps/api exec prisma generate && npm run api:build
+    startCommand: node apps/api/dist/main.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CORS_ORIGINS
+        value: '*'
+      - key: OTP_CHANNEL
+        value: console
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true

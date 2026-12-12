@@ -1,6 +1,6 @@
 import { Body, Controller, Get, NotFoundException, Post, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { IsString, IsUUID, Matches, MinLength } from 'class-validator';
+import { IsOptional, IsString, IsUUID, Matches, MinLength } from 'class-validator';
 import { Public } from '../../common/decorators/public.decorator';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AccessService } from '../rbac/access.service';
@@ -35,6 +35,12 @@ class DevLoginDto {
   @IsString()
   @Matches(/^\+[0-9]{8,15}$/, { message: 'phone must be E.164' })
   phone!: string;
+}
+
+class DemoLoginDto {
+  @IsOptional()
+  @IsString()
+  phone?: string;
 }
 
 class DevTokenDto {
@@ -84,6 +90,25 @@ export class AuthController {
     }
     const user = await this.prisma.user.findUnique({ where: { id: dto.userId } });
     if (!user) throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'Unknown user' });
+    return this.auth.issue(user.id, { userAgent: req.headers['user-agent'], ip: req.ip });
+  }
+
+  @Public()
+  @Post('demo-login')
+  @ApiOperation({
+    summary: 'Demo only: sign in a fixture account with one tap',
+    description:
+      'Available only when DEMO_LOGIN=true. It can sign in fixture accounts only (e-mail on @fixture.invalid), never a real user. Remove it before a real launch.',
+  })
+  async demoLogin(@Body() dto: DemoLoginDto, @Req() req: ReqMeta) {
+    if (process.env.DEMO_LOGIN !== 'true') {
+      throw new NotFoundException({ code: 'NOT_AVAILABLE', message: 'Not found' });
+    }
+    const phone = dto.phone ?? '+201000000001';
+    const user = await this.prisma.user.findFirst({
+      where: { phone, deletedAt: null, email: { endsWith: '@fixture.invalid' } },
+    });
+    if (!user) throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'Unknown demo user' });
     return this.auth.issue(user.id, { userAgent: req.headers['user-agent'], ip: req.ip });
   }
 
