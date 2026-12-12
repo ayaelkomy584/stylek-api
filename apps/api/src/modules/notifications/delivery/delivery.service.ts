@@ -26,7 +26,18 @@ export class DeliveryService {
     for (const name of order) {
       const channel = this.channels.find((c) => c.name === name);
       if (!channel || !channel.isConfigured()) continue;
-      if (channel.name === 'console' && process.env.NODE_ENV === 'production') continue;
+      // Console is a development channel. A demo deployment can opt in explicitly
+      // with ALLOW_CONSOLE_OTP=true, which is what makes the flow testable with no
+      // e-mail provider connected. Without that flag production never logs codes.
+      // Console is a development channel. A demo deployment opts in explicitly with
+      // ALLOW_CONSOLE_OTP=true, or by running with DEMO_LOGIN=true, which is what
+      // makes the whole signup flow testable with no e-mail provider connected.
+      // Without one of those flags production never logs or returns codes.
+      const demoConsoleAllowed =
+        process.env.ALLOW_CONSOLE_OTP === 'true' || process.env.DEMO_LOGIN === 'true';
+      if (channel.name === 'console' && process.env.NODE_ENV === 'production' && !demoConsoleAllowed) {
+        continue;
+      }
       const result = await channel.send(input);
       if (result.delivered) return result;
     }

@@ -46,12 +46,11 @@ async function seedCatalog() {
     { code: 'half_year', nameAr: '6 شهور', durationMonths: 6, priceEgp: '1499.00', isLaunchOffer: true, launchPriceEgp: '999.00' },
     { code: 'yearly', nameAr: 'سنوي', durationMonths: 12, priceEgp: '2699.00', isLaunchOffer: true, launchPriceEgp: '1799.00' },
   ];
+  // Prices are data, not code: an existing plan row is never overwritten here, so
+  // a price changed through the platform API survives every reseed.
   for (const plan of plans) {
-    await prisma.subscriptionPlan.upsert({
-      where: { code: plan.code },
-      update: { nameAr: plan.nameAr, durationMonths: plan.durationMonths, priceEgp: plan.priceEgp, launchPriceEgp: plan.launchPriceEgp },
-      create: plan,
-    });
+    const existing = await prisma.subscriptionPlan.findUnique({ where: { code: plan.code } });
+    if (!existing) await prisma.subscriptionPlan.create({ data: plan });
   }
 
   const categories = [

@@ -1,6 +1,6 @@
-import { Body, Controller, Get, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString, Length, MinLength } from 'class-validator';
+import { IsBoolean, IsIn, IsNumber, IsOptional, IsString, Length, MinLength, Min } from 'class-validator';
 import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
 import { Permissions } from '../../common/decorators/permissions.decorator';
 import { Public } from '../../common/decorators/public.decorator';
@@ -28,6 +28,27 @@ class ActivateBusinessSubscriptionDto {
   @IsString()
   @MinLength(2)
   note?: string;
+}
+
+class UpdatePlanDto {
+  @IsOptional()
+  @IsString()
+  @Length(2, 80)
+  nameAr?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  priceEgp?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  launchPriceEgp?: number | null;
+
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
 }
 
 @ApiTags('subscriptions')
@@ -63,6 +84,21 @@ export class SubscriptionsController {
     @Req() req: { access: Access },
   ) {
     return this.subscriptions.activateBusiness(user.id, req.access, businessId, dto);
+  }
+
+  @Patch('platform/subscription-plans/:code')
+  @Permissions(PERMISSIONS.subscriptionManage)
+  @ApiOperation({
+    summary: 'Change a plan price or name (platform staff only)',
+    description: 'Plans are rows, not constants: a price change takes effect without a deploy and reseeding never overwrites it.',
+  })
+  updatePlan(
+    @CurrentUser() user: RequestUser,
+    @Param('code') code: string,
+    @Body() dto: UpdatePlanDto,
+    @Req() req: { access: Access },
+  ) {
+    return this.subscriptions.updatePlan(user.id, req.access, code, dto);
   }
 
   @Get('branches/:branchId/subscription')

@@ -159,6 +159,40 @@ export class SubscriptionsService {
     };
   }
 
+  /** Plans are data: platform staff can change a price without a deploy. */
+  async updatePlan(actorId: string, access: Access, code: string, dto: { nameAr?: string; priceEgp?: number; launchPriceEgp?: number | null; isActive?: boolean }) {
+    this.access.assertPlatform(access);
+    const plan = await this.prisma.subscriptionPlan.findUnique({ where: { code } });
+    if (!plan) throw new NotFoundException({ code: 'PLAN_NOT_FOUND', message: 'Unknown plan' });
+    const updated = await this.prisma.subscriptionPlan.update({
+      where: { code },
+      data: {
+        nameAr: dto.nameAr ?? undefined,
+        priceEgp: dto.priceEgp == null ? undefined : dto.priceEgp,
+        launchPriceEgp: dto.launchPriceEgp === undefined ? undefined : dto.launchPriceEgp,
+        isActive: dto.isActive ?? undefined,
+      },
+    });
+    await this.prisma.$transaction(async (tx) => {
+      await this.audit.log(tx, {
+        actorUserId: actorId,
+        action: 'plan.update',
+        entityType: 'subscription_plan',
+        entityId: updated.id,
+        before: { code, priceEgp: Number(plan.priceEgp), launchPriceEgp: plan.launchPriceEgp == null ? null : Number(plan.launchPriceEgp) },
+        after: { code, priceEgp: Number(updated.priceEgp), launchPriceEgp: updated.launchPriceEgp == null ? null : Number(updated.launchPriceEgp) },
+      });
+    });
+    return {
+      code: updated.code,
+      nameAr: updated.nameAr,
+      durationMonths: updated.durationMonths,
+      priceEgp: Number(updated.priceEgp),
+      launchPriceEgp: updated.launchPriceEgp == null ? null : Number(updated.launchPriceEgp),
+      isActive: updated.isActive,
+    };
+  }
+
   /** A brand new business starts on a 14-day trial of the monthly plan. */
   async startTrial(tx: Prisma.TransactionClient, businessId: string) {
     const plan = await tx.subscriptionPlan.findUnique({ where: { code: 'monthly' } });
