@@ -170,6 +170,11 @@ export const api = {
   plans: () => call<Plan[]>('/subscription-plans'),
   businessSubscription: (businessId: string) =>
     call<BusinessSubscription>(`/businesses/${businessId}/subscription`),
+  updatePlan: (code: string, body: { nameAr?: string; priceEgp?: number; launchPriceEgp?: number | null; isActive?: boolean }) =>
+    call<{ code: string; nameAr: string; durationMonths: number; priceEgp: number; launchPriceEgp: number | null; isActive: boolean }>(
+      `/platform/subscription-plans/${code}`,
+      { method: 'PATCH', body: JSON.stringify(body) },
+    ),
   activateBusinessSubscription: (
     businessId: string,
     body: { planCode: string; paymentRoute: 'bank_transfer' | 'wallet' | 'cash' | 'other'; paymentReference: string; note?: string },
@@ -186,6 +191,8 @@ export type Plan = {
   durationMonths: number;
   priceEgp: number;
   monthlyEquivalentEgp: number;
+  isLaunchOffer: boolean;
+  launchPriceEgp: number | null;
   isBestValue: boolean;
 };
 
