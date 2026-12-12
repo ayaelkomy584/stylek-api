@@ -1,0 +1,17 @@
+{
+  "name": "stylek",
+  "version": "0.1.0",
+  "private": true,
+  "description": "STYLEK - discovery, queue and appointment platform for beauty and personal care businesses",
+  "workspaces": ["apps/api", "apps/admin-web"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "api:dev": "npm --workspace apps/api run start:dev",
+    "api:build": "npm --workspace apps/api run build",
+    "api:test": "npm --workspace apps/api run test:e2e",
+    "db:migrate": "npm --workspace apps/api run db:migrate",
+    "db:seed": "npm --workspace apps/api run db:seed",
+    "admin:dev": "npm --workspace apps/admin-web run dev",
+    "admin:build": "npm --workspace apps/admin-web run build"
+  }
+}

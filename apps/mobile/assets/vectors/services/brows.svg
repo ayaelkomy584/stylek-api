@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="حواجب">
+  <path d="M6 21 C 10 13 22 13 26 21" fill="none" stroke="#092747" stroke-width="2.2" stroke-linecap="round"/>
+  <g stroke="#C6A15B" stroke-width="1.6" stroke-linecap="round">
+    <path d="M9 17 L8 14"/><path d="M13 15 L12.6 12"/><path d="M17 15 L17 12"/><path d="M21 16 L21.8 13"/>
+  </g>
+</svg>

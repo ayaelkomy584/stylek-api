@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160" role="img" aria-label="ميكب أرتيست">
+  <g fill="none" stroke="#092747" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M52 78 L52 128 Q52 134 58 134 L78 134 Q84 134 84 128 L84 78 Z"/>
+    <path d="M52 96 L84 96"/>
+    <path d="M58 78 L58 60 L78 60 L78 78"/>
+  </g>
+  <path d="M58 60 L78 44 L78 60 Z" fill="#C6A15B"/>
+  <g fill="none" stroke="#092747" stroke-width="3.4" stroke-linecap="round">
+    <path d="M116 36 L104 104"/>
+    <path d="M101 104 L107 104 L108 118 L100 118 Z" fill="#C6A15B" stroke="#C6A15B"/>
+  </g>
+</svg>

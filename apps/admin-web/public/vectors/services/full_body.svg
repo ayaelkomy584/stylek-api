@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="إزالة شعر الجسم">
+  <g fill="none" stroke="#092747" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="16" cy="6" r="3.2"/>
+    <path d="M16 9.5 L16 20"/>
+    <path d="M10 13 L22 13"/>
+    <path d="M16 20 L12 27"/><path d="M16 20 L20 27"/>
+  </g>
+  <g stroke="#C6A15B" stroke-width="1.8" stroke-linecap="round">
+    <path d="M25 9 L25 14"/><path d="M27 12 L27 17"/>
+  </g>
+</svg>

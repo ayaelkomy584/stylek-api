@@ -1,0 +1,139 @@
+import { HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import { OtpPurpose } from '@prisma/client';
+import { randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { DeliveryService } from '../notifications/delivery/delivery.service';
+import { AuthService, type TokenPair } from './auth.service';
+
+export const OTP_LENGTH = 6;
+export const OTP_TTL_SECONDS = 600;
+export const OTP_MAX_ATTEMPTS = 5;
+export const OTP_WINDOW_MINUTES = 15;
+// Configurable so a demo deployment can raise it without touching the rule in code.
+export const OTP_MAX_REQUESTS_PER_WINDOW = Number(process.env.OTP_MAX_REQUESTS_PER_WINDOW ?? 3);
+
+const hashCode = (code: string, salt?: string): string => {
+  const useSalt = salt ?? randomBytes(16).toString('hex');
+  const derived = scryptSync(code, useSalt, 32).toString('hex');
+  return `scrypt$${useSalt}$${derived}`;
+};
+
+const verifyHash = (code: string, stored: string): boolean => {
+  const [scheme, salt, digest] = stored.split('$');
+  if (scheme !== 'scrypt' || !salt || !digest) return false;
+  const candidate = scryptSync(code, salt, 32);
+  const expected = Buffer.from(digest, 'hex');
+  return candidate.length === expected.length && timingSafeEqual(candidate, expected);
+};
+
+export const normalisePhone = (phone: string): string => {
+  const cleaned = phone.replace(/[\s\-()]/g, '');
+  if (cleaned.startsWith('00')) return `+${cleaned.slice(2)}`;
+  if (cleaned.startsWith('+')) return cleaned;
+  if (cleaned.startsWith('0')) return `+20${cleaned.slice(1)}`;
+  return `+${cleaned}`;
+};
+
+@Injectable()
+export class OtpService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly delivery: DeliveryService,
+    private readonly auth: AuthService,
+  ) {}
+
+  /** Issues one code for a phone and a purpose, and hands it to the free delivery channel. */
+  async requestFor(
+    phone: string,
+    purpose: OtpPurpose,
+    options: { allowUnknownUser?: boolean } = {},
+  ) {
+    const user = await this.prisma.user.findUnique({ where: { phone } });
+    if (!options.allowUnknownUser && (!user || user.deletedAt)) {
+      throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'No account uses this phone number' });
+    }
+
+    const since = new Date(Date.now() - OTP_WINDOW_MINUTES * 60 * 1000);
+    const recent = await this.prisma.otpChallenge.count({
+      where: { phone, purpose, createdAt: { gte: since } },
+    });
+    if (recent >= OTP_MAX_REQUESTS_PER_WINDOW) {
+      throw new HttpException(
+        {
+          code: 'OTP_RATE_LIMITED',
+          message: `Too many codes requested. Try again in ${OTP_WINDOW_MINUTES} minutes.`,
+          details: { windowMinutes: OTP_WINDOW_MINUTES, max: OTP_MAX_REQUESTS_PER_WINDOW },
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    const code = String(randomInt(0, 10 ** OTP_LENGTH)).padStart(OTP_LENGTH, '0');
+    const challenge = await this.prisma.otpChallenge.create({
+      data: {
+        phone,
+        codeHash: hashCode(code),
+        purpose,
+        expiresAt: new Date(Date.now() + OTP_TTL_SECONDS * 1000),
+      },
+    });
+
+    const result = await this.delivery.send({
+      to: phone,
+      subject: 'رمز التحقق من ستايلك',
+      body: `رمز التحقق الخاص بك هو ${code}. صالح لمدة ${OTP_TTL_SECONDS / 60} دقائق.`,
+      code,
+    });
+
+    return {
+      challengeId: challenge.id,
+      purpose,
+      channel: result.channel,
+      delivered: result.delivered,
+      expiresInSeconds: OTP_TTL_SECONDS,
+      // Only the development console channel returns the code, so the app can show it on screen.
+      devCode: result.preview,
+    };
+  }
+
+  /** Validates a code once, counts wrong attempts, and marks the challenge used. */
+  async consume(phone: string, purpose: OtpPurpose, code: string): Promise<void> {
+    const challenge = await this.prisma.otpChallenge.findFirst({
+      where: { phone, purpose, consumedAt: null },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!challenge) {
+      throw new HttpException({ code: 'OTP_NOT_FOUND', message: 'Request a new code' }, HttpStatus.BAD_REQUEST);
+    }
+    if (challenge.expiresAt.getTime() <= Date.now()) {
+      throw new HttpException({ code: 'OTP_EXPIRED', message: 'This code has expired' }, HttpStatus.BAD_REQUEST);
+    }
+    if (challenge.attempts >= OTP_MAX_ATTEMPTS) {
+      throw new HttpException(
+        { code: 'OTP_TOO_MANY_ATTEMPTS', message: 'Too many wrong attempts, request a new code' },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    if (!verifyHash(code, challenge.codeHash)) {
+      await this.prisma.otpChallenge.update({
+        where: { id: challenge.id },
+        data: { attempts: { increment: 1 } },
+      });
+      throw new HttpException({ code: 'OTP_INVALID', message: 'Wrong code' }, HttpStatus.BAD_REQUEST);
+    }
+    await this.prisma.otpChallenge.update({ where: { id: challenge.id }, data: { consumedAt: new Date() } });
+  }
+
+  async request(rawPhone: string) {
+    const phone = normalisePhone(rawPhone);
+    return this.requestFor(phone, OtpPurpose.login);
+  }
+
+  async verify(rawPhone: string, code: string): Promise<TokenPair> {
+    const phone = normalisePhone(rawPhone);
+    await this.consume(phone, OtpPurpose.login, code);
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { phone } });
+    await this.prisma.user.update({ where: { id: user.id }, data: { phoneVerifiedAt: new Date() } });
+    return this.auth.issue(user.id);
+  }
+}

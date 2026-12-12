@@ -1,0 +1,12 @@
+{
+  "name": "@stylek/dev-pg",
+  "private": true,
+  "type": "module",
+  "description": "Fallback local PostgreSQL for machines without Docker. Not used by the app.",
+  "scripts": {
+    "start": "node start.mjs"
+  },
+  "dependencies": {
+    "embedded-postgres": "17.12.0-beta.19"
+  }
+}

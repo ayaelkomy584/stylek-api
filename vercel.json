@@ -1,0 +1,5 @@
+{
+  "version": 2,
+  "buildCommand": "npm install --no-audit --no-fund && npm --workspace apps/api exec prisma generate && npm run api:build",
+  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }]
+}

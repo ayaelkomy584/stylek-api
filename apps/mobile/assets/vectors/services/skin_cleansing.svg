@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="تنظيف بشرة">
+  <path d="M15 5 C 21 5 25 10 25 16 C 25 23 20 28 15 28 C 10 28 5 23 5 16 C 5 10 9 5 15 5 Z" fill="none" stroke="#092747" stroke-width="2"/>
+  <g stroke="#C6A15B" stroke-width="1.8" stroke-linecap="round">
+    <path d="M26 7 L26 11"/><path d="M24 9 L28 9"/>
+    <path d="M27 16 L27 19"/>
+  </g>
+</svg>

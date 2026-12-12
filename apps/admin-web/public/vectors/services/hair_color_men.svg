@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="صبغة رجالي">
+  <g stroke="#092747" stroke-width="2" stroke-linecap="round">
+    <path d="M8 22 L8 15"/><path d="M12 22 L12 10"/><path d="M16 22 L16 12"/><path d="M20 22 L20 15"/>
+    <path d="M6 22 L22 22"/>
+  </g>
+  <path d="M24 5 C 27 9 27 12 24 13.5 C 21 12 21 9 24 5 Z" fill="#C6A15B"/>
+</svg>

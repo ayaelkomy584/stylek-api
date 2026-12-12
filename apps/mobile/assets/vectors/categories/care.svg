@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160" role="img" aria-label="عناية وتجميل">
+  <path d="M80 38 C 80 38, 110 76, 110 94 A 30 30 0 0 1 50 94 C 50 76, 80 38, 80 38 Z"
+        fill="none" stroke="#092747" stroke-width="3.4" stroke-linejoin="round"/>
+  <path d="M68 96 C 72 86, 88 86, 92 96" fill="none" stroke="#092747" stroke-width="3" stroke-linecap="round"/>
+  <g stroke="#C6A15B" stroke-width="3.2" stroke-linecap="round">
+    <path d="M122 44 L122 66"/>
+    <path d="M111 55 L133 55"/>
+  </g>
+  <g stroke="#C6A15B" stroke-width="2.4" stroke-linecap="round">
+    <path d="M38 62 L38 74"/>
+    <path d="M32 68 L44 68"/>
+  </g>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="إزالة شعر الإبط">
+  <rect x="9" y="5" width="9" height="8" rx="1.6" fill="none" stroke="#092747" stroke-width="2"/>
+  <path d="M13.5 13 L13.5 18" stroke="#092747" stroke-width="2" stroke-linecap="round"/>
+  <path d="M5 24 C 11 18 21 18 27 24" fill="none" stroke="#092747" stroke-width="2" stroke-linecap="round"/>
+  <g stroke="#C6A15B" stroke-width="1.7" stroke-linecap="round">
+    <path d="M22 6 L22 10"/><path d="M25 9 L25 13"/>
+  </g>
+</svg>

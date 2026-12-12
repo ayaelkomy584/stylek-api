@@ -1,0 +1,35 @@
+import { useEffect, useState } from 'react';
+import { api, type AuditRow, errorText } from '../lib/api';
+
+export default function AuditPage() {
+  const [rows, setRows] = useState<AuditRow[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.audit().then((r) => setRows(r.data)).catch((e) => setError(errorText(e)));
+  }, []);
+
+  return (
+    <>
+      <h2>سجل العمليات</h2>
+      <p className="sub">كل تغيير يُسجَّل مع الفاعل والكيان والوقت، داخل نفس معاملة الحفظ.</p>
+      {error && <p className="error">{error}</p>}
+      <div className="card">
+        <table>
+          <thead><tr><th>الوقت</th><th>العملية</th><th>الكيان</th><th>المعرّف</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td dir="ltr">{new Date(r.createdAt).toLocaleString('ar-EG')}</td>
+                <td>{r.action}</td>
+                <td>{r.entityType}</td>
+                <td dir="ltr" style={{ fontSize: 12 }}>{r.entityId?.slice(0, 8) ?? '—'}</td>
+              </tr>
+            ))}
+            {rows.length === 0 && !error && <tr><td colSpan={4} className="hint">لا توجد بيانات</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}

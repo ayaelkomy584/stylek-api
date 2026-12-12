@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160" role="img" aria-label="كوافير حريمي">
+  <g fill="none" stroke="#092747" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M80 34 C 100 34 112 50 112 68 C 112 87 100 100 80 100 C 60 100 48 87 48 68 C 48 50 60 34 80 34 Z"/>
+    <path d="M48 62 C 48 30 112 30 112 62"/>
+    <path d="M48 64 C 34 96 40 122 50 142"/>
+    <path d="M112 64 C 126 96 120 122 110 142"/>
+  </g>
+  <path d="M54 78 C 46 100 48 120 55 136" fill="none" stroke="#C6A15B" stroke-width="3" stroke-linecap="round"/>
+  <path d="M106 78 C 114 100 112 120 105 136" fill="none" stroke="#C6A15B" stroke-width="2.2" stroke-linecap="round"/>
+  <g fill="#092747"><circle cx="68" cy="64" r="2.8"/><circle cx="92" cy="64" r="2.8"/></g>
+</svg>

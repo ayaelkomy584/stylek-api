@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="حلاقة أطفال">
+  <circle cx="14" cy="17" r="7.5" fill="none" stroke="#092747" stroke-width="2"/>
+  <path d="M7.5 13 C 9.5 7.5 18.5 7.5 20.5 13" fill="none" stroke="#092747" stroke-width="2" stroke-linecap="round"/>
+  <path d="M24.5 3 L26 7 L30 7 L27 9.8 L28 13.8 L24.5 11.3 L21 13.8 L22 9.8 L19 7 L23 7 Z" fill="#C6A15B"/>
+</svg>

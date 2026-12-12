@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: stylek-db
+    environment:
+      POSTGRES_USER: stylek
+      POSTGRES_PASSWORD: stylek
+      POSTGRES_DB: stylek
+    ports:
+      - '5432:5432'
+    volumes:
+      - stylek_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U stylek -d stylek']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  stylek_pg:

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="حنة">
+  <g fill="none" stroke="#092747" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 12 L10 27 Q10 29 12 29 L20 29 Q22 29 22 27 L22 12"/>
+    <path d="M10 12 L10 7 M13.5 12 L13.5 5 M17 12 L17 5 M20.5 12 L20.5 7"/>
+  </g>
+  <path d="M13 23 C 15 20 18 25 20 22" fill="none" stroke="#C6A15B" stroke-width="1.8" stroke-linecap="round"/>
+</svg>

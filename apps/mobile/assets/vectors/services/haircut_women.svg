@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="قص شعر">
+  <g fill="none" stroke="#092747" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M13 5 L22 20"/>
+    <path d="M23 5 L14 20"/>
+    <path d="M7 8 C 5 14 5 20 7 26"/>
+  </g>
+  <circle cx="17.5" cy="12.5" r="1.6" fill="#092747"/>
+  <g fill="none" stroke="#C6A15B" stroke-width="1.8">
+    <circle cx="11" cy="23" r="2.6"/>
+    <circle cx="24" cy="23" r="2.6"/>
+  </g>
+</svg>

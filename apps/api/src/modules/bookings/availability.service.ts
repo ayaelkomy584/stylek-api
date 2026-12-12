@@ -1,0 +1,201 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BookingStatus, Prisma } from '@prisma/client';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { ACTIVE_STATUSES } from './booking-status';
+
+export type SlotOffer = {
+  startsAt: string;
+  endsAt: string;
+  employeeId: string;
+  employeeName: string | null;
+  available: boolean;
+};
+
+const minutesFromTime = (value: string): number => {
+  const [h, m] = value.split(':').map(Number);
+  return h * 60 + m;
+};
+
+const toIsoTime = (date: Date): string => date.toISOString().slice(11, 16);
+
+@Injectable()
+export class AvailabilityService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Frees slots held by pending requests that ran out of time. Called before every read or write that depends on capacity. */
+  async expireStale(now = new Date()): Promise<number> {
+    const stale = await this.prisma.booking.findMany({
+      where: { status: BookingStatus.pending, expiresAt: { not: null, lt: now } },
+      select: { id: true, slotId: true, branchId: true },
+    });
+    for (const booking of stale) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.booking.update({ where: { id: booking.id }, data: { status: BookingStatus.expired } });
+        await tx.bookingEvent.create({
+          data: { bookingId: booking.id, fromStatus: BookingStatus.pending, toStatus: BookingStatus.expired, reason: 'hold expired' },
+        });
+        if (booking.slotId) {
+          await tx.appointmentSlot.updateMany({
+            where: { id: booking.slotId, bookedCount: { gt: 0 } },
+            data: { bookedCount: { decrement: 1 } },
+          });
+        }
+      });
+    }
+    return stale.length;
+  }
+
+  async availability(params: {
+    branchId: string;
+    serviceId: string;
+    date: string;
+    employeeId?: string;
+  }): Promise<{ date: string; serviceId: string; durationMinutes: number; slots: SlotOffer[] }> {
+    await this.expireStale();
+
+    const day = new Date(`${params.date}T00:00:00.000Z`);
+    if (Number.isNaN(day.getTime())) {
+      throw new BadRequestException({ code: 'INVALID_DATE', message: 'Use YYYY-MM-DD' });
+    }
+
+    const branch = await this.prisma.branch.findFirst({
+      where: { id: params.branchId, status: 'active', business: { status: 'approved' } },
+      select: { id: true, businessId: true },
+    });
+    if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'This branch is not available' });
+
+    const service = await this.prisma.service.findFirst({
+      where: { id: params.serviceId, branchId: params.branchId, isActive: true },
+      select: { id: true, durationMinutes: true },
+    });
+    if (!service) throw new NotFoundException({ code: 'SERVICE_NOT_FOUND', message: 'This service is not offered here' });
+
+    const weekday = day.getUTCDay();
+    const hours = await this.prisma.branchWorkingHours.findMany({
+      where: { branchId: params.branchId, weekday, isClosed: false },
+      orderBy: { opensAt: 'asc' },
+    });
+    const holiday = await this.prisma.branchHoliday.findFirst({
+      where: { branchId: params.branchId, date: day },
+    });
+    if (holiday || hours.length === 0) {
+      return { date: params.date, serviceId: params.serviceId, durationMinutes: service.durationMinutes, slots: [] };
+    }
+
+    const employees = await this.prisma.employee.findMany({
+      where: {
+        branchId: params.branchId,
+        isActive: true,
+        acceptsBookings: true,
+        ...(params.employeeId ? { id: params.employeeId } : {}),
+        services: { some: { serviceId: params.serviceId } },
+      },
+      select: { id: true, user: { select: { fullName: true } } },
+    });
+    if (employees.length === 0) {
+      return { date: params.date, serviceId: params.serviceId, durationMinutes: service.durationMinutes, slots: [] };
+    }
+
+    const dayStart = new Date(`${params.date}T00:00:00.000Z`);
+    const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+    const taken = await this.prisma.booking.findMany({
+      where: {
+        branchId: params.branchId,
+        employeeId: { in: employees.map((e) => e.id) },
+        status: { in: ACTIVE_STATUSES },
+        scheduledAt: { gte: dayStart, lt: dayEnd },
+      },
+      select: { employeeId: true, scheduledAt: true, service: { select: { durationMinutes: true } } },
+    });
+
+    // A slot row that is already at capacity blocks the time even if its booking
+    // later reached a terminal state, so the two views can never disagree.
+    const fullSlots = await this.prisma.appointmentSlot.findMany({
+      where: {
+        branchId: params.branchId,
+        startsAt: { gte: dayStart, lt: dayEnd },
+        bookedCount: { gte: 1 },
+      },
+      select: { employeeId: true, startsAt: true, bookedCount: true, capacity: true },
+    });
+    const fullKeys = new Set(
+      fullSlots.filter((s) => s.bookedCount >= s.capacity).map((s) => `${s.employeeId}|${s.startsAt.toISOString()}`),
+    );
+
+    const offers: SlotOffer[] = [];
+    for (const employee of employees) {
+      const busy = taken
+        .filter((b) => b.employeeId === employee.id && b.scheduledAt)
+        .map((b) => ({
+          start: (b.scheduledAt as Date).getTime(),
+          end: (b.scheduledAt as Date).getTime() + b.service.durationMinutes * 60000,
+        }));
+
+      for (const window of hours) {
+        const open = minutesFromTime(window.opensAt);
+        const close = minutesFromTime(window.closesAt);
+        for (let minute = open; minute + service.durationMinutes <= close; minute += service.durationMinutes) {
+          const startsAt = new Date(dayStart.getTime() + minute * 60000);
+          const endsAt = new Date(startsAt.getTime() + service.durationMinutes * 60000);
+          const overlaps =
+            busy.some((b) => startsAt.getTime() < b.end && endsAt.getTime() > b.start) ||
+            fullKeys.has(`${employee.id}|${startsAt.toISOString()}`);
+          offers.push({
+            startsAt: startsAt.toISOString(),
+            endsAt: endsAt.toISOString(),
+            employeeId: employee.id,
+            employeeName: employee.user?.fullName ?? null,
+            available: !overlaps,
+          });
+        }
+      }
+    }
+
+    offers.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+    return { date: params.date, serviceId: params.serviceId, durationMinutes: service.durationMinutes, slots: offers };
+  }
+
+  /** Fewest bookings today wins; ties go to the employee with the earliest finish. */
+  async pickEmployee(branchId: string, serviceId: string, startsAt: Date, durationMinutes: number): Promise<string | null> {
+    const employees = await this.prisma.employee.findMany({
+      where: { branchId, isActive: true, acceptsBookings: true, services: { some: { serviceId } } },
+      select: { id: true },
+    });
+    if (employees.length === 0) return null;
+
+    const dayStart = new Date(startsAt.toISOString().slice(0, 10) + 'T00:00:00.000Z');
+    const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+    const counts = await this.prisma.booking.groupBy({
+      by: ['employeeId'],
+      where: { employeeId: { in: employees.map((e) => e.id) }, status: { in: ACTIVE_STATUSES }, scheduledAt: { gte: dayStart, lt: dayEnd } },
+      _count: { _all: true },
+    });
+
+    const overlapping = await this.prisma.booking.findMany({
+      where: {
+        employeeId: { in: employees.map((e) => e.id) },
+        status: { in: ACTIVE_STATUSES },
+        scheduledAt: { gte: new Date(startsAt.getTime() - 4 * 60 * 60 * 1000), lt: new Date(startsAt.getTime() + durationMinutes * 60000) },
+      },
+      select: { employeeId: true, scheduledAt: true, service: { select: { durationMinutes: true } } },
+    });
+
+    const free = employees.filter((employee) => {
+      const conflict = overlapping.some((b) => {
+        if (b.employeeId !== employee.id || !b.scheduledAt) return false;
+        const start = b.scheduledAt.getTime();
+        const end = start + b.service.durationMinutes * 60000;
+        return startsAt.getTime() < end && startsAt.getTime() + durationMinutes * 60000 > start;
+      });
+      return !conflict;
+    });
+    if (free.length === 0) return null;
+
+    free.sort((a, b) => {
+      const countA = counts.find((c) => c.employeeId === a.id)?._count._all ?? 0;
+      const countB = counts.find((c) => c.employeeId === b.id)?._count._all ?? 0;
+      return countA - countB;
+    });
+    return free[0].id;
+  }
+}

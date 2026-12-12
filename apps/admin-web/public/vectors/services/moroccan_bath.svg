@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="حمام مغربي">
+  <path d="M9 16 L11 27 Q11 28 12 28 L20 28 Q21 28 21 27 L23 16 Z" fill="none" stroke="#092747" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M7 16 L25 16" stroke="#092747" stroke-width="2" stroke-linecap="round"/>
+  <g stroke="#C6A15B" stroke-width="1.8" stroke-linecap="round">
+    <path d="M12 12 C 12 9 14 9 14 6"/>
+    <path d="M18 12 C 18 9 20 9 20 6"/>
+  </g>
+</svg>

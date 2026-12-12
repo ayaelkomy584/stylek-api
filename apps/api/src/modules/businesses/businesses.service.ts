@@ -1,0 +1,147 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { BusinessStatus, Prisma } from '@prisma/client';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { AccessService } from '../rbac/access.service';
+import { AuditService } from '../audit/audit.service';
+import type { Access } from '../../common/types/access.types';
+
+@Injectable()
+export class BusinessesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly access: AccessService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async create(actorId: string, dto: { nameAr: string; phone: string }) {
+    return this.prisma.$transaction(async (tx) => {
+      const business = await tx.business.create({
+        data: {
+          ownerUserId: actorId,
+          nameAr: dto.nameAr,
+          phone: dto.phone,
+          status: BusinessStatus.pending_review,
+          submittedAt: new Date(),
+        },
+      });
+      const ownerRole = await tx.role.findUnique({ where: { code: 'business_owner' } });
+      if (!ownerRole) throw new Error('role catalog missing: business_owner');
+      await tx.userRole.create({
+        data: { userId: actorId, roleId: ownerRole.id, businessId: business.id, grantedBy: actorId },
+      });
+      await this.audit.log(tx, {
+        actorUserId: actorId,
+        action: 'business.create',
+        entityType: 'business',
+        entityId: business.id,
+        businessId: business.id,
+        after: { nameAr: business.nameAr, status: business.status },
+      });
+      return business;
+    });
+  }
+
+  async list(access: Access, params: { search?: string; status?: BusinessStatus; limit: number; offset: number }) {
+    const where: Prisma.BusinessWhereInput = { ...this.access.businessFilter(access) };
+    if (params.search) where.nameAr = { contains: params.search, mode: 'insensitive' };
+    if (params.status) where.status = params.status;
+    const [rows, total] = await Promise.all([
+      this.prisma.business.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        take: params.limit,
+        skip: params.offset,
+        include: { _count: { select: { branches: true } } },
+      }),
+      this.prisma.business.count({ where }),
+    ]);
+    return { data: rows.map((row) => this.withAvatar(row)), total };
+  }
+
+  async get(access: Access, id: string) {
+    const business = await this.prisma.business.findUnique({
+      where: { id },
+      include: { branches: { select: { id: true, nameAr: true, status: true, city: true, area: true } } },
+    });
+    if (!business) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Unknown business' });
+    this.access.assertBusiness(access, business.id);
+    return this.withAvatar(business);
+  }
+
+  /** Never leak the image bytes into JSON; expose a stable URL instead. */
+  private withAvatar<T extends { id: string; avatarUpdatedAt?: Date | null; avatarBytes?: unknown }>(row: T) {
+    const { avatarBytes: _bytes, ...rest } = row;
+    return {
+      ...rest,
+      avatarUrl: row.avatarUpdatedAt ? `/api/businesses/${row.id}/avatar` : null,
+    };
+  }
+
+  async update(actorId: string, access: Access, id: string, dto: { nameAr?: string; phone?: string }) {
+    const before = await this.prisma.business.findUnique({ where: { id } });
+    if (!before) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Unknown business' });
+    this.access.assertBusiness(access, id);
+    return this.prisma.$transaction(async (tx) => {
+      const after = await tx.business.update({ where: { id }, data: dto });
+      await this.audit.log(tx, {
+        actorUserId: actorId,
+        action: 'business.update',
+        entityType: 'business',
+        entityId: id,
+        businessId: id,
+        before: { nameAr: before.nameAr, phone: before.phone },
+        after: { nameAr: after.nameAr, phone: after.phone },
+      });
+      return after;
+    });
+  }
+
+  async submit(actorId: string, access: Access, id: string) {
+    const before = await this.prisma.business.findUnique({ where: { id } });
+    if (!before) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Unknown business' });
+    this.access.assertBusiness(access, id);
+    return this.prisma.$transaction(async (tx) => {
+      const after = await tx.business.update({
+        where: { id },
+        data: { status: BusinessStatus.pending_review, submittedAt: new Date() },
+      });
+      await this.audit.log(tx, {
+        actorUserId: actorId,
+        action: 'business.submit',
+        entityType: 'business',
+        entityId: id,
+        businessId: id,
+        before: { status: before.status },
+        after: { status: after.status },
+      });
+      return after;
+    });
+  }
+
+  async review(actorId: string, access: Access, id: string, dto: { decision: 'approved' | 'rejected' | 'needs_info'; reason?: string }) {
+    this.access.assertPlatform(access);
+    const before = await this.prisma.business.findUnique({ where: { id } });
+    if (!before) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Unknown business' });
+    return this.prisma.$transaction(async (tx) => {
+      const after = await tx.business.update({
+        where: { id },
+        data: {
+          status: dto.decision as BusinessStatus,
+          reviewedBy: actorId,
+          reviewedAt: new Date(),
+          rejectionReason: dto.decision === 'approved' ? null : dto.reason ?? null,
+        },
+      });
+      await this.audit.log(tx, {
+        actorUserId: actorId,
+        action: 'business.review',
+        entityType: 'business',
+        entityId: id,
+        businessId: id,
+        before: { status: before.status },
+        after: { status: after.status, reason: dto.reason ?? null },
+      });
+      return after;
+    });
+  }
+}

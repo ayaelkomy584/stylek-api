@@ -1,0 +1,189 @@
+import { Body, Controller, Get, Param, Post, Query, Req } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { BookingStatus } from '@prisma/client';
+import { IsEnum, IsISO8601, IsOptional, IsString, IsUUID, Length, Matches } from 'class-validator';
+import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
+import { Permissions } from '../../common/decorators/permissions.decorator';
+import { Public } from '../../common/decorators/public.decorator';
+import type { Access } from '../../common/types/access.types';
+import { PERMISSIONS } from '../rbac/permissions';
+import { AvailabilityService } from './availability.service';
+import { BookingsService } from './bookings.service';
+
+class AvailabilityQueryDto {
+  @IsUUID() serviceId!: string;
+  @Matches(/^\d{4}-\d{2}-\d{2}$/) date!: string;
+  @IsOptional() @IsUUID() employeeId?: string;
+}
+
+class CreateAppointmentDto {
+  @IsUUID() branchId!: string;
+  @IsUUID() serviceId!: string;
+  @IsISO8601() startsAt!: string;
+  @IsOptional() @IsUUID() employeeId?: string;
+  @IsOptional() @IsString() @Length(6, 80) idempotencyKey?: string;
+  @IsOptional() @IsString() @Length(0, 500) notes?: string;
+}
+
+class CreateQueueDto {
+  @IsUUID() branchId!: string;
+  @IsUUID() serviceId!: string;
+  @Matches(/^\d{4}-\d{2}-\d{2}$/) date!: string;
+  @IsOptional() @IsUUID() employeeId?: string;
+  @IsOptional() @IsString() @Length(0, 500) notes?: string;
+}
+
+class ReasonDto {
+  @IsOptional() @IsString() @Length(0, 300) reason?: string;
+}
+
+class AssignDto {
+  @IsUUID() employeeId!: string;
+}
+
+class WalkInDto {
+  @IsUUID() serviceId!: string;
+  @IsOptional() @IsUUID() employeeId?: string;
+  @IsOptional() @IsString() @Length(0, 120) name?: string;
+}
+
+class BranchBookingsQueryDto {
+  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) date?: string;
+  @IsOptional() @IsEnum(BookingStatus) status?: BookingStatus;
+}
+
+@ApiTags('bookings')
+@Controller()
+export class BookingsController {
+  constructor(private readonly bookings: BookingsService, private readonly availability: AvailabilityService) {}
+
+  @Public()
+  @Get('public/branches/:branchId/availability')
+  @ApiOperation({ summary: 'Free times for a service on a date, from working hours, holidays and existing bookings' })
+  slots(@Param('branchId') branchId: string, @Query() q: AvailabilityQueryDto) {
+    return this.availability.availability({ branchId, serviceId: q.serviceId, date: q.date, employeeId: q.employeeId });
+  }
+
+  @Post('bookings/appointments')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Request an appointment at a specific time',
+    description: 'Creates a pending request that holds the slot until the shop answers or the hold expires. Send an idempotencyKey to make retries safe.',
+  })
+  createAppointment(@CurrentUser() user: RequestUser, @Body() dto: CreateAppointmentDto) {
+    return this.bookings.createAppointment(user.id, dto);
+  }
+
+  @Post('bookings/queue')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Request a queue spot for a day; the ticket number is issued when the shop accepts' })
+  createQueue(@CurrentUser() user: RequestUser, @Body() dto: CreateQueueDto) {
+    return this.bookings.createQueueBooking(user.id, dto);
+  }
+
+  @Get('bookings/mine')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'My bookings' })
+  mine(@CurrentUser() user: RequestUser) {
+    return this.bookings.mine(user.id);
+  }
+
+  @Post('bookings/:bookingId/cancel')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Cancel my booking; late cancellation is recorded, never charged automatically' })
+  cancel(@CurrentUser() user: RequestUser, @Param('bookingId') bookingId: string, @Body() dto: ReasonDto) {
+    return this.bookings.cancelByCustomer(user.id, bookingId, dto.reason);
+  }
+
+  @Get('branches/:branchId/bookings')
+  @Permissions(PERMISSIONS.bookingRead)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Bookings of one branch for a date' })
+  forBranch(
+    @Param('branchId') branchId: string,
+    @Query() q: BranchBookingsQueryDto,
+    @Req() req: { access: Access },
+  ) {
+    return this.bookings.forBranch(req.access, branchId, { date: q.date, status: q.status });
+  }
+
+  @Post('bookings/:bookingId/confirm')
+  @Permissions(PERMISSIONS.bookingManage)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Shop accepts the request; a queue booking gets its ticket number here' })
+  confirm(@CurrentUser() user: RequestUser, @Param('bookingId') bookingId: string, @Req() req: { access: Access }) {
+    return this.bookings.confirm(user.id, req.access, bookingId);
+  }
+
+  @Post('bookings/:bookingId/reject')
+  @Permissions(PERMISSIONS.bookingManage)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Shop rejects the request' })
+  reject(@CurrentUser() user: RequestUser, @Param('bookingId') bookingId: string, @Body() dto: ReasonDto, @Req() req: { access: Access }) {
+    return this.bookings.reject(user.id, req.access, bookingId, dto.reason);
+  }
+
+  @Post('bookings/:bookingId/approaching')
+  @Permissions(PERMISSIONS.bookingManage)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Mark that the customer turn is near' })
+  approaching(@CurrentUser() user: RequestUser, @Param('bookingId') bookingId: string, @Req() req: { access: Access }) {
+    return this.bookings.markApproaching(user.id, req.access, bookingId);
+  }
+
+  @Post('bookings/:bookingId/start')
+  @Permissions(PERMISSIONS.bookingManage)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Service started' })
+  start(@CurrentUser() user: RequestUser, @Param('bookingId') bookingId: string, @Req() req: { access: Access }) {
+    return this.bookings.startService(user.id, req.access, bookingId);
+  }
+
+  @Post('bookings/:bookingId/complete')
+  @Permissions(PERMISSIONS.bookingManage)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Service completed; only then can the customer review it' })
+  complete(@CurrentUser() user: RequestUser, @Param('bookingId') bookingId: string, @Req() req: { access: Access }) {
+    return this.bookings.complete(user.id, req.access, bookingId);
+  }
+
+  @Post('bookings/:bookingId/no-show')
+  @Permissions(PERMISSIONS.bookingManage)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Record that the customer did not come' })
+  noShow(@CurrentUser() user: RequestUser, @Param('bookingId') bookingId: string, @Body() dto: ReasonDto, @Req() req: { access: Access }) {
+    return this.bookings.noShow(user.id, req.access, bookingId, dto.reason);
+  }
+
+  @Post('bookings/:bookingId/assign')
+  @Permissions(PERMISSIONS.bookingManage)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Move the booking to another employee, audited' })
+  assign(@CurrentUser() user: RequestUser, @Param('bookingId') bookingId: string, @Body() dto: AssignDto, @Req() req: { access: Access }) {
+    return this.bookings.assignEmployee(user.id, req.access, bookingId, dto.employeeId);
+  }
+
+  @Get('branches/:branchId/queue')
+  @Permissions(PERMISSIONS.queueManage)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: "Today's queue with a wait estimate, marked as an estimate" })
+  queue(@Param('branchId') branchId: string, @Req() req: { access: Access }) {
+    return this.bookings.queue(req.access, branchId);
+  }
+
+  @Post('branches/:branchId/queue/walk-in')
+  @Permissions(PERMISSIONS.queueManage)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Add a customer who is standing at the shop' })
+  walkIn(@CurrentUser() user: RequestUser, @Param('branchId') branchId: string, @Body() dto: WalkInDto, @Req() req: { access: Access }) {
+    return this.bookings.addWalkIn(user.id, req.access, branchId, dto);
+  }
+
+  @Post('branches/:branchId/queue/next')
+  @Permissions(PERMISSIONS.queueManage)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Call the next waiting ticket' })
+  next(@CurrentUser() user: RequestUser, @Param('branchId') branchId: string, @Req() req: { access: Access }) {
+    return this.bookings.callNext(user.id, req.access, branchId);
+  }
+}

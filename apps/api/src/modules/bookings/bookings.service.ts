@@ -1,0 +1,528 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BookingStatus, BookingType, Prisma } from '@prisma/client';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { AccessService } from '../rbac/access.service';
+import { AuditService } from '../audit/audit.service';
+import type { Access } from '../../common/types/access.types';
+import { AvailabilityService } from './availability.service';
+import { ACTIVE_STATUSES, canTransition } from './booking-status';
+
+const bookingInclude = {
+  service: { select: { id: true, nameAr: true, durationMinutes: true, priceEgp: true } },
+  branch: { select: { id: true, nameAr: true, city: true, area: true, addressLine: true, pendingHoldMinutes: true, freeCancelHours: true } },
+  employee: { select: { id: true, titleAr: true, user: { select: { fullName: true } } } },
+  queueEntry: true,
+} satisfies Prisma.BookingInclude;
+
+@Injectable()
+export class BookingsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly access: AccessService,
+    private readonly audit: AuditService,
+    private readonly availability: AvailabilityService,
+  ) {}
+
+  private async branchOrThrow(branchId: string) {
+    const branch = await this.prisma.branch.findFirst({
+      where: { id: branchId, status: 'active', business: { status: 'approved' } },
+      select: { id: true, businessId: true, pendingHoldMinutes: true, freeCancelHours: true, noShowGraceMinutes: true, maxConcurrentBookings: true },
+    });
+    if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'This branch is not available' });
+    return branch;
+  }
+
+  async createAppointment(
+    userId: string,
+    dto: { branchId: string; serviceId: string; startsAt: string; employeeId?: string; idempotencyKey?: string; notes?: string },
+  ) {
+    await this.availability.expireStale();
+    const branch = await this.branchOrThrow(dto.branchId);
+    const service = await this.prisma.service.findFirst({
+      where: { id: dto.serviceId, branchId: dto.branchId, isActive: true },
+      select: { id: true, durationMinutes: true, priceEgp: true },
+    });
+    if (!service) throw new NotFoundException({ code: 'SERVICE_NOT_FOUND', message: 'This service is not offered here' });
+
+    const startsAt = new Date(dto.startsAt);
+    if (Number.isNaN(startsAt.getTime()) || startsAt.getTime() < Date.now()) {
+      throw new BadRequestException({ code: 'INVALID_START', message: 'Pick a future time' });
+    }
+
+    if (dto.idempotencyKey) {
+      const existing = await this.prisma.booking.findFirst({
+        where: { branchId: dto.branchId, idempotencyKey: dto.idempotencyKey },
+        include: bookingInclude,
+      });
+      if (existing) return existing;
+    }
+
+    const employeeId =
+      dto.employeeId ?? (await this.availability.pickEmployee(dto.branchId, dto.serviceId, startsAt, service.durationMinutes));
+    if (!employeeId) {
+      throw new ConflictException({ code: 'NO_EMPLOYEE', message: 'No employee can take this service at that time' });
+    }
+
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        // One booking at a time per branch: the branch row is the lock that makes
+        // capacity checks and ticket numbers safe under concurrent requests.
+        await tx.$queryRaw`SELECT id FROM branches WHERE id = ${dto.branchId}::uuid FOR UPDATE`;
+
+        if (branch.maxConcurrentBookings) {
+          const overlapping = await tx.booking.count({
+            where: {
+              branchId: dto.branchId,
+              status: { in: ACTIVE_STATUSES },
+              scheduledAt: {
+                lt: new Date(startsAt.getTime() + service.durationMinutes * 60000),
+                gt: new Date(startsAt.getTime() - 24 * 60 * 60 * 1000),
+              },
+            },
+          });
+          if (overlapping >= branch.maxConcurrentBookings) {
+            throw new ConflictException({ code: 'BRANCH_CAPACITY', message: 'This branch is fully booked at that time' });
+          }
+        }
+
+        const slot = await tx.appointmentSlot.upsert({
+          where: { branchId_employeeId_startsAt: { branchId: dto.branchId, employeeId, startsAt } },
+          update: {},
+          create: {
+            businessId: branch.businessId,
+            branchId: dto.branchId,
+            employeeId,
+            serviceId: dto.serviceId,
+            startsAt,
+            endsAt: new Date(startsAt.getTime() + service.durationMinutes * 60000),
+            capacity: 1,
+          },
+        });
+
+        const taken = await tx.appointmentSlot.updateMany({
+          where: { id: slot.id, bookedCount: { lt: slot.capacity } },
+          data: { bookedCount: { increment: 1 }, version: { increment: 1 } },
+        });
+        if (taken.count === 0) {
+          throw new ConflictException({ code: 'SLOT_TAKEN', message: 'This time was just taken' });
+        }
+
+        const booking = await tx.booking.create({
+          data: {
+            businessId: branch.businessId,
+            branchId: dto.branchId,
+            customerUserId: userId,
+            serviceId: dto.serviceId,
+            employeeId,
+            type: BookingType.appointment,
+            status: BookingStatus.pending,
+            scheduledAt: startsAt,
+            slotId: slot.id,
+            priceSnapshot: service.priceEgp,
+            expiresAt: new Date(Date.now() + branch.pendingHoldMinutes * 60000),
+            idempotencyKey: dto.idempotencyKey ?? null,
+            notes: dto.notes ?? null,
+            policySnapshot: {
+              pendingHoldMinutes: branch.pendingHoldMinutes,
+              freeCancelHours: branch.freeCancelHours,
+              noShowGraceMinutes: branch.noShowGraceMinutes,
+            },
+          },
+          include: bookingInclude,
+        });
+        await tx.bookingEvent.create({
+          data: { bookingId: booking.id, toStatus: BookingStatus.pending, actorUserId: userId },
+        });
+        await this.audit.log(tx, {
+          actorUserId: userId,
+          action: 'booking.create',
+          entityType: 'booking',
+          entityId: booking.id,
+          businessId: branch.businessId,
+          branchId: dto.branchId,
+          after: { type: 'appointment', startsAt: startsAt.toISOString(), employeeId },
+        });
+        return booking;
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' && dto.idempotencyKey) {
+        const existing = await this.prisma.booking.findFirst({
+          where: { branchId: dto.branchId, idempotencyKey: dto.idempotencyKey },
+          include: bookingInclude,
+        });
+        if (existing) return existing;
+      }
+      throw error;
+    }
+  }
+
+  async createQueueBooking(
+    userId: string,
+    dto: { branchId: string; serviceId: string; date: string; employeeId?: string; notes?: string },
+  ) {
+    await this.availability.expireStale();
+    const branch = await this.branchOrThrow(dto.branchId);
+    const service = await this.prisma.service.findFirst({
+      where: { id: dto.serviceId, branchId: dto.branchId, isActive: true },
+      select: { id: true, priceEgp: true },
+    });
+    if (!service) throw new NotFoundException({ code: 'SERVICE_NOT_FOUND', message: 'This service is not offered here' });
+
+    return this.prisma.$transaction(async (tx) => {
+      const booking = await tx.booking.create({
+        data: {
+          businessId: branch.businessId,
+          branchId: dto.branchId,
+          customerUserId: userId,
+          serviceId: dto.serviceId,
+          employeeId: dto.employeeId ?? null,
+          type: BookingType.queue,
+          status: BookingStatus.pending,
+          priceSnapshot: service.priceEgp,
+          expiresAt: new Date(Date.now() + branch.pendingHoldMinutes * 60000),
+          notes: dto.notes ?? null,
+          policySnapshot: {
+            pendingHoldMinutes: branch.pendingHoldMinutes,
+            freeCancelHours: branch.freeCancelHours,
+            noShowGraceMinutes: branch.noShowGraceMinutes,
+          },
+        },
+        include: bookingInclude,
+      });
+      await tx.bookingEvent.create({ data: { bookingId: booking.id, toStatus: BookingStatus.pending, actorUserId: userId } });
+      await this.audit.log(tx, {
+        actorUserId: userId,
+        action: 'booking.create',
+        entityType: 'booking',
+        entityId: booking.id,
+        businessId: branch.businessId,
+        branchId: dto.branchId,
+        after: { type: 'queue', date: dto.date },
+      });
+      return booking;
+    });
+  }
+
+  private async loadForActor(actorId: string, access: Access | null, bookingId: string) {
+    const booking = await this.prisma.booking.findUnique({ where: { id: bookingId }, include: bookingInclude });
+    if (!booking) throw new NotFoundException({ code: 'BOOKING_NOT_FOUND', message: 'Unknown booking' });
+    if (access) {
+      this.access.assertBranch(access, { id: booking.branchId, businessId: booking.businessId });
+    } else if (booking.customerUserId !== actorId) {
+      throw new ForbiddenException({ code: 'BOOKING_NOT_YOURS', message: 'This booking belongs to another account' });
+    }
+    return booking;
+  }
+
+  private async transition(
+    actorId: string,
+    access: Access | null,
+    bookingId: string,
+    to: BookingStatus,
+    reason?: string,
+  ) {
+    const booking = await this.loadForActor(actorId, access, bookingId);
+    if (booking.status === to) return booking;
+    if (!canTransition(booking.status, to)) {
+      throw new ConflictException({
+        code: 'INVALID_TRANSITION',
+        message: `A booking in ${booking.status} cannot become ${to}`,
+        details: { from: booking.status, to },
+      });
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM branches WHERE id = ${booking.branchId}::uuid FOR UPDATE`;
+
+      let queueEntry = booking.queueEntry;
+      if (to === BookingStatus.confirmed && booking.type === BookingType.queue && !queueEntry) {
+        const day = new Date();
+        const serviceDate = new Date(`${day.toISOString().slice(0, 10)}T00:00:00.000Z`);
+        const last = await tx.queueEntry.findFirst({
+          where: { branchId: booking.branchId, serviceDate },
+          orderBy: { ticketNumber: 'desc' },
+          select: { ticketNumber: true },
+        });
+        queueEntry = await tx.queueEntry.create({
+          data: {
+            businessId: booking.businessId,
+            branchId: booking.branchId,
+            employeeId: booking.employeeId,
+            bookingId: booking.id,
+            customerUserId: booking.customerUserId,
+            ticketNumber: (last?.ticketNumber ?? 0) + 1,
+            serviceDate,
+            status: 'waiting',
+          },
+        });
+      }
+
+      if (booking.slotId && (to === BookingStatus.cancelled || to === BookingStatus.rejected || to === BookingStatus.expired)) {
+        await tx.appointmentSlot.updateMany({
+          where: { id: booking.slotId, bookedCount: { gt: 0 } },
+          data: { bookedCount: { decrement: 1 } },
+        });
+      }
+
+      const updated = await tx.booking.update({
+        where: { id: booking.id },
+        data: {
+          status: to,
+          confirmedAt: to === BookingStatus.confirmed ? new Date() : booking.confirmedAt,
+          cancelledAt: to === BookingStatus.cancelled ? new Date() : booking.cancelledAt,
+          cancellationReason: to === BookingStatus.cancelled ? reason ?? null : booking.cancellationReason,
+        },
+        include: bookingInclude,
+      });
+      await tx.bookingEvent.create({
+        data: { bookingId: booking.id, fromStatus: booking.status, toStatus: to, actorUserId: actorId, reason: reason ?? null },
+      });
+      await this.audit.log(tx, {
+        actorUserId: actorId,
+        action: `booking.${to}`,
+        entityType: 'booking',
+        entityId: booking.id,
+        businessId: booking.businessId,
+        branchId: booking.branchId,
+        before: { status: booking.status },
+        after: { status: to, reason: reason ?? null },
+      });
+      return { ...updated, queueEntry };
+    });
+  }
+
+  confirm(actorId: string, access: Access, bookingId: string) {
+    return this.transition(actorId, access, bookingId, BookingStatus.confirmed);
+  }
+
+  reject(actorId: string, access: Access, bookingId: string, reason?: string) {
+    return this.transition(actorId, access, bookingId, BookingStatus.rejected, reason);
+  }
+
+  markApproaching(actorId: string, access: Access, bookingId: string) {
+    return this.transition(actorId, access, bookingId, BookingStatus.approaching);
+  }
+
+  startService(actorId: string, access: Access, bookingId: string) {
+    return this.transition(actorId, access, bookingId, BookingStatus.in_service);
+  }
+
+  complete(actorId: string, access: Access, bookingId: string) {
+    return this.transition(actorId, access, bookingId, BookingStatus.completed);
+  }
+
+  noShow(actorId: string, access: Access, bookingId: string, reason?: string) {
+    return this.transition(actorId, access, bookingId, BookingStatus.no_show, reason);
+  }
+
+  async cancelByCustomer(userId: string, bookingId: string, reason?: string) {
+    const booking = await this.prisma.booking.findUnique({ where: { id: bookingId } });
+    if (!booking) throw new NotFoundException({ code: 'BOOKING_NOT_FOUND', message: 'Unknown booking' });
+    if (booking.customerUserId !== userId) {
+      throw new ForbiddenException({ code: 'BOOKING_NOT_YOURS', message: 'This booking belongs to another account' });
+    }
+    const policy = (booking.policySnapshot ?? {}) as { freeCancelHours?: number | null };
+    const late =
+      policy.freeCancelHours != null && booking.scheduledAt
+        ? Date.now() > booking.scheduledAt.getTime() - policy.freeCancelHours * 3600000
+        : false;
+    const result = await this.transition(userId, null, bookingId, BookingStatus.cancelled, reason ?? (late ? 'late cancellation' : 'cancelled by customer'));
+    return { ...result, lateCancellation: late };
+  }
+
+  async assignEmployee(actorId: string, access: Access, bookingId: string, employeeId: string) {
+    const booking = await this.loadForActor(actorId, access, bookingId);
+    const employee = await this.prisma.employee.findFirst({
+      where: { id: employeeId, branchId: booking.branchId, isActive: true },
+      select: { id: true },
+    });
+    if (!employee) throw new NotFoundException({ code: 'EMPLOYEE_NOT_FOUND', message: 'Unknown employee in this branch' });
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM branches WHERE id = ${booking.branchId}::uuid FOR UPDATE`;
+      if (booking.slotId && booking.employeeId) {
+        await tx.appointmentSlot.updateMany({ where: { id: booking.slotId, bookedCount: { gt: 0 } }, data: { bookedCount: { decrement: 1 } } });
+      }
+      let slotId = booking.slotId;
+      if (booking.scheduledAt) {
+        const slot = await tx.appointmentSlot.upsert({
+          where: { branchId_employeeId_startsAt: { branchId: booking.branchId, employeeId, startsAt: booking.scheduledAt } },
+          update: {},
+          create: {
+            businessId: booking.businessId,
+            branchId: booking.branchId,
+            employeeId,
+            serviceId: booking.serviceId,
+            startsAt: booking.scheduledAt,
+            endsAt: new Date(booking.scheduledAt.getTime() + booking.service.durationMinutes * 60000),
+            capacity: 1,
+          },
+        });
+        const taken = await tx.appointmentSlot.updateMany({
+          where: { id: slot.id, bookedCount: { lt: slot.capacity } },
+          data: { bookedCount: { increment: 1 }, version: { increment: 1 } },
+        });
+        if (taken.count === 0) {
+          throw new ConflictException({ code: 'SLOT_TAKEN', message: 'That employee is busy at this time' });
+        }
+        slotId = slot.id;
+      }
+      const updated = await tx.booking.update({
+        where: { id: booking.id },
+        data: { employeeId, slotId, assignedBy: actorId },
+        include: bookingInclude,
+      });
+      await tx.bookingEvent.create({
+        data: { bookingId: booking.id, fromStatus: booking.status, toStatus: booking.status, actorUserId: actorId, reason: 'employee reassigned' },
+      });
+      await this.audit.log(tx, {
+        actorUserId: actorId,
+        action: 'booking.assign',
+        entityType: 'booking',
+        entityId: booking.id,
+        businessId: booking.businessId,
+        branchId: booking.branchId,
+        before: { employeeId: booking.employeeId },
+        after: { employeeId },
+      });
+      return updated;
+    });
+  }
+
+  async addWalkIn(actorId: string, access: Access, branchId: string, dto: { serviceId: string; employeeId?: string; name?: string }) {
+    const branch = await this.branchOrThrow(branchId);
+    this.access.assertBranch(access, branch);
+    const service = await this.prisma.service.findFirst({
+      where: { id: dto.serviceId, branchId, isActive: true },
+      select: { id: true, priceEgp: true },
+    });
+    if (!service) throw new NotFoundException({ code: 'SERVICE_NOT_FOUND', message: 'This service is not offered here' });
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM branches WHERE id = ${branchId}::uuid FOR UPDATE`;
+      const serviceDate = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
+      const last = await tx.queueEntry.findFirst({
+        where: { branchId, serviceDate },
+        orderBy: { ticketNumber: 'desc' },
+        select: { ticketNumber: true },
+      });
+      const booking = await tx.booking.create({
+        data: {
+          businessId: branch.businessId,
+          branchId,
+          customerUserId: actorId,
+          serviceId: dto.serviceId,
+          employeeId: dto.employeeId ?? null,
+          type: BookingType.queue,
+          status: BookingStatus.confirmed,
+          priceSnapshot: service.priceEgp,
+          notes: dto.name ? `walk-in: ${dto.name}` : 'walk-in',
+          confirmedAt: new Date(),
+        },
+      });
+      const entry = await tx.queueEntry.create({
+        data: {
+          businessId: branch.businessId,
+          branchId,
+          employeeId: dto.employeeId ?? null,
+          bookingId: booking.id,
+          ticketNumber: (last?.ticketNumber ?? 0) + 1,
+          serviceDate,
+          status: 'waiting',
+        },
+      });
+      await this.audit.log(tx, {
+        actorUserId: actorId,
+        action: 'queue.walk_in',
+        entityType: 'queue_entry',
+        entityId: entry.id,
+        businessId: branch.businessId,
+        branchId,
+        after: { ticketNumber: entry.ticketNumber, serviceId: dto.serviceId },
+      });
+      return { booking, queueEntry: entry };
+    });
+  }
+
+  async queue(access: Access, branchId: string) {
+    const branch = await this.prisma.branch.findUnique({ where: { id: branchId }, select: { id: true, businessId: true } });
+    if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'Unknown branch' });
+    this.access.assertBranch(access, branch);
+    const serviceDate = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
+    const entries = await this.prisma.queueEntry.findMany({
+      where: { branchId, serviceDate },
+      orderBy: { ticketNumber: 'asc' },
+      include: {
+        booking: { include: { service: { select: { nameAr: true, durationMinutes: true } } } },
+        employee: { select: { id: true, user: { select: { fullName: true } } } },
+      },
+    });
+    const waiting = entries.filter((e) => e.status === 'waiting').length;
+    const averageMinutes =
+      entries.length > 0
+        ? Math.round(entries.reduce((sum, e) => sum + (e.booking?.service.durationMinutes ?? 0), 0) / entries.length)
+        : 0;
+    return { entries, waiting, estimatedWaitMinutes: waiting * averageMinutes, estimate: true };
+  }
+
+  async callNext(actorId: string, access: Access, branchId: string) {
+    const branch = await this.prisma.branch.findUnique({ where: { id: branchId }, select: { id: true, businessId: true } });
+    if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'Unknown branch' });
+    this.access.assertBranch(access, branch);
+    const serviceDate = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM branches WHERE id = ${branchId}::uuid FOR UPDATE`;
+      const next = await tx.queueEntry.findFirst({
+        where: { branchId, serviceDate, status: 'waiting' },
+        orderBy: { ticketNumber: 'asc' },
+      });
+      if (!next) throw new NotFoundException({ code: 'QUEUE_EMPTY', message: 'No one is waiting' });
+      const updated = await tx.queueEntry.update({
+        where: { id: next.id },
+        data: { status: 'called', calledAt: new Date() },
+      });
+      await this.audit.log(tx, {
+        actorUserId: actorId,
+        action: 'queue.call',
+        entityType: 'queue_entry',
+        entityId: next.id,
+        businessId: branch.businessId,
+        branchId,
+        after: { ticketNumber: next.ticketNumber },
+      });
+      return updated;
+    });
+  }
+
+  async mine(userId: string) {
+    await this.availability.expireStale();
+    return this.prisma.booking.findMany({
+      where: { customerUserId: userId },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      include: bookingInclude,
+    });
+  }
+
+  async forBranch(access: Access, branchId: string, query: { date?: string; status?: BookingStatus }) {
+    const branch = await this.prisma.branch.findUnique({ where: { id: branchId }, select: { id: true, businessId: true } });
+    if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'Unknown branch' });
+    this.access.assertBranch(access, branch);
+    await this.availability.expireStale();
+    const where: Prisma.BookingWhereInput = { branchId };
+    if (query.status) where.status = query.status;
+    if (query.date) {
+      const start = new Date(`${query.date}T00:00:00.000Z`);
+      where.OR = [
+        { scheduledAt: { gte: start, lt: new Date(start.getTime() + 86400000) } },
+        { createdAt: { gte: start, lt: new Date(start.getTime() + 86400000) } },
+      ];
+    }
+    return this.prisma.booking.findMany({
+      where,
+      orderBy: [{ status: 'asc' }, { scheduledAt: 'asc' }, { createdAt: 'asc' }],
+      take: 100,
+      include: bookingInclude,
+    });
+  }
+}

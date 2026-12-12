@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160" role="img" aria-label="حلاقة رجالي">
+  <g fill="none" stroke="#092747" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M80 32 C 103 32 116 49 116 68 C 116 89 102 106 80 106 C 58 106 44 89 44 68 C 44 49 57 32 80 32 Z"/>
+    <path d="M44 62 C 44 34 116 34 116 62"/>
+    <path d="M38 148 C 50 124 110 124 122 148"/>
+  </g>
+  <path d="M56 84 C 58 104 102 104 104 84 C 98 96 62 96 56 84 Z" fill="#C6A15B" fill-opacity="0.22" stroke="#C6A15B" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M70 78 C 74 76 86 76 90 78" fill="none" stroke="#C6A15B" stroke-width="2.6" stroke-linecap="round"/>
+  <g fill="#092747"><circle cx="68" cy="64" r="2.8"/><circle cx="92" cy="64" r="2.8"/></g>
+</svg>

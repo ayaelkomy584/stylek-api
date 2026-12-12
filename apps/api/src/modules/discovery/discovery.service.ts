@@ -1,0 +1,193 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../../common/prisma/prisma.service';
+
+export type DiscoveryQuery = {
+  q?: string;
+  category?: string;
+  city?: string;
+  area?: string;
+  lat?: number;
+  lng?: number;
+  radiusKm?: number;
+  acceptingNow?: boolean;
+  sort?: 'nearest' | 'rating' | 'price' | 'newest';
+  limit: number;
+  offset: number;
+};
+
+const EARTH_KM = 6371;
+
+const toRad = (deg: number) => (deg * Math.PI) / 180;
+
+export const distanceKm = (a: { lat: number; lng: number }, b: { lat: number; lng: number }): number => {
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const lat1 = toRad(a.lat);
+  const lat2 = toRad(b.lat);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * EARTH_KM * Math.asin(Math.min(1, Math.sqrt(h)));
+};
+
+/** Public discovery: only approved businesses with active branches are visible. */
+@Injectable()
+export class DiscoveryService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private baseWhere(query: DiscoveryQuery): Prisma.BranchWhereInput {
+    const where: Prisma.BranchWhereInput = {
+      status: 'active',
+      business: { status: 'approved' },
+    };
+    if (query.acceptingNow) where.acceptingBookings = true;
+    if (query.city) where.city = query.city;
+    if (query.area) where.area = query.area;
+    if (query.category) where.categories = { some: { category: { code: query.category } } };
+    if (query.q) {
+      where.OR = [
+        { nameAr: { contains: query.q, mode: 'insensitive' } },
+        { business: { nameAr: { contains: query.q, mode: 'insensitive' } } },
+        { services: { some: { nameAr: { contains: query.q, mode: 'insensitive' }, isActive: true } } },
+      ];
+    }
+    return where;
+  }
+
+  private shape(branch: any, origin?: { lat: number; lng: number }) {
+    const services = (branch.services ?? []).filter((s: any) => s.isActive);
+    const prices = services.map((s: any) => Number(s.priceEgp)).filter((n: number) => Number.isFinite(n));
+    const distance =
+      origin && branch.lat != null && branch.lng != null
+        ? Number(distanceKm(origin, { lat: Number(branch.lat), lng: Number(branch.lng) }).toFixed(2))
+        : null;
+    return {
+      id: branch.id,
+      nameAr: branch.nameAr,
+      businessId: branch.businessId,
+      businessName: branch.business?.nameAr ?? null,
+      avatarUrl: branch.business?.avatarUpdatedAt ? `/api/businesses/${branch.businessId}/avatar` : null,
+      city: branch.city,
+      area: branch.area,
+      addressLine: branch.addressLine,
+      lat: branch.lat != null ? Number(branch.lat) : null,
+      lng: branch.lng != null ? Number(branch.lng) : null,
+      status: branch.status,
+      acceptingBookings: branch.acceptingBookings,
+      ratingAverage: branch.ratingAverage != null ? Number(branch.ratingAverage) : null,
+      ratingCount: branch.ratingCount,
+      categories: (branch.categories ?? []).map((c: any) => ({ code: c.category.code, nameAr: c.category.nameAr })),
+      servicesCount: services.length,
+      minPriceEgp: prices.length > 0 ? Math.min(...prices) : null,
+      distanceKm: distance,
+    };
+  }
+
+  private include = {
+    business: { select: { id: true, nameAr: true, status: true, avatarUpdatedAt: true } },
+    categories: { include: { category: { select: { code: true, nameAr: true } } } },
+    services: { select: { nameAr: true, priceEgp: true, isActive: true } },
+  } as const;
+
+  async search(query: DiscoveryQuery) {
+    const origin = query.lat != null && query.lng != null ? { lat: query.lat, lng: query.lng } : undefined;
+    const where = this.baseWhere(query);
+
+    // Distance sorting and the radius filter need the computed value, so the
+    // candidate set is capped before pagination.
+    const capped = Boolean(origin) || query.sort === 'nearest';
+    const take = capped ? 500 : query.limit;
+    const skip = capped ? 0 : query.offset;
+
+    let rows = await this.prisma.branch.findMany({
+      where,
+      include: this.include,
+      take,
+      skip,
+      orderBy:
+        query.sort === 'rating'
+          ? [{ ratingAverage: 'desc' }, { ratingCount: 'desc' }]
+          : query.sort === 'newest'
+            ? [{ createdAt: 'desc' }]
+            : [{ createdAt: 'asc' }],
+    });
+
+    let shaped = rows.map((row) => this.shape(row, origin));
+
+    if (query.radiusKm && origin) {
+      shaped = shaped.filter((b) => b.distanceKm != null && b.distanceKm <= (query.radiusKm as number));
+    }
+    if (query.sort === 'nearest' && origin) {
+      shaped.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
+    }
+    if (query.sort === 'price') {
+      shaped.sort((a, b) => (a.minPriceEgp ?? Infinity) - (b.minPriceEgp ?? Infinity));
+    }
+
+    const total = shaped.length;
+    const page = shaped.slice(query.offset, query.offset + query.limit);
+    return { data: page, total, limit: query.limit, offset: query.offset };
+  }
+
+  async branch(branchId: string, origin?: { lat: number; lng: number }) {
+    const branch = await this.prisma.branch.findFirst({
+      where: { id: branchId, status: 'active', business: { status: 'approved' } },
+      include: {
+        business: { select: { id: true, nameAr: true, status: true, avatarUpdatedAt: true } },
+        categories: { include: { category: { select: { code: true, nameAr: true } } } },
+        services: {
+          where: { isActive: true },
+          orderBy: [{ sortOrder: 'asc' }, { nameAr: 'asc' }],
+          select: { id: true, nameAr: true, descriptionAr: true, priceEgp: true, durationMinutes: true, depositType: true, categoryId: true },
+        },
+        workingHours: { orderBy: [{ weekday: 'asc' }, { opensAt: 'asc' }] },
+        holidays: { where: { date: { gte: new Date(new Date().toDateString()) } }, orderBy: { date: 'asc' } },
+        offers: { where: { isActive: true }, orderBy: { endsAt: 'asc' }, take: 5 },
+      },
+    });
+    if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'This branch is not available' });
+    return { ...this.shape(branch, origin), services: branch.services, workingHours: branch.workingHours, holidays: branch.holidays, offers: branch.offers };
+  }
+
+  /** The home screen: nearby, available now, top rated and running offers. */
+  async home(query: { lat?: number; lng?: number; limit: number }) {
+    const origin = query.lat != null && query.lng != null ? { lat: query.lat, lng: query.lng } : undefined;
+    const take = query.limit;
+    const base: Prisma.BranchWhereInput = { status: 'active', business: { status: 'approved' } };
+
+    const [availableNow, topRated, newest, offers] = await Promise.all([
+      this.prisma.branch.findMany({ where: { ...base, acceptingBookings: true }, include: this.include, take }),
+      this.prisma.branch.findMany({ where: { ...base, ratingCount: { gt: 0 } }, include: this.include, orderBy: [{ ratingAverage: 'desc' }, { ratingCount: 'desc' }], take }),
+      this.prisma.branch.findMany({ where: base, include: this.include, orderBy: { createdAt: 'desc' }, take }),
+      this.prisma.offer.findMany({
+        where: { isActive: true, endsAt: { gte: new Date() }, branch: { status: 'active', business: { status: 'approved' } } },
+        orderBy: { endsAt: 'asc' },
+        take,
+        include: { branch: { select: { id: true, nameAr: true, city: true, area: true } } },
+      }),
+    ]);
+
+    const nearby = origin
+      ? (await this.prisma.branch.findMany({ where: base, include: this.include, take: 200 }))
+          .map((row) => this.shape(row, origin))
+          .filter((b) => b.distanceKm != null)
+          .sort((a, b) => (a.distanceKm as number) - (b.distanceKm as number))
+          .slice(0, take)
+      : [];
+
+    return {
+      nearby,
+      availableNow: availableNow.map((row) => this.shape(row, origin)),
+      topRated: topRated.map((row) => this.shape(row, origin)),
+      newest: newest.map((row) => this.shape(row, origin)),
+      offers,
+    };
+  }
+
+  categories() {
+    return this.prisma.category.findMany({
+      where: { isActive: true },
+      orderBy: [{ sortOrder: 'asc' }, { nameAr: 'asc' }],
+      select: { id: true, code: true, nameAr: true, parentId: true },
+    });
+  }
+}

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="تصفيف الشعر">
+  <g fill="none" stroke="#092747" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6 12 L16 8 L19 15 L9 19 Z"/>
+    <path d="M19 15 L24 13 L26 18 L21 20 Z"/>
+    <path d="M9 19 L7 26"/>
+  </g>
+  <g stroke="#C6A15B" stroke-width="1.8" stroke-linecap="round">
+    <path d="M26 22 L28 25"/><path d="M23 24 L24 27"/>
+  </g>
+</svg>
