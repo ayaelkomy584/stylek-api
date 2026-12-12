@@ -137,7 +137,7 @@ export class DiscoveryService {
         services: {
           where: { isActive: true },
           orderBy: [{ sortOrder: 'asc' }, { nameAr: 'asc' }],
-          select: { id: true, nameAr: true, descriptionAr: true, priceEgp: true, durationMinutes: true, depositType: true, categoryId: true },
+          select: { id: true, nameAr: true, descriptionAr: true, priceEgp: true, durationMinutes: true, depositType: true, categoryId: true, iconCode: true },
         },
         workingHours: { orderBy: [{ weekday: 'asc' }, { opensAt: 'asc' }] },
         holidays: { where: { date: { gte: new Date(new Date().toDateString()) } }, orderBy: { date: 'asc' } },

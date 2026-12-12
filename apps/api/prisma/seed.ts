@@ -114,11 +114,24 @@ async function upsertBranch(input: {
   });
 }
 
-async function upsertService(branchId: string, businessId: string, categoryId: string, nameAr: string, price: string, minutes: number) {
+async function upsertService(
+  branchId: string,
+  businessId: string,
+  categoryId: string,
+  nameAr: string,
+  price: string,
+  minutes: number,
+  iconCode?: string,
+) {
   const existing = await prisma.service.findFirst({ where: { branchId, nameAr } });
-  if (existing) return existing;
+  if (existing) {
+    if (iconCode && existing.iconCode !== iconCode) {
+      return prisma.service.update({ where: { id: existing.id }, data: { iconCode } });
+    }
+    return existing;
+  }
   return prisma.service.create({
-    data: { businessId, branchId, categoryId, nameAr, priceEgp: price, durationMinutes: minutes, depositType: 'none' },
+    data: { businessId, branchId, categoryId, nameAr, priceEgp: price, durationMinutes: minutes, depositType: 'none', iconCode: iconCode ?? null },
   });
 }
 
@@ -179,15 +192,70 @@ async function main() {
   await grantRole(managerB1.id, 'branch_manager', businessB.id, branchB1.id);
   await grantRole(employeeA1.id, 'employee', businessA.id, branchA1.id);
 
-  const barber = await prisma.category.findUnique({ where: { code: 'barber' } });
-  const care = await prisma.category.findUnique({ where: { code: 'care' } });
+  const cat = async (code: string) => prisma.category.findUnique({ where: { code } });
+  const barber = await cat('barber');
+  const salon = await cat('women_salon');
+  const makeup = await cat('makeup');
+  const care = await cat('care');
+
+  // The 26 services the identity ships icons for. Each row carries the iconCode
+  // that the app maps to an SVG in assets/vectors/services26/.
+  type Svc = [string, string, string, number, string]; // nameAr, price, minutes, iconCode
+  const barberServices: Svc[] = [
+    ['حلاقة شعر', '80.00', 30, 'haircut'],
+    ['حلاقة ذقن', '50.00', 20, 'beard'],
+    ['حلاقة بالموس', '60.00', 20, 'shave'],
+    ['تدريج', '90.00', 35, 'fade'],
+    ['حلاقة أطفال', '60.00', 25, 'kids_cut'],
+    ['مساج رأس', '70.00', 20, 'head_massage'],
+    ['غسيل شعر', '40.00', 15, 'hair_wash'],
+    ['شنب', '30.00', 10, 'mustache'],
+  ];
+  const salonServices: Svc[] = [
+    ['سشوار', '120.00', 40, 'blowdry'],
+    ['قص حريمي', '150.00', 45, 'cut_women'],
+    ['صبغة', '400.00', 90, 'color'],
+    ['هاي لايت', '600.00', 120, 'highlights'],
+    ['كيراتين', '1200.00', 150, 'keratin'],
+    ['برمانت', '700.00', 120, 'perm'],
+    ['تسريحة عرايس', '1500.00', 120, 'bridal_style'],
+    ['حمام كريم', '250.00', 45, 'hair_treatment'],
+  ];
+  const makeupServices: Svc[] = [
+    ['ميكب نهاري', '500.00', 60, 'makeup_day'],
+    ['ميكب عرايس', '2000.00', 120, 'bridal_makeup'],
+    ['رموش', '200.00', 45, 'lashes'],
+    ['حواجب', '80.00', 20, 'brows'],
+    ['منيكير', '150.00', 45, 'nails'],
+  ];
+  const careServices: Svc[] = [
+    ['تنظيف بشرة', '250.00', 45, 'skin_cleansing'],
+    ['ترطيب', '180.00', 30, 'moisturize'],
+    ['شمع', '200.00', 40, 'wax'],
+    ['مساج', '300.00', 60, 'massage'],
+    ['ليزر', '800.00', 45, 'laser'],
+  ];
+
   if (barber) {
-    await upsertService(branchA1.id, businessA.id, barber.id, 'حلاقة شعر', '80.00', 30);
-    await upsertService(branchA1.id, businessA.id, barber.id, 'حلاقة ذقن', '50.00', 20);
-    await upsertService(branchA2.id, businessA.id, barber.id, 'حلاقة شعر', '80.00', 30);
+    for (const [nameAr, price, minutes, icon] of barberServices) {
+      await upsertService(branchA1.id, businessA.id, barber.id, nameAr, price, minutes, icon);
+    }
+    await upsertService(branchA2.id, businessA.id, barber.id, 'حلاقة شعر', '80.00', 30, 'haircut');
+  }
+  if (salon) {
+    for (const [nameAr, price, minutes, icon] of salonServices) {
+      await upsertService(branchA1.id, businessA.id, salon.id, nameAr, price, minutes, icon);
+    }
+  }
+  if (makeup) {
+    for (const [nameAr, price, minutes, icon] of makeupServices) {
+      await upsertService(branchA1.id, businessA.id, makeup.id, nameAr, price, minutes, icon);
+    }
   }
   if (care) {
-    await upsertService(branchB1.id, businessB.id, care.id, 'تنظيف بشرة', '250.00', 45);
+    for (const [nameAr, price, minutes, icon] of careServices) {
+      await upsertService(branchB1.id, businessB.id, care.id, nameAr, price, minutes, icon);
+    }
   }
 
   const linkCategory = async (branchId: string, categoryId: string) => {
@@ -197,8 +265,10 @@ async function main() {
       create: { branchId, categoryId },
     });
   };
+  for (const c of [barber, salon, makeup]) {
+    if (c) await linkCategory(branchA1.id, c.id);
+  }
   if (barber) {
-    await linkCategory(branchA1.id, barber.id);
     await linkCategory(branchA2.id, barber.id);
   }
   if (care) {
@@ -220,10 +290,20 @@ async function main() {
     }
   }
 
-  const employee = await prisma.employee.findFirst({ where: { branchId: branchA1.id, userId: employeeA1.id } });
-  if (!employee) {
-    await prisma.employee.create({
+  const employee =
+    (await prisma.employee.findFirst({ where: { branchId: branchA1.id, userId: employeeA1.id } })) ??
+    (await prisma.employee.create({
       data: { businessId: businessA.id, branchId: branchA1.id, userId: employeeA1.id, titleAr: 'حلاق', acceptsBookings: true },
+    }));
+
+  // Without this link the branch has no bookable employee for any service and
+  // availability returns no slots, which reads as a broken booking screen.
+  const branchServices = await prisma.service.findMany({ where: { branchId: branchA1.id }, select: { id: true } });
+  for (const service of branchServices) {
+    await prisma.employeeService.upsert({
+      where: { employeeId_serviceId: { employeeId: employee.id, serviceId: service.id } },
+      update: {},
+      create: { employeeId: employee.id, serviceId: service.id },
     });
   }
 

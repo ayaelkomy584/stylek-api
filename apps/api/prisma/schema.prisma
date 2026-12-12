@@ -439,6 +439,8 @@ model Service {
   descriptionAr   String?     @map("description_ar") @db.Text
   priceEgp        Decimal?    @map("price_egp") @db.Decimal(10, 2)
   durationMinutes Int         @map("duration_minutes")
+  /// Icon key the mobile app maps to assets/vectors/services26/<code>.svg
+  iconCode        String?     @map("icon_code") @db.VarChar(40)
   depositType     DepositType @default(none) @map("deposit_type")
   depositValue    Decimal?    @map("deposit_value") @db.Decimal(10, 2)
   isActive        Boolean     @default(true) @map("is_active")
