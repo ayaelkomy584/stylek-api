@@ -167,4 +167,35 @@ export const api = {
   branches: () => call<Page<Branch>>('/branches?limit=50'),
   users: () => call<Page<{ id: string; fullName: string; phone: string; status: string; avatarUrl: string | null }>>('/users?limit=50'),
   audit: () => call<Page<AuditRow>>('/platform/audit-logs?limit=25'),
+  plans: () => call<Plan[]>('/subscription-plans'),
+  businessSubscription: (businessId: string) =>
+    call<BusinessSubscription>(`/businesses/${businessId}/subscription`),
+  activateBusinessSubscription: (
+    businessId: string,
+    body: { planCode: string; paymentRoute: 'bank_transfer' | 'wallet' | 'cash' | 'other'; paymentReference: string; note?: string },
+  ) =>
+    call<{ businessId: string; status: string; planCode: string; endsAt: string | null; paymentReference: string | null }>(
+      `/platform/businesses/${businessId}/subscription/activate`,
+      { method: 'POST', body: JSON.stringify(body) },
+    ),
+};
+
+export type Plan = {
+  code: string;
+  nameAr: string;
+  durationMonths: number;
+  priceEgp: number;
+  monthlyEquivalentEgp: number;
+  isBestValue: boolean;
+};
+
+export type BusinessSubscription = {
+  businessId: string;
+  status: 'none' | 'trialing' | 'active' | 'expired' | 'cancelled' | 'grace';
+  plan: { code: string; nameAr: string; durationMonths: number; priceEgp: number; monthlyEquivalentEgp: number } | null;
+  trialEndsAt: string | null;
+  endsAt: string | null;
+  daysLeft: number | null;
+  paymentRoute: string | null;
+  paymentReference: string | null;
 };

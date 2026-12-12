@@ -1,16 +1,83 @@
 import { useEffect, useState } from 'react';
-import { BASE, api, deleteBusinessAvatar, reviewBusiness, uploadBusinessAvatar, type Business, errorText } from '../lib/api';
+import {
+  BASE,
+  api,
+  deleteBusinessAvatar,
+  reviewBusiness,
+  uploadBusinessAvatar,
+  type Business,
+  type BusinessSubscription,
+  type Plan,
+  errorText,
+} from '../lib/api';
+
+const SUB_LABEL: Record<string, string> = {
+  none: 'بدون اشتراك',
+  trialing: 'تجربة',
+  active: 'مفعّل',
+  expired: 'منتهي',
+  cancelled: 'ملغي',
+  grace: 'سماح',
+};
+
+const ROUTE_LABEL: { value: 'bank_transfer' | 'wallet' | 'cash' | 'other'; label: string }[] = [
+  { value: 'bank_transfer', label: 'تحويل بنكي' },
+  { value: 'wallet', label: 'محفظة إلكترونية' },
+  { value: 'cash', label: 'كاش' },
+  { value: 'other', label: 'أخرى' },
+];
 
 export default function BusinessesPage() {
   const [rows, setRows] = useState<Business[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [subs, setSubs] = useState<Record<string, BusinessSubscription>>({});
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [form, setForm] = useState<{ planCode: string; paymentRoute: 'bank_transfer' | 'wallet' | 'cash' | 'other'; paymentReference: string }>({
+    planCode: '',
+    paymentRoute: 'wallet',
+    paymentReference: '',
+  });
+  const [done, setDone] = useState<string | null>(null);
 
-  const load = () => api.businesses().then((r) => setRows(r.data)).catch((e) => setError(errorText(e)));
+  const load = () =>
+    api
+      .businesses()
+      .then(async (r) => {
+        setRows(r.data);
+        const entries = await Promise.all(
+          r.data.map((b) => api.businessSubscription(b.id).then((sub) => [b.id, sub] as const).catch(() => null)),
+        );
+        setSubs(Object.fromEntries(entries.filter((e): e is readonly [string, BusinessSubscription] => e != null)));
+      })
+      .catch((e) => setError(errorText(e)));
 
   useEffect(() => {
     load();
+    api.plans().then(setPlans).catch(() => setPlans([]));
   }, []);
+
+  const openActivate = (id: string) => {
+    setOpenId(openId === id ? null : id);
+    setDone(null);
+    setForm({ planCode: plans[0]?.code ?? '', paymentRoute: 'wallet', paymentReference: '' });
+  };
+
+  const onActivate = async (id: string) => {
+    setBusyId(id);
+    setError(null);
+    try {
+      const res = await api.activateBusinessSubscription(id, form);
+      setDone(`تم التفعيل: ${res.planCode} حتى ${res.endsAt ? new Date(res.endsAt).toLocaleDateString('ar-EG') : '-'}`);
+      setOpenId(null);
+      await load();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const onPick = async (id: string, file: File | null) => {
     if (!file) return;
@@ -56,9 +123,10 @@ export default function BusinessesPage() {
       <h2>الأنشطة</h2>
       <p className="sub">كل نشاط يبدأ في حالة «قيد المراجعة» حتى تعتمده إدارة المنصة.</p>
       {error && <p className="error">{error}</p>}
+      {done && <p className="hint">{done}</p>}
       <div className="card">
         <table>
-          <thead><tr><th>الصورة</th><th>الاسم</th><th>الهاتف</th><th>الحالة</th><th>الفروع</th><th>المراجعة</th></tr></thead>
+          <thead><tr><th>الصورة</th><th>الاسم</th><th>الهاتف</th><th>الحالة</th><th>الاشتراك</th><th>الفروع</th><th>المراجعة</th></tr></thead>
           <tbody>
             {rows.map((b) => (
               <tr key={b.id}>
@@ -89,6 +157,53 @@ export default function BusinessesPage() {
                 <td>{b.nameAr}</td>
                 <td dir="ltr">{b.phone}</td>
                 <td><span className={b.status === 'approved' ? 'badge gold' : 'badge'}>{b.status}</span></td>
+                <td>
+                  {(() => {
+                    const sub = subs[b.id];
+                    const status = sub?.status ?? 'none';
+                    return (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        <span className={status === 'active' ? 'badge gold' : 'badge'}>
+                          {SUB_LABEL[status] ?? status}
+                          {sub?.daysLeft != null ? ` · ${sub.daysLeft} يوم` : ''}
+                        </span>
+                        {sub?.plan && <span className="hint">{sub.plan.nameAr}</span>}
+                        <button className="hint" style={{ border: 0, background: 'none', color: '#8a6b1f' }} onClick={() => openActivate(b.id)} disabled={busyId === b.id}>
+                          تفعيل بعد التحويل
+                        </button>
+                        {openId === b.id && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 190 }}>
+                            <select value={form.planCode} onChange={(e) => setForm({ ...form, planCode: e.target.value })}>
+                              {plans.map((p) => (
+                                <option key={p.code} value={p.code}>
+                                  {p.nameAr} · {p.monthlyEquivalentEgp} ج/شهر{p.isBestValue ? ' (الأفضل)' : ''}
+                                </option>
+                              ))}
+                            </select>
+                            <select value={form.paymentRoute} onChange={(e) => setForm({ ...form, paymentRoute: e.target.value as typeof form.paymentRoute })}>
+                              {ROUTE_LABEL.map((r) => (
+                                <option key={r.value} value={r.value}>{r.label}</option>
+                              ))}
+                            </select>
+                            <input
+                              placeholder="رقم مرجع التحويل"
+                              value={form.paymentReference}
+                              onChange={(e) => setForm({ ...form, paymentReference: e.target.value })}
+                            />
+                            <button
+                              className="badge gold"
+                              style={{ border: 0 }}
+                              disabled={busyId === b.id || !form.planCode || form.paymentReference.trim().length < 3}
+                              onClick={() => onActivate(b.id)}
+                            >
+                              تأكيد التفعيل
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </td>
                 <td>{b._count?.branches ?? 0}</td>
                 <td>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -99,7 +214,7 @@ export default function BusinessesPage() {
                 </td>
               </tr>
             ))}
-            {rows.length === 0 && !error && <tr><td colSpan={6} className="hint">لا توجد بيانات</td></tr>}
+            {rows.length === 0 && !error && <tr><td colSpan={7} className="hint">لا توجد بيانات</td></tr>}
           </tbody>
         </table>
       </div>
