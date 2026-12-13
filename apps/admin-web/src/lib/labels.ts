@@ -17,6 +17,7 @@ export const BRANCH_STATUS_AR: Record<string, string> = {
   draft: 'مسودة',
   active: 'شغال',
   closed: 'مقفول',
+  paused: 'متوقف',
 };
 
 /** Falls back to the code so a value we have no word for is visible rather than blank. */
@@ -63,4 +64,13 @@ export const AUDIT_ACTION_AR: Record<string, string> = {
   'ad.delete': 'حذف إعلان',
   'ad.image': 'رفع صورة إعلان',
   'ad.image.clear': 'شال صورة الإعلان',
+  'branch.delete': 'حذف الفرع «{name}»',
+  'service.delete': 'حذف الخدمة «{name}»',
 };
+
+/** Fills «{name}» in an audit sentence from the row's stored before/after snapshot. */
+export function auditSentence(action: string, before?: any, after?: any): string {
+  const sentence = AUDIT_ACTION_AR[action] ?? action;
+  const name = before?.nameAr ?? before?.name ?? after?.nameAr ?? after?.name;
+  return name ? sentence.replace('{name}', String(name)) : sentence.replace(/\s*«\{name\}»/, '');
+}

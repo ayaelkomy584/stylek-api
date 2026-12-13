@@ -28,6 +28,8 @@ const AR_ERRORS: Record<string, string> = {
   GRANT_OUT_OF_SCOPE: 'مش من حقك تدّي صلاحية في المركز ده.',
   GRANT_ESCALATION: 'مش من حقك تدّي صلاحية مش معاك انت.',
   PLATFORM_ONLY: 'الحاجة دي لموظفي المنصة بس.',
+  BRANCH_HAS_FUTURE_BOOKINGS: 'الفرع فيه حجوزات جاية. اقفل الحجوزات أو استنى لحد ما تخلص.',
+  SERVICE_HAS_FUTURE_BOOKINGS: 'الخدمة فيها حجوزات جاية. أوقفها بدل ما تحذفها.',
   BOOKING_NOT_FOUND: 'الحجز مش موجود.',
   BRANCH_NOT_FOUND: 'الفرع مش موجود.',
   BUSINESS_NOT_FOUND: 'النشاط مش موجود.',
@@ -81,7 +83,7 @@ export type AdRow = {
   branch: { id: string; nameAr: string; city: string; area: string | null; businessId: string } | null;
 };
 
-export type AuditRow = { id: string; action: string; entityType: string; entityId: string | null; createdAt: string; actorUserId: string | null };
+export type AuditRow = { id: string; action: string; entityType: string; entityId: string | null; createdAt: string; actorUserId: string | null; before?: any; after?: any };
 export type Me = { user: { id: string; fullName: string; phone: string }; roles: { roleCode: string; scope: string }[]; permissions: string[] };
 
 export async function uploadAdImage(adId: string, file: File): Promise<void> {
