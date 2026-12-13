@@ -74,6 +74,9 @@ export class DiscoveryService {
       status: branch.status,
       acceptingBookings: branch.acceptingBookings,
       ratingAverage: branch.ratingAverage != null ? Number(branch.ratingAverage) : null,
+      // The mobile branch page reads `rating`; the list card reads ratingAverage.
+      // Both carry the same stored aggregate so the card and the page agree.
+      rating: branch.ratingAverage != null ? Number(branch.ratingAverage) : null,
       ratingCount: branch.ratingCount,
       categories: (branch.categories ?? []).map((c: any) => ({ code: c.category.code, nameAr: c.category.nameAr })),
       servicesCount: services.length,

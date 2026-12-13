@@ -358,20 +358,145 @@ async function main() {
     }
   }
 
-  // Ratings and offers so the app's top-rated and offers sections have content.
-  // Every row is labelled demo data, exactly like the branches themselves.
-  const branchRatings: { branchId: string; average: string; count: number }[] = [
-    { branchId: branchA1.id, average: '4.80', count: 32 },
-    { branchId: branchA2.id, average: '4.50', count: 18 },
-    { branchId: branchB1.id, average: '4.90', count: 41 },
+
+  // Staff on every demo branch: without an employee linked to a service the
+  // availability call returns no slots and the branch looks broken. فرع الميدان
+  // gets a second employee on one service so the staff picker appears there.
+  const staffFixtures: {
+    phone: string;
+    fullName: string;
+    email: string;
+    businessId: string;
+    branchId: string;
+    titleAr: string;
+    onlyServiceAr?: string;
+  }[] = [
+    { phone: '+201000000008', fullName: 'موظف فرع أ٢', email: 'employee.a2@fixture.invalid', businessId: businessA.id, branchId: branchA2.id, titleAr: 'حلاق' },
+    { phone: '+201000000009', fullName: 'موظفة فرع ب١', email: 'employee.b1@fixture.invalid', businessId: businessB.id, branchId: branchB1.id, titleAr: 'أخصائية تجميل' },
+    { phone: '+201000000010', fullName: 'موظفة فرع أ١', email: 'employee.a1b@fixture.invalid', businessId: businessA.id, branchId: branchA1.id, titleAr: 'ميكب أرتست', onlyServiceAr: 'ميكب عرايس' },
   ];
-  for (const row of branchRatings) {
-    await prisma.branch.update({
-      where: { id: row.branchId },
-      data: { ratingAverage: row.average, ratingCount: row.count },
+  for (const staff of staffFixtures) {
+    const user = await upsertUser(staff.phone, staff.fullName, staff.email);
+    await grantRole(user.id, 'employee', staff.businessId, staff.branchId);
+    const employee =
+      (await prisma.employee.findFirst({ where: { branchId: staff.branchId, userId: user.id } })) ??
+      (await prisma.employee.create({
+        data: {
+          businessId: staff.businessId,
+          branchId: staff.branchId,
+          userId: user.id,
+          titleAr: staff.titleAr,
+          acceptsBookings: true,
+        },
+      }));
+    const services = await prisma.service.findMany({
+      where: { branchId: staff.branchId, isActive: true, ...(staff.onlyServiceAr ? { nameAr: staff.onlyServiceAr } : {}) },
+      select: { id: true },
     });
+    for (const service of services) {
+      await prisma.employeeService.upsert({
+        where: { employeeId_serviceId: { employeeId: employee.id, serviceId: service.id } },
+        update: {},
+        create: { employeeId: employee.id, serviceId: service.id },
+      });
+    }
   }
 
+  // Real review rows, each on its own completed booking, so the aggregate is
+  // computed from the rows instead of being typed in. Reviewers are fixture
+  // accounts (@fixture.invalid), which is what marks them as demo data.
+  const reviewFixtures: { branchId: string; businessId: string; ratings: number[]; comments: string[] }[] = [
+    {
+      branchId: branchA1.id,
+      businessId: businessA.id,
+      ratings: [5, 5, 4, 5, 4, 5, 4, 4],
+      comments: [
+        'شغل نظيف جدًا والمواعيد مظبوطة.',
+        'أحسن حلاق جربته في بلقاس.',
+        'الاستقبال محترم والسعر مناسب.',
+        'قص الشعر طلع زي ما طلبت بالظبط.',
+        'المكان نضيف بس الانتظار كان شوية.',
+        'تجربة حلوة وهكررها.',
+        'الموظف فاهم شغله كويس.',
+        'الخدمة كويسة والميعاد كان في وقته.',
+      ],
+    },
+    {
+      branchId: branchA2.id,
+      businessId: businessA.id,
+      ratings: [5, 4, 4, 5, 3],
+      comments: ['سريعين ومحترمين.', 'الشغل حلو والسعر معقول.', 'المكان صغير بس الخدمة كويسة.', 'تجربة مريحة.', 'الانتظار كان طويل شوية.'],
+    },
+    {
+      branchId: branchB1.id,
+      businessId: businessB.id,
+      ratings: [5, 5, 5, 4, 5, 4],
+      comments: ['جلسة الليزر كانت مريحة جدًا.', 'الأخصائية محترمة ومبتسرة.', 'النتيجة ظهرت بعد أول جلسة.', 'المكان هادي ونضيف.', 'حجزت تاني وأكيد هرجع.', 'السعر مناسب للخدمة.'],
+    },
+  ];
+  for (const group of reviewFixtures) {
+    const service = await prisma.service.findFirst({
+      where: { branchId: group.branchId, isActive: true },
+      orderBy: { nameAr: 'asc' },
+      select: { id: true, priceEgp: true },
+    });
+    const employee = await prisma.employee.findFirst({ where: { branchId: group.branchId }, select: { id: true } });
+    if (!service) continue;
+    for (let i = 0; i < group.ratings.length; i += 1) {
+      const key = `fixture-review-${group.branchId}-${i}`;
+      const existing = await prisma.booking.findFirst({ where: { idempotencyKey: key } });
+      if (existing) continue;
+      const when = new Date(Date.now() - (i + 3) * 86_400_000);
+      const booking = await prisma.booking.create({
+        data: {
+          businessId: group.businessId,
+          branchId: group.branchId,
+          customerUserId: customer.id,
+          serviceId: service.id,
+          employeeId: employee?.id ?? null,
+          type: 'appointment',
+          status: 'completed',
+          scheduledAt: when,
+          confirmedAt: when,
+          priceSnapshot: service.priceEgp,
+          idempotencyKey: key,
+        },
+      });
+      await prisma.review.create({
+        data: {
+          businessId: group.businessId,
+          branchId: group.branchId,
+          bookingId: booking.id,
+          customerUserId: customer.id,
+          rating: group.ratings[i],
+          comment: group.comments[i],
+          status: 'published',
+          createdAt: when,
+        },
+      });
+    }
+  }
+
+  // The branch aggregate is derived from the published review rows, exactly the
+  // way the reviews service recalculates it on every write.
+  const ratingSummary: { branchId: string; nameAr: string; average: string | null; count: number }[] = [];
+  for (const branch of [branchA1, branchA2, branchB1]) {
+    const agg = await prisma.review.aggregate({
+      where: { branchId: branch.id, status: 'published' },
+      _avg: { rating: true },
+      _count: { _all: true },
+    });
+    const average = agg._avg.rating === null ? null : agg._avg.rating.toFixed(2);
+    await prisma.branch.update({
+      where: { id: branch.id },
+      data: { ratingAverage: average, ratingCount: agg._count._all },
+    });
+    ratingSummary.push({ branchId: branch.id, nameAr: branch.nameAr, average, count: agg._count._all });
+  }
+  // eslint-disable-next-line no-console
+  console.log('Ratings recomputed from review rows:', ratingSummary);
+
+  // Offers so the app's offers section has content, labelled demo data.
   const offerFixtures: {
     branchId: string;
     businessId: string;
