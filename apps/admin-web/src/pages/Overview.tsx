@@ -62,7 +62,14 @@ export default function OverviewPage({ onOpenBooking }: { onOpenBooking: (bookin
         const [days, months, waiting] = await Promise.all([
           Promise.all(rows.map((b) => listBookings(b.id, today, 'appointment').catch(() => [] as BookingRow[]))),
           Promise.all(rows.map((b) => listBookingsRange(b.id, monthStart, today).catch(() => [] as BookingRow[]))),
-          Promise.all(rows.map((b) => listBookingsRange(b.id, today, horizonDay, 'pending').catch(() => [] as BookingRow[]))),
+          Promise.all(
+            rows.map((b) =>
+              Promise.all([
+                listBookingsRange(b.id, today, horizonDay, 'pending').catch(() => [] as BookingRow[]),
+                listBookingsRange(b.id, today, horizonDay, 'deposit_pending').catch(() => [] as BookingRow[]),
+              ]).then(([p, d]) => [...p, ...d]),
+            ),
+          ),
         ]);
         setMine({ branches: rows, today: days.flat(), month: months.flat(), waiting: waiting.flat() });
         try {
@@ -116,7 +123,7 @@ export default function OverviewPage({ onOpenBooking }: { onOpenBooking: (bookin
           <div className="stats stats-5">
             <div className="stat"><b>{mine.branches.length}</b><span>الفروع</span></div>
             <div className="stat"><b>{mine.today.length}</b><span>حجوزات النهاردة</span></div>
-            <div className="stat"><b>{pending.length}</b><span>مستنية موافقة</span></div>
+            <div className="stat"><b>{waiting.length}</b><span>مستنية موافقة</span></div>
             <div className="stat"><b>{takingsToday} ج</b><span>مبيعات النهاردة</span></div>
             <div className="stat"><b>{takingsMonth} ج</b><span>مبيعات الشهر</span></div>
           </div>
