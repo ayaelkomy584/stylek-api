@@ -19,6 +19,7 @@ import { AccountsModule } from './modules/accounts/accounts.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { FavoritesModule } from './modules/favorites/favorites.module';
 import { BookingsModule } from './modules/bookings/bookings.module';
+import { AdsModule } from './modules/ads/ads.module';
 import { ColdStartRetryInterceptor } from './common/interceptors/cold-start-retry.interceptor';
 
 @Module({
@@ -40,6 +41,7 @@ import { ColdStartRetryInterceptor } from './common/interceptors/cold-start-retr
     DiscoveryModule,
     FavoritesModule,
     BookingsModule,
+    AdsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

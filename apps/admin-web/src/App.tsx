@@ -10,8 +10,9 @@ import PreviewPage from './pages/Preview';
 import BookingsPage from './pages/Bookings';
 import OverviewPage from './pages/Overview';
 import PlansPage from './pages/Plans';
+import AdsPage from './pages/Ads';
 
-type Tab = 'overview' | 'businesses' | 'branches' | 'bookings' | 'staff' | 'preview' | 'users' | 'plans' | 'audit';
+type Tab = 'overview' | 'businesses' | 'branches' | 'bookings' | 'staff' | 'preview' | 'users' | 'plans' | 'ads' | 'audit';
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'overview', label: 'نظرة عامة' },
@@ -22,6 +23,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'preview', label: 'معاينة العميل' },
   { key: 'users', label: 'المستخدمون' },
   { key: 'plans', label: 'الأسعار' },
+  { key: 'ads', label: 'الإعلانات' },
   { key: 'audit', label: 'سجل العمليات' },
 ];
 
@@ -51,6 +53,7 @@ export default function App() {
         {tab === 'preview' && <PreviewPage />}
         {tab === 'users' && <UsersPage />}
         {tab === 'plans' && <PlansPage />}
+        {tab === 'ads' && <AdsPage />}
         {tab === 'audit' && <AuditPage />}
       </main>
     </div>

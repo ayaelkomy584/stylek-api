@@ -74,7 +74,8 @@ export class DiscoveryController {
   @Get('branches')
   @ApiOperation({
     summary: 'Search approved branches',
-    description: 'Only approved businesses with active branches appear. Sorts: nearest, rating, price, newest.',
+    description:
+      'Only approved businesses with active branches appear. Send lat and lng and the list comes back nearest first with distanceMeters on each result; a branch with no coordinates sorts last. Sorts: nearest, rating, price, newest.',
   })
   search(@Query() q: DiscoveryQueryDto) {
     return this.discovery.search({

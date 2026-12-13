@@ -55,8 +55,37 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 export type Page<T> = { data: T[]; total: number; limit: number; offset: number };
 export type Business = { id: string; nameAr: string; status: string; phone: string; avatarUrl: string | null; _count?: { branches: number } };
 export type Branch = { id: string; nameAr: string; city: string; area: string | null; status: string; acceptingBookings: boolean; ratingAverage: string | null; ratingCount: number; business?: { id: string; nameAr: string; avatarUrl: string | null } | null; categories?: { category: { code: string; nameAr: string } }[] };
+
+export type AdRow = {
+  id: string;
+  titleAr: string;
+  bodyAr: string | null;
+  imageUrl: string | null;
+  startsAt: string;
+  endsAt: string;
+  isActive: boolean;
+  sortOrder: number;
+  /** running, scheduled, finished or off. The admin list does not show it yet. */
+  state: 'running' | 'scheduled' | 'finished' | 'off';
+  business: { id: string; nameAr: string } | null;
+  branch: { id: string; nameAr: string; city: string; area: string | null; businessId: string } | null;
+};
+
 export type AuditRow = { id: string; action: string; entityType: string; entityId: string | null; createdAt: string; actorUserId: string | null };
 export type Me = { user: { id: string; fullName: string; phone: string }; roles: { roleCode: string; scope: string }[]; permissions: string[] };
+
+export async function uploadAdImage(adId: string, file: File): Promise<void> {
+  const res = await fetch(`${BASE}/platform/ads/${adId}/image`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${accessToken ?? ''}`, 'content-type': file.type },
+    body: file,
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    const err = (body as { error?: ApiError }).error;
+    throw new Error(err ? `${err.code}: ${err.message}` : `HTTP ${res.status}`);
+  }
+}
 
 export async function uploadBusinessAvatar(businessId: string, file: File): Promise<void> {
   const res = await fetch(`${BASE}/businesses/${businessId}/avatar`, {
@@ -168,6 +197,29 @@ export const api = {
   users: () => call<Page<{ id: string; fullName: string; phone: string; status: string; avatarUrl: string | null }>>('/users?limit=50'),
   audit: () => call<Page<AuditRow>>('/platform/audit-logs?limit=25'),
   plans: () => call<Plan[]>('/subscription-plans'),
+  ads: () => call<{ data: AdRow[] }>('/platform/ads'),
+  createAd: (body: {
+    titleAr: string;
+    bodyAr?: string | null;
+    startsAt: string;
+    endsAt: string;
+    sortOrder?: number;
+    isActive?: boolean;
+    businessId?: string | null;
+  }) => call<AdRow>('/platform/ads', { method: 'POST', body: JSON.stringify(body) }),
+  updateAd: (
+    id: string,
+    body: {
+      titleAr?: string;
+      bodyAr?: string | null;
+      startsAt?: string;
+      endsAt?: string;
+      sortOrder?: number;
+      isActive?: boolean;
+      businessId?: string | null;
+    },
+  ) => call<AdRow>(`/platform/ads/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteAd: (id: string) => call<{ id: string; deleted: boolean }>(`/platform/ads/${id}`, { method: 'DELETE' }),
   businessSubscription: (businessId: string) =>
     call<BusinessSubscription>(`/businesses/${businessId}/subscription`),
   updatePlan: (code: string, body: { nameAr?: string; priceEgp?: number; launchPriceEgp?: number | null; launchEndsAt?: string | null; isActive?: boolean }) =>

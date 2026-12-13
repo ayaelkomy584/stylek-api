@@ -398,6 +398,7 @@ model Business {
   userRoles UserRole[]
   auditLogs AuditLog[]
   subscriptions BusinessSubscription[]
+  ads      Ad[]
 
   @@index([status])
   @@index([ownerUserId])
@@ -439,6 +440,7 @@ model Branch {
   slots         AppointmentSlot[]
   queueEntries  QueueEntry[]
   offers        Offer[]
+  ads           Ad[]
   reviews       Review[]
   payments      Payment[]
   paymentDetails BranchPaymentDetail[]
@@ -827,6 +829,37 @@ model LaunchOfferRedemption {
 }
 
 // ---------------------------------------------------------------- content and operations
+
+/// A platform announcement shown as a card when the app opens, to any account
+/// including a guest. It runs only between startsAt and endsAt, and it can point
+/// at one venue so tapping it opens that venue.
+model Ad {
+  id               String    @id @default(uuid()) @db.Uuid
+  titleAr          String    @map("title_ar") @db.VarChar(120)
+  bodyAr           String?   @map("body_ar") @db.VarChar(280)
+  /// Optional image. Bytes live here, served only through the public image route.
+  imageBytes       Bytes?    @map("image_bytes")
+  imageContentType String?   @map("image_content_type") @db.VarChar(40)
+  imageUpdatedAt   DateTime? @map("image_updated_at") @db.Timestamptz(6)
+  startsAt         DateTime  @map("starts_at") @db.Timestamptz(6)
+  endsAt           DateTime  @map("ends_at") @db.Timestamptz(6)
+  isActive         Boolean   @default(true) @map("is_active")
+  /// Lower first. Ties fall back to newest.
+  sortOrder        Int       @default(0) @map("sort_order")
+  businessId       String?   @map("business_id") @db.Uuid
+  branchId         String?   @map("branch_id") @db.Uuid
+  createdBy        String?   @map("created_by") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  business Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  branch   Branch?   @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  @@index([isActive, startsAt, endsAt])
+  @@index([businessId])
+  @@index([branchId])
+  @@map("ads")
+}
 
 model Offer {
   id            String       @id @default(uuid()) @db.Uuid

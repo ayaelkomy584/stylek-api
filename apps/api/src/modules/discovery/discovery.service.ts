@@ -58,10 +58,8 @@ export class DiscoveryService {
   private shape(branch: any, origin?: { lat: number; lng: number }) {
     const services = (branch.services ?? []).filter((s: any) => s.isActive);
     const prices = services.map((s: any) => Number(s.priceEgp)).filter((n: number) => Number.isFinite(n));
-    const distance =
-      origin && branch.lat != null && branch.lng != null
-        ? Number(distanceKm(origin, { lat: Number(branch.lat), lng: Number(branch.lng) }).toFixed(2))
-        : null;
+    const rawKm = origin && branch.lat != null && branch.lng != null ? distanceKm(origin, { lat: Number(branch.lat), lng: Number(branch.lng) }) : null;
+    const distance = rawKm == null ? null : Number(rawKm.toFixed(2));
     return {
       id: branch.id,
       nameAr: branch.nameAr,
@@ -84,6 +82,8 @@ export class DiscoveryService {
       servicesCount: services.length,
       minPriceEgp: prices.length > 0 ? Math.min(...prices) : null,
       distanceKm: distance,
+      // Metres as well, so the app can print "١٢٠ م" without converting.
+      distanceMeters: rawKm == null ? null : Math.round(rawKm * 1000),
     };
   }
 
@@ -121,8 +121,10 @@ export class DiscoveryService {
     if (query.radiusKm && origin) {
       shaped = shaped.filter((b) => b.distanceKm != null && b.distanceKm <= (query.radiusKm as number));
     }
-    if (query.sort === 'nearest' && origin) {
-      shaped.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
+    // With the customer's coordinates and no explicit sort, nearest comes first.
+    // A branch with no coordinates has no distance and sorts last, never fails.
+    if (origin && (!query.sort || query.sort === 'nearest')) {
+      shaped.sort((a, b) => (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity));
     }
     if (query.sort === 'price') {
       shaped.sort((a, b) => (a.minPriceEgp ?? Infinity) - (b.minPriceEgp ?? Infinity));
