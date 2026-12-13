@@ -298,99 +298,89 @@ export default function AdsPage() {
         </div>
       </div>
 
-      <div className="card">
-        <table>
-          <thead>
-            <tr>
-              <th>العنوان</th>
-              <th>نص الإعلان</th>
-              <th>يبدأ في</th>
-              <th>ينتهي في</th>
-              <th>الترتيب</th>
-              <th>المركز</th>
-              <th>مفعّل</th>
-              <th>الحالة</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => {
-              const draft = drafts[row.id] ?? draftFrom(row);
-              const set = (patch: Partial<Draft>) => setDrafts({ ...drafts, [row.id]: { ...draft, ...patch } });
-              return (
-                <tr key={row.id}>
-                  <td>
-                    <input value={draft.title} onChange={(e) => set({ title: e.target.value })} style={{ width: 130 }} />
-                  </td>
-                  <td>
-                    <input value={draft.body} onChange={(e) => set({ body: e.target.value })} style={{ width: 150 }} />
-                  </td>
-                  <td>
-                    <input
-                      value={draft.start}
-                      placeholder="يوم/شهر/سنة"
-                      inputMode="numeric"
-                      onChange={(e) => set({ start: e.target.value })}
-                      style={{ width: 100 }}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      value={draft.end}
-                      placeholder="يوم/شهر/سنة"
-                      inputMode="numeric"
-                      onChange={(e) => set({ end: e.target.value })}
-                      style={{ width: 100 }}
-                    />
-                  </td>
-                  <td>
-                    <input value={draft.sort} onChange={(e) => set({ sort: e.target.value })} style={{ width: 45 }} />
-                  </td>
-                  <td>{venueSelect(draft.businessId, (v) => set({ businessId: v }))}</td>
-                  <td>
-                    <input type="checkbox" checked={draft.isActive} onChange={(e) => set({ isActive: e.target.checked })} />
-                  </td>
-                  <td>{STATE_AR[row.state]}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}>
-                    <label className="badge" style={{ display: 'inline-block', cursor: 'pointer', marginInlineEnd: 6 }}>
-                      الصورة
-                      <input
-                        type="file"
-                        accept="image/*"
-                        style={{ display: 'none' }}
-                        onChange={(e) => upload(row.id, e.target.files?.[0] ?? null)}
-                      />
-                    </label>
-                    {row.imageUrl ? (
-                      <a href={row.imageUrl} target="_blank" rel="noreferrer" className="hint" style={{ marginInlineEnd: 6 }}>
-                        الصورة
-                      </a>
-                    ) : null}
-                    <button className="badge gold" style={{ border: 0 }} disabled={busy === row.id} onClick={() => save(row.id)}>
-                      حفظ
-                    </button>
-                    <button
-                      className="badge"
-                      style={{ border: 0, marginInlineStart: 6 }}
-                      disabled={busy === row.id}
-                      onClick={() => setConfirmId(row.id)}
-                    >
-                      حذف
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-            {rows.length === 0 && !error && (
-              <tr>
-                <td colSpan={9} className="hint">
-                  مفيش إعلانات لسه.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      {rows.map((row) => {
+        const draft = drafts[row.id] ?? draftFrom(row);
+        const set = (patch: Partial<Draft>) => setDrafts({ ...drafts, [row.id]: { ...draft, ...patch } });
+        return (
+          <div className="card" key={row.id} style={{ display: 'grid', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <label>
+                العنوان
+                <br />
+                <input value={draft.title} onChange={(e) => set({ title: e.target.value })} style={{ width: '100%' }} />
+              </label>
+              <label>
+                نص الإعلان
+                <br />
+                <input value={draft.body} onChange={(e) => set({ body: e.target.value })} style={{ width: '100%' }} />
+              </label>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
+              <label>
+                يبدأ في
+                <br />
+                <input
+                  value={draft.start}
+                  placeholder="يوم/شهر/سنة"
+                  inputMode="numeric"
+                  onChange={(e) => set({ start: e.target.value })}
+                  style={{ width: 110 }}
+                />
+              </label>
+              <label>
+                ينتهي في
+                <br />
+                <input
+                  value={draft.end}
+                  placeholder="يوم/شهر/سنة"
+                  inputMode="numeric"
+                  onChange={(e) => set({ end: e.target.value })}
+                  style={{ width: 110 }}
+                />
+              </label>
+              <label>
+                الترتيب
+                <br />
+                <input value={draft.sort} onChange={(e) => set({ sort: e.target.value })} style={{ width: 60 }} />
+              </label>
+              <label>
+                المركز
+                <br />
+                {venueSelect(draft.businessId, (v) => set({ businessId: v }))}
+              </label>
+              <label>
+                مفعّل
+                <br />
+                <input type="checkbox" checked={draft.isActive} onChange={(e) => set({ isActive: e.target.checked })} />
+              </label>
+              <div style={{ marginInlineStart: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
+                <span className="badge">{STATE_AR[row.state]}</span>
+                <label className="badge" style={{ cursor: 'pointer' }}>
+                  الصورة
+                  <input
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={(e) => upload(row.id, e.target.files?.[0] ?? null)}
+                  />
+                </label>
+                {row.imageUrl ? (
+                  <a href={row.imageUrl} target="_blank" rel="noreferrer" className="hint">
+                    الصورة
+                  </a>
+                ) : null}
+                <button className="badge gold" style={{ border: 0 }} disabled={busy === row.id} onClick={() => save(row.id)}>
+                  حفظ
+                </button>
+                <button className="badge" style={{ border: 0 }} disabled={busy === row.id} onClick={() => setConfirmId(row.id)}>
+                  حذف
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+      {rows.length === 0 && !error && <p className="hint">مفيش إعلانات لسه.</p>}
     </>
   );
 }

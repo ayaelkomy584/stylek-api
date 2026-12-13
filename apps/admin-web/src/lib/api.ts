@@ -165,6 +165,11 @@ export async function listBookings(branchId: string, date?: string): Promise<Boo
   return call<BookingRow[]>(`/branches/${branchId}/bookings${qs}`);
 }
 
+/** Bookings between two days, both in the branch's own calendar. */
+export async function listBookingsRange(branchId: string, from: string, to: string): Promise<BookingRow[]> {
+  return call<BookingRow[]>(`/branches/${branchId}/bookings?from=${from}&to=${to}`);
+}
+
 export async function bookingAction(bookingId: string, action: 'confirm' | 'reject' | 'approaching' | 'start' | 'complete' | 'no-show', reason?: string) {
   return call(`/bookings/${bookingId}/${action}`, { method: 'POST', body: JSON.stringify({ reason }) });
 }

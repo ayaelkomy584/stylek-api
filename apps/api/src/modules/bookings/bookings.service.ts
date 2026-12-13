@@ -601,7 +601,7 @@ export class BookingsService {
     });
   }
 
-  async forBranch(access: Access, branchId: string, query: { date?: string; status?: BookingStatus }) {
+  async forBranch(access: Access, branchId: string, query: { date?: string; from?: string; to?: string; status?: BookingStatus }) {
     const branch = await this.prisma.branch.findUnique({ where: { id: branchId }, select: { id: true, businessId: true, timezone: true } });
     if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'Unknown branch' });
     this.access.assertBranch(access, branch);
@@ -614,6 +614,18 @@ export class BookingsService {
       where.OR = [
         { scheduledAt: { gte: start, lt: end } },
         { createdAt: { gte: start, lt: end } },
+      ];
+    } else if (query.from || query.to) {
+      // A range for reporting: from the first moment of the first day to the last
+      // moment of the last day, both in the shop's own calendar.
+      const from = localDayRange(query.from ?? query.to!, branch.timezone).start;
+      const to = localDayRange(query.to ?? query.from!, branch.timezone).end;
+      if (from.getTime() > to.getTime()) {
+        throw new BadRequestException({ code: 'INVALID_RANGE', message: 'from is after to' });
+      }
+      where.OR = [
+        { scheduledAt: { gte: from, lt: to } },
+        { createdAt: { gte: from, lt: to } },
       ];
     }
     const rows = await this.prisma.booking.findMany({

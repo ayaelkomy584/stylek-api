@@ -70,6 +70,9 @@ class UpdatePaymentDetailDto {
 
 class BranchBookingsQueryDto {
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) date?: string;
+  /** Range reporting: first day and last day, inclusive, in the branch's calendar. */
+  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) from?: string;
+  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) to?: string;
   @IsOptional() @IsEnum(BookingStatus) status?: BookingStatus;
 }
 
@@ -123,13 +126,13 @@ export class BookingsController {
   @Get('branches/:branchId/bookings')
   @Permissions(PERMISSIONS.bookingRead)
   @ApiBearerAuth('access-token')
-  @ApiOperation({ summary: 'Bookings of one branch for a date' })
+  @ApiOperation({ summary: 'Bookings of one branch for a date, or for a from/to range' })
   forBranch(
     @Param('branchId') branchId: string,
     @Query() q: BranchBookingsQueryDto,
     @Req() req: { access: Access },
   ) {
-    return this.bookings.forBranch(req.access, branchId, { date: q.date, status: q.status });
+    return this.bookings.forBranch(req.access, branchId, { date: q.date, from: q.from, to: q.to, status: q.status });
   }
 
   @Post('bookings/:bookingId/confirm')

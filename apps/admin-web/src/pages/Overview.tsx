@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, listBookings, type BookingRow, type Business, type Branch, type Me, errorText } from '../lib/api';
+import { api, listBookings, listBookingsRange, type BookingRow, type Branch, type Me, errorText } from '../lib/api';
 
 type Counts = { businesses: number; branches: number; users: number; audit: number };
 
@@ -14,10 +14,12 @@ const todayIn = (timeZone: string): string => new Date().toLocaleDateString('en-
 export default function OverviewPage() {
   const [me, setMe] = useState<Me | null>(null);
   const [counts, setCounts] = useState<Counts | null>(null);
-  const [mine, setMine] = useState<{ branches: Branch[]; today: BookingRow[] } | null>(null);
+  const [mine, setMine] = useState<{ branches: Branch[]; today: BookingRow[]; month: BookingRow[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [permNames, setPermNames] = useState<Record<string, string>>({});
   const [roleNames, setRoleNames] = useState<Record<string, string>>({});
+  // The takings caveat is shown on the first visit only, then never again.
+  const [noteOpen, setNoteOpen] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -46,10 +48,21 @@ export default function OverviewPage() {
         setRoleNames(Object.fromEntries(roles.map((r) => [r.code, r.nameAr])));
         setCounts(null);
         const rows = branches.data;
-        const days = await Promise.all(
-          rows.map((b) => listBookings(b.id, todayIn('Africa/Cairo')).catch(() => [] as BookingRow[])),
-        );
-        setMine({ branches: rows, today: days.flat() });
+        const today = todayIn('Africa/Cairo');
+        const monthStart = `${today.slice(0, 7)}-01`;
+        const [days, months] = await Promise.all([
+          Promise.all(rows.map((b) => listBookings(b.id, today).catch(() => [] as BookingRow[]))),
+          Promise.all(rows.map((b) => listBookingsRange(b.id, monthStart, today).catch(() => [] as BookingRow[]))),
+        ]);
+        setMine({ branches: rows, today: days.flat(), month: months.flat() });
+        try {
+          if (!localStorage.getItem('stylek.overview.takingsNoteSeen')) {
+            setNoteOpen(true);
+            localStorage.setItem('stylek.overview.takingsNoteSeen', '1');
+          }
+        } catch {
+          setNoteOpen(true);
+        }
         void businesses;
       } catch (e) {
         setError(errorText(e));
@@ -58,8 +71,10 @@ export default function OverviewPage() {
   }, []);
 
   const pending = mine?.today.filter((b) => b.status === 'pending' || b.status === 'deposit_pending') ?? [];
-  const done = mine?.today.filter((b) => b.status === 'completed') ?? [];
-  const takings = done.reduce((sum, b) => sum + Number(b.priceSnapshot ?? 0), 0);
+  const doneToday = mine?.today.filter((b) => b.status === 'completed') ?? [];
+  const doneMonth = mine?.month.filter((b) => b.status === 'completed') ?? [];
+  const takingsToday = doneToday.reduce((sum, b) => sum + Number(b.priceSnapshot ?? 0), 0);
+  const takingsMonth = doneMonth.reduce((sum, b) => sum + Number(b.priceSnapshot ?? 0), 0);
 
   return (
     <>
@@ -80,11 +95,20 @@ export default function OverviewPage() {
       )}
 
       {mine && (
-        <div className="stats">
-          {/* The owner's own numbers render here once the product owner sends the
-              four labels; until then the numbers are shown without invented words. */}
-          <div className="stat"><b>{mine.branches.length}</b><span>فرع</span></div>
-        </div>
+        <>
+          <div className="stats">
+            <div className="stat"><b>{mine.branches.length}</b><span>الفروع</span></div>
+            <div className="stat"><b>{mine.today.length}</b><span>حجوزات النهاردة</span></div>
+            <div className="stat"><b>{pending.length}</b><span>مستنية موافقة</span></div>
+            <div className="stat"><b>{takingsToday} ج</b><span>مبيعات النهاردة</span></div>
+            <div className="stat"><b>{takingsMonth} ج</b><span>مبيعات الشهر</span></div>
+          </div>
+          {noteOpen && (
+            <p className="hint" style={{ marginTop: 8 }}>
+              الرقم بيحسب الحجوزات اللي اتقفلت بس، وبسعر وقت الحجز.
+            </p>
+          )}
+        </>
       )}
 
       {counts && (
