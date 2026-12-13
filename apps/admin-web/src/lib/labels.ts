@@ -54,6 +54,12 @@ export const AUDIT_ACTION_AR: Record<string, string> = {
   'booking.deposit_claimed': 'العميل قال إنه حوّل العربون',
   'booking.deposit_received': 'الفرع أكّد وصول العربون',
   'booking.deposit_not_received': 'الفرع قال إن العربون مجاش',
+  'booking.cancelled': 'ألغى حجز',
+  'booking.confirmed': 'أكد حجز',
+  'booking.rejected': 'رفض حجز',
+  'booking.completed': 'أنهى حجز',
+  'booking.in_service': 'بدأ الخدمة',
+  'booking.approaching': 'اقترب ميعاد الحجز',
   'review.create': 'كتب تقييم',
   'review.moderate': 'راجع تقييم',
   'queue.walk_in': 'سجّل زائر في الطابور',
@@ -74,3 +80,24 @@ export function auditSentence(action: string, before?: any, after?: any): string
   const name = before?.nameAr ?? before?.name ?? after?.nameAr ?? after?.name;
   return name ? sentence.replace('{name}', String(name)) : sentence.replace(/\s*«\{name\}»/, '');
 }
+
+/** What each audit entity is called, in the product owner's words. */
+export const ENTITY_AR: Record<string, string> = {
+  branch: 'فرع',
+  booking: 'حجز',
+  employee: 'موظف',
+  service: 'خدمة',
+  user_role: 'صلاحية',
+  ad: 'إعلان',
+  branch_holiday: 'إجازة فرع',
+  business: 'منشأة',
+  category: 'تصنيف',
+  queue_entry: 'طابور',
+  review: 'تقييم',
+  subscription_plan: 'باقة',
+  branch_subscription: 'باقة',
+  user: 'مستخدم',
+};
+
+/** A removed booking reads as a booking that was deleted, not as a uuid. */
+export const ENTITY_REMOVED_AR: Record<string, string> = { booking: 'حجز محذوف' };

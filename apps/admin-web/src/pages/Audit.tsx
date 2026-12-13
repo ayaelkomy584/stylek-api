@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, type AuditRow, errorText } from '../lib/api';
 import { formatDateTime } from '../lib/format';
-import { auditSentence } from '../lib/labels';
+import { ENTITY_AR, ENTITY_REMOVED_AR, auditSentence } from '../lib/labels';
 
 export default function AuditPage() {
   const [rows, setRows] = useState<AuditRow[]>([]);
@@ -24,9 +24,9 @@ export default function AuditPage() {
               <tr key={r.id}>
                 <td dir="ltr">{formatDateTime(r.createdAt)}</td>
                 <td>{auditSentence(r.action, r.before, r.after)}</td>
-                <td>{r.entityType}</td>
+                <td>{ENTITY_AR[r.entityType] ?? r.entityType}</td>
                 <td dir="ltr" style={{ fontSize: 12 }}>
-                  {r.entityMissing ? <span style={{ direction: 'rtl' }}>حجز اتشال</span> : (r.entityId?.slice(0, 8) ?? '—')}
+                  {r.entityMissing ? <span style={{ direction: 'rtl' }}>{ENTITY_REMOVED_AR[r.entityType] ?? '—'}</span> : (r.entityId?.slice(0, 8) ?? '—')}
                 </td>
               </tr>
             ))}
