@@ -417,6 +417,8 @@ model Branch {
   lat               Decimal?     @db.Decimal(9, 6)
   lng               Decimal?     @db.Decimal(9, 6)
   status            BranchStatus @default(draft)
+  /// Soft delete: a removed branch keeps its rows so past bookings still read.
+  deletedAt         DateTime?    @map("deleted_at") @db.Timestamptz(6)
   /// IANA zone the branch lives in. Opening hours are wall-clock times here,
   /// so slot maths must use this zone, never a fixed offset.
   timezone          String       @default("Africa/Cairo") @db.VarChar(64)
@@ -541,6 +543,8 @@ model Service {
   @@index([branchId, isActive])
   @@index([businessId])
   @@map("services")
+  /// Soft delete: a removed service keeps its rows so past bookings still read.
+  deletedAt         DateTime?    @map("deleted_at") @db.Timestamptz(6)
 }
 
 model Employee {

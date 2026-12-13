@@ -42,7 +42,7 @@ export class BookingsService {
 
   private async branchOrThrow(branchId: string) {
     const branch = await this.prisma.branch.findFirst({
-      where: { id: branchId, status: 'active', business: { status: 'approved' } },
+      where: { id: branchId, status: 'active', deletedAt: null, business: { status: 'approved' } },
       select: {
         id: true,
         businessId: true,
@@ -110,7 +110,7 @@ export class BookingsService {
     const branch = await this.branchOrThrow(dto.branchId);
     this.assertAccepting(branch);
     const service = await this.prisma.service.findFirst({
-      where: { id: dto.serviceId, branchId: dto.branchId, isActive: true },
+      where: { id: dto.serviceId, branchId: dto.branchId, isActive: true, deletedAt: null },
       select: { id: true, durationMinutes: true, priceEgp: true, depositType: true, depositValue: true },
     });
     if (!service) throw new NotFoundException({ code: 'SERVICE_NOT_FOUND', message: 'This service is not offered here' });
@@ -241,7 +241,7 @@ export class BookingsService {
     const branch = await this.branchOrThrow(dto.branchId);
     this.assertAccepting(branch);
     const service = await this.prisma.service.findFirst({
-      where: { id: dto.serviceId, branchId: dto.branchId, isActive: true },
+      where: { id: dto.serviceId, branchId: dto.branchId, isActive: true, deletedAt: null },
       select: { id: true, priceEgp: true },
     });
     if (!service) throw new NotFoundException({ code: 'SERVICE_NOT_FOUND', message: 'This service is not offered here' });
@@ -472,7 +472,7 @@ export class BookingsService {
     const branch = await this.branchOrThrow(branchId);
     this.access.assertBranch(access, branch);
     const service = await this.prisma.service.findFirst({
-      where: { id: dto.serviceId, branchId, isActive: true },
+      where: { id: dto.serviceId, branchId, isActive: true, deletedAt: null },
       select: { id: true, priceEgp: true },
     });
     if (!service) throw new NotFoundException({ code: 'SERVICE_NOT_FOUND', message: 'This service is not offered here' });

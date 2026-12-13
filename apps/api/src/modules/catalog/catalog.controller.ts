@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -161,5 +161,16 @@ export class CatalogController {
     @Req() req: { access: Access },
   ) {
     return this.catalog.updateService(user.id, req.access, serviceId, dto);
+  }
+
+  @Delete('services/:serviceId')
+  @Permissions(PERMISSIONS.serviceWrite)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Remove a service (soft delete)',
+    description: 'The row stays so past bookings keep their snapshot. Refused with SERVICE_HAS_FUTURE_BOOKINGS when bookings are still to come.',
+  })
+  removeService(@CurrentUser() user: RequestUser, @Param('serviceId') serviceId: string, @Req() req: { access: Access }) {
+    return this.catalog.deleteService(user.id, req.access, serviceId);
   }
 }

@@ -266,4 +266,15 @@ export class BranchesController {
   ) {
     return this.branches.setWorkingHours(user.id, req.access, branchId, dto.hours);
   }
+
+  @Delete('branches/:branchId')
+  @Permissions(PERMISSIONS.branchUpdate)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Remove a branch (soft delete)',
+    description: 'The row stays so past bookings keep reading. Refused with BRANCH_HAS_FUTURE_BOOKINGS when bookings are still to come.',
+  })
+  remove(@CurrentUser() user: RequestUser, @Param('branchId') branchId: string, @Req() req: { access: Access }) {
+    return this.branches.deleteBranch(user.id, req.access, branchId);
+  }
 }

@@ -23,7 +23,7 @@ export class PaymentDetailsService {
 
   async listPublic(branchId: string) {
     const branch = await this.prisma.branch.findFirst({
-      where: { id: branchId, status: 'active', business: publiclyVisibleBusinessWhere() },
+      where: { id: branchId, status: 'active', deletedAt: null, business: publiclyVisibleBusinessWhere() },
       select: { id: true, nameAr: true, phone: true },
     });
     if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'This branch is not available' });

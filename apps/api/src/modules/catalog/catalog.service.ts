@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AccessService } from '../rbac/access.service';
@@ -42,7 +42,7 @@ export class CatalogService {
     const branch = await this.prisma.branch.findUnique({ where: { id: branchId } });
     if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'Unknown branch' });
     this.access.assertBranch(access, branch);
-    const where: Prisma.ServiceWhereInput = { branchId };
+    const where: Prisma.ServiceWhereInput = { branchId, deletedAt: null };
     const [data, total] = await Promise.all([
       this.prisma.service.findMany({
         where,
@@ -142,5 +142,50 @@ export class CatalogService {
       });
       return after;
     });
+  }
+
+  /**
+   * Removes a service. It is never destroyed: the row stays so every past booking
+   * keeps the service it was made with. A service with bookings still to come is
+   * refused, because those customers are expecting it.
+   */
+  async deleteService(actorId: string, access: Access, serviceId: string) {
+    const service = await this.prisma.service.findUnique({
+      where: { id: serviceId },
+      select: { id: true, branchId: true, businessId: true, nameAr: true, deletedAt: true },
+    });
+    if (!service || service.deletedAt) throw new NotFoundException({ code: 'SERVICE_NOT_FOUND', message: 'Unknown service' });
+    const branch = await this.prisma.branch.findUnique({ where: { id: service.branchId }, select: { id: true, businessId: true } });
+    if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'Unknown branch' });
+    this.access.assertBranch(access, branch);
+
+    const future = await this.prisma.booking.count({
+      where: {
+        serviceId,
+        status: { in: ['pending', 'deposit_pending', 'confirmed', 'approaching', 'in_service'] },
+        OR: [{ scheduledAt: { gte: new Date() } }, { scheduledAt: null }],
+      },
+    });
+    if (future > 0) {
+      throw new ConflictException({
+        code: 'SERVICE_HAS_FUTURE_BOOKINGS',
+        message: 'This service still has bookings to come',
+        details: { bookings: future },
+      });
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.service.update({ where: { id: serviceId }, data: { deletedAt: new Date(), isActive: false } });
+      await this.audit.log(tx, {
+        actorUserId: actorId,
+        action: 'service.delete',
+        entityType: 'service',
+        entityId: serviceId,
+        businessId: service.businessId,
+        branchId: service.branchId,
+        before: { nameAr: service.nameAr },
+      });
+    });
+    return { id: serviceId, deleted: true };
   }
 }

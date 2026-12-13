@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { BranchStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AccessService } from '../rbac/access.service';
@@ -197,5 +197,51 @@ export class BranchesService {
       });
       return tx.branchWorkingHours.findMany({ where: { branchId }, orderBy: [{ weekday: 'asc' }, { opensAt: 'asc' }] });
     });
+  }
+
+  /**
+   * Removes a branch. The row stays so its past bookings keep reading, but it
+   * disappears from every list, the public payload and the availability search.
+   * A branch with bookings still to come is refused rather than silently hidden.
+   */
+  async deleteBranch(actorId: string, access: Access, branchId: string) {
+    const branch = await this.prisma.branch.findUnique({
+      where: { id: branchId },
+      select: { id: true, businessId: true, nameAr: true, deletedAt: true },
+    });
+    if (!branch || branch.deletedAt) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'Unknown branch' });
+    this.access.assertBranch(access, branch);
+
+    const future = await this.prisma.booking.count({
+      where: {
+        branchId,
+        status: { in: ['pending', 'deposit_pending', 'confirmed', 'approaching', 'in_service'] },
+        OR: [{ scheduledAt: { gte: new Date() } }, { scheduledAt: null }],
+      },
+    });
+    if (future > 0) {
+      throw new ConflictException({
+        code: 'BRANCH_HAS_FUTURE_BOOKINGS',
+        message: 'This branch still has bookings to come',
+        details: { bookings: future },
+      });
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.branch.update({
+        where: { id: branchId },
+        data: { deletedAt: new Date(), acceptingBookings: false },
+      });
+      await this.audit.log(tx, {
+        actorUserId: actorId,
+        action: 'branch.delete',
+        entityType: 'branch',
+        entityId: branchId,
+        businessId: branch.businessId,
+        branchId,
+        before: { nameAr: branch.nameAr },
+      });
+    });
+    return { id: branchId, deleted: true };
   }
 }

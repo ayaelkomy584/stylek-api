@@ -9,7 +9,7 @@ export class FavoritesService {
 
   async list(userId: string) {
     const rows = await this.prisma.favorite.findMany({
-      where: { userId, branch: { status: 'active', business: publiclyVisibleBusinessWhere() } },
+      where: { userId, branch: { status: 'active', deletedAt: null, business: publiclyVisibleBusinessWhere() } },
       orderBy: { createdAt: 'desc' },
       select: { branchId: true, createdAt: true },
     });
@@ -19,7 +19,7 @@ export class FavoritesService {
 
   async add(userId: string, branchId: string) {
     const branch = await this.prisma.branch.findFirst({
-      where: { id: branchId, status: 'active', business: publiclyVisibleBusinessWhere() },
+      where: { id: branchId, status: 'active', deletedAt: null, business: publiclyVisibleBusinessWhere() },
       select: { id: true },
     });
     if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'This branch is not available' });

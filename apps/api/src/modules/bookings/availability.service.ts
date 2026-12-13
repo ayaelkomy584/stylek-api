@@ -78,13 +78,13 @@ export class AvailabilityService {
     }
 
     const branch = await this.prisma.branch.findFirst({
-      where: { id: params.branchId, status: 'active', business: publiclyVisibleBusinessWhere() },
+      where: { id: params.branchId, status: 'active', deletedAt: null, business: publiclyVisibleBusinessWhere() },
       select: { id: true, businessId: true, timezone: true },
     });
     if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'This branch is not available' });
 
     const service = await this.prisma.service.findFirst({
-      where: { id: params.serviceId, branchId: params.branchId, isActive: true },
+      where: { id: params.serviceId, branchId: params.branchId, isActive: true, deletedAt: null },
       select: { id: true, durationMinutes: true },
     });
     if (!service) throw new NotFoundException({ code: 'SERVICE_NOT_FOUND', message: 'This service is not offered here' });

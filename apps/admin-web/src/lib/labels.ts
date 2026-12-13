@@ -16,7 +16,7 @@ export const USER_STATUS_AR: Record<string, string> = {
 export const BRANCH_STATUS_AR: Record<string, string> = {
   draft: 'مسودة',
   active: 'شغال',
-  inactive: 'مقفول',
+  closed: 'مقفول',
 };
 
 /** Falls back to the code so a value we have no word for is visible rather than blank. */

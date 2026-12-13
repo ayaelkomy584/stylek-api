@@ -61,7 +61,7 @@ export class AdsService {
         startsAt: { lte: now },
         endsAt: { gte: now },
         AND: [
-          { OR: [{ branchId: null }, { branch: { status: 'active', business: publiclyVisibleBusinessWhere(now) } }] },
+          { OR: [{ branchId: null }, { branch: { status: 'active', deletedAt: null, business: publiclyVisibleBusinessWhere(now) } }] },
           { OR: [{ businessId: null }, { business: publiclyVisibleBusinessWhere(now) }] },
         ],
       },
