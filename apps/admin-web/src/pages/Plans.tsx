@@ -3,8 +3,30 @@ import { api, errorText, type Plan } from '../lib/api';
 
 type Draft = { price: string; launch: string; end: string };
 
-/** The stored timestamp is the end of the picked day; the date input wants YYYY-MM-DD. */
-const toDateInput = (value: string | null): string => (value ? new Date(value).toISOString().slice(0, 10) : '');
+/** Dates are day first everywhere in this product: what he types and reads is dd/mm/yyyy. */
+const toDayFirst = (value: string | null): string => {
+  if (!value) return '';
+  const d = new Date(value);
+  const day = String(d.getDate()).padStart(2, '0');
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  return `${day}/${month}/${d.getFullYear()}`;
+};
+
+/** Turns dd/mm/yyyy into the YYYY-MM-DD the API stores, or null for an empty field. */
+const fromDayFirst = (value: string): { ok: true; value: string | null } | { ok: false } => {
+  const text = value.trim();
+  if (text === '') return { ok: true, value: null };
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
+  if (!m) return { ok: false };
+  const day = Number(m[1]);
+  const month = Number(m[2]);
+  const year = Number(m[3]);
+  if (day < 1 || day > 31 || month < 1 || month > 12) return { ok: false };
+  const iso = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  const check = new Date(`${iso}T12:00:00Z`);
+  if (Number.isNaN(check.getTime()) || check.getUTCDate() !== day) return { ok: false };
+  return { ok: true, value: iso };
+};
 
 /**
  * Prices are rows in the plans table, not constants: what is saved here is what
@@ -31,7 +53,7 @@ export default function PlansPage() {
               {
                 price: String(p.priceEgp),
                 launch: p.launchPriceEgp != null ? String(p.launchPriceEgp) : '',
-                end: toDateInput(p.launchEndsAt),
+                end: toDayFirst(p.launchEndsAt),
               },
             ]),
           ),
@@ -51,6 +73,12 @@ export default function PlansPage() {
   const save = async (code: string) => {
     const row = draft[code];
     if (!row) return;
+    const end = fromDayFirst(row.end);
+    if (!end.ok) {
+      setError('تاريخ آخر يوم للعرض لازم يكون بصيغة يوم/شهر/سنة، مثال 31/01/2027');
+      setDone(null);
+      return;
+    }
     setBusy(code);
     setError(null);
     setDone(null);
@@ -58,11 +86,11 @@ export default function PlansPage() {
       const res = await api.updatePlan(code, {
         priceEgp: Number(row.price),
         launchPriceEgp: row.launch.trim() === '' ? null : Number(row.launch),
-        launchEndsAt: row.end.trim() === '' ? null : row.end.trim(),
+        launchEndsAt: end.value,
       });
       setDone(
         `تم حفظ ${res.nameAr}: ${res.priceEgp} ج${res.launchPriceEgp != null ? ` (إطلاق ${res.launchPriceEgp} ج)` : ''}` +
-          `${res.launchEndsAt ? ` — العرض لحد ${toDateInput(res.launchEndsAt)}` : ' — مفيش نهاية للعرض'}`,
+          `${res.launchEndsAt ? ` — العرض لحد ${toDayFirst(res.launchEndsAt)}` : ' — مفيش نهاية للعرض'}`,
       );
       await load();
     } catch (e) {
@@ -129,8 +157,9 @@ export default function PlansPage() {
                 </td>
                 <td>
                   <input
-                    type="date"
-                    style={{ width: 150 }}
+                    style={{ width: 130 }}
+                    placeholder="يوم/شهر/سنة"
+                    inputMode="numeric"
                     value={draft[p.code]?.end ?? ''}
                     onChange={(e) => setDraft({ ...draft, [p.code]: { ...draft[p.code], end: e.target.value } })}
                   />
