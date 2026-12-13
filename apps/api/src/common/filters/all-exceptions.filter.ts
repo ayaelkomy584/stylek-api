@@ -36,7 +36,16 @@ export class AllExceptionsFilter implements ExceptionFilter {
         message = 'Request validation failed';
       }
     } else if (exception instanceof Error) {
-      this.logger.error(exception.message, exception.stack);
+      // A path or query id that is not a uuid is the caller's mistake, not ours:
+      // Prisma refuses it with P2023 and it used to surface as a 500.
+      const prismaCode = (exception as { code?: string }).code;
+      if (prismaCode === 'P2023' || prismaCode === 'P2025') {
+        status = prismaCode === 'P2025' ? HttpStatus.NOT_FOUND : HttpStatus.BAD_REQUEST;
+        code = prismaCode === 'P2025' ? 'NOT_FOUND' : 'INVALID_ID';
+        message = prismaCode === 'P2025' ? 'Not found' : 'That id is not valid';
+      } else {
+        this.logger.error(exception.message, exception.stack);
+      }
     }
 
     res.status(status).json({

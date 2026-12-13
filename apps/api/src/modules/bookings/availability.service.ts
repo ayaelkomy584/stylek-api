@@ -5,6 +5,16 @@ import { ACTIVE_STATUSES } from './booking-status';
 import { clockFromMinutes, localDayRange, localDate, minutesFromClock, weekdayOf, zonedToUtc } from '../../common/tz';
 import { publiclyVisibleBusinessWhere } from '../../common/subscription-gate';
 
+export type AvailabilityReason = 'HOLIDAY' | 'NO_WORKING_HOURS' | 'NO_EMPLOYEE_FOR_SERVICE' | 'FULLY_BOOKED' | null;
+
+/** One sentence per reason, exactly as the product owner wrote them. */
+export const AVAILABILITY_REASON_AR: Record<Exclude<AvailabilityReason, null>, string> = {
+  HOLIDAY: 'المكان مش فاتح في اليوم ده. جرّب يوم تاني.',
+  NO_WORKING_HOURS: 'المكان لسه محددش مواعيده في اليوم ده. جرّب يوم تاني.',
+  NO_EMPLOYEE_FOR_SERVICE: 'لسه مفيش حد في المكان ده بيعمل الخدمة دي. جرّب خدمة تانية أو مكان تاني.',
+  FULLY_BOOKED: 'المواعيد كلها في اليوم ده محجوزة. جرّب يوم تاني.',
+};
+
 export type SlotOffer = {
   startsAt: string;
   endsAt: string;
@@ -56,7 +66,9 @@ export class AvailabilityService {
     durationMinutes: number;
     slots: SlotOffer[];
     /** Why the list is empty, so the app can explain it instead of showing a blank day. */
-    reason: 'HOLIDAY' | 'NO_WORKING_HOURS' | 'NO_EMPLOYEE_FOR_SERVICE' | 'FULLY_BOOKED' | null;
+    reason: AvailabilityReason;
+    /** The same reason in the customer's words, supplied by the product owner. */
+    reasonAr: string | null;
   }> {
     await this.expireStale();
 
@@ -94,6 +106,7 @@ export class AvailabilityService {
         durationMinutes: service.durationMinutes,
         slots: [],
         reason: holiday ? 'HOLIDAY' : 'NO_WORKING_HOURS',
+        reasonAr: holiday ? AVAILABILITY_REASON_AR.HOLIDAY : AVAILABILITY_REASON_AR.NO_WORKING_HOURS,
       };
     }
 
@@ -115,6 +128,7 @@ export class AvailabilityService {
         durationMinutes: service.durationMinutes,
         slots: [],
         reason: 'NO_EMPLOYEE_FOR_SERVICE',
+        reasonAr: AVAILABILITY_REASON_AR.NO_EMPLOYEE_FOR_SERVICE,
       };
     }
 
@@ -184,6 +198,7 @@ export class AvailabilityService {
       durationMinutes: service.durationMinutes,
       slots: offers,
       reason: offers.some((o) => o.available) ? null : 'FULLY_BOOKED',
+      reasonAr: offers.some((o) => o.available) ? null : AVAILABILITY_REASON_AR.FULLY_BOOKED,
     };
   }
 
