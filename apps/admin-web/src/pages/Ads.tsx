@@ -270,12 +270,16 @@ export default function AdsPage() {
           <label>
             الصورة
             <br />
-            <input
-              type="file"
-              accept="image/*"
-              style={{ width: 150 }}
-              onChange={(e) => setNewImage(e.target.files?.[0] ?? null)}
-            />
+            <label className="badge" style={{ display: 'inline-block', cursor: 'pointer' }}>
+              الصورة
+              <input
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={(e) => setNewImage(e.target.files?.[0] ?? null)}
+              />
+            </label>
+            {newImage && <span className="hint" style={{ marginInlineStart: 6 }}>{newImage.name}</span>}
             {newImage && (
               <button className="badge" style={{ border: 0, marginInlineStart: 6 }} onClick={() => setNewImage(null)}>
                 حذف
@@ -325,12 +329,15 @@ export default function AdsPage() {
                       ''
                     )}
                     <div>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        style={{ width: 150 }}
-                        onChange={(e) => upload(row.id, e.target.files?.[0] ?? null)}
-                      />
+                      <label className="badge" style={{ display: 'inline-block', cursor: 'pointer' }}>
+                        الصورة
+                        <input
+                          type="file"
+                          accept="image/*"
+                          style={{ display: 'none' }}
+                          onChange={(e) => upload(row.id, e.target.files?.[0] ?? null)}
+                        />
+                      </label>
                     </div>
                   </td>
                   <td>

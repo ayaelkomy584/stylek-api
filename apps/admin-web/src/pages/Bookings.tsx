@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, bookingAction, callNext, listBookings, listQueue, type BookingRow, type Branch, type QueueRow, errorText } from '../lib/api';
+import { formatDateTime } from '../lib/format';
 
 const STATUS_LABEL: Record<string, string> = {
   pending: 'بانتظار الموافقة',
@@ -130,7 +131,7 @@ export default function BookingsPage() {
           <tbody>
             {rows.map((b) => (
               <tr key={b.id}>
-                <td dir="ltr">{b.scheduledAt ? new Date(b.scheduledAt).toLocaleString('ar-EG') : 'دور'}</td>
+                <td dir="ltr">{b.scheduledAt ? formatDateTime(b.scheduledAt) : 'دور'}</td>
                 <td>{b.service.nameAr}</td>
                 <td>{b.employee?.user?.fullName ?? 'تلقائي'}</td>
                 <td>{b.type === 'queue' ? 'دور' : 'موعد'}</td>
