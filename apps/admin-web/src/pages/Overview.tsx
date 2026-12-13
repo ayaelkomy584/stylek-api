@@ -6,6 +6,10 @@ type Counts = { businesses: number; branches: number; users: number; audit: numb
 /** Today in the branch's own timezone, as YYYY-MM-DD. */
 const todayIn = (timeZone: string): string => new Date().toLocaleDateString('en-CA', { timeZone });
 
+/** The API's YYYY-MM-DD day as the panel's day-first dd/mm/yyyy. */
+const dayFirst = (isoDay: string | null | undefined): string =>
+  isoDay ? isoDay.split('-').reverse().join('/') : '';
+
 /**
  * Platform staff get the platform numbers. A business account gets its own:
  * how many branches it has, what is booked today, what is still waiting for an
@@ -150,7 +154,7 @@ export default function OverviewPage({ onOpenBooking }: { onOpenBooking: (bookin
             {waiting.length === 0 && <p className="hint">مفيش طلبات مستنية.</p>}
             {waiting.map((b) => (
               <button key={b.id} className="rowlink" onClick={() => onOpenBooking(b.id, b.branch.id)}>
-                <b dir="ltr">{b.localDate ?? ''} {b.localTime ?? ''}</b>
+                <b dir="ltr">{dayFirst(b.localDate)} {b.localTime ?? ''}</b>
                 <span>{b.customer?.fullName ?? '—'}</span>
                 <span>{b.service?.nameAr ?? ''}</span>
               </button>
