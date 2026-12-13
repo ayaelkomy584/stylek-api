@@ -77,7 +77,7 @@ export default function PreviewPage() {
             </select>
           </div>
           <button className="btn" onClick={search}>اعرض</button>
-          <span className="hint">{total} نتيجة</span>
+          <span className="hint">{total > 0 ? `${total} نتيجة` : 'مفيش نتايج. جرب تدور باسم تاني.'}</span>
         </div>
         {error && <p className="error">{error}</p>}
       </div>

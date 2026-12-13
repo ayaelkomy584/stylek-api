@@ -16,6 +16,8 @@ const AR_ERRORS: Record<string, string> = {
   USER_NOT_FOUND: 'مفيش حساب بالرقم ده.',
   UNAUTHORIZED: 'محتاج تسجل الدخول تاني.',
   FORBIDDEN: 'مش مسموح لك بالإجراء ده.',
+  // The guard answers PERMISSION_DENIED; it used to fall through to the generic line.
+  PERMISSION_DENIED: 'مش مسموح لك بالإجراء ده.',
   NOT_AVAILABLE: 'الخدمة دي متاحة في بيئة التطوير بس.',
   VALIDATION_ERROR: 'البيانات مش مظبوطة. راجع الحقول وجرب تاني.',
   // The API answers VALIDATION_FAILED; the admin used to fall through to the generic line.
