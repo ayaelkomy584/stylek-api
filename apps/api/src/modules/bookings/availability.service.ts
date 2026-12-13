@@ -49,7 +49,15 @@ export class AvailabilityService {
     serviceId: string;
     date: string;
     employeeId?: string;
-  }): Promise<{ date: string; timezone: string; serviceId: string; durationMinutes: number; slots: SlotOffer[] }> {
+  }): Promise<{
+    date: string;
+    timezone: string;
+    serviceId: string;
+    durationMinutes: number;
+    slots: SlotOffer[];
+    /** Why the list is empty, so the app can explain it instead of showing a blank day. */
+    reason: 'HOLIDAY' | 'NO_WORKING_HOURS' | 'NO_EMPLOYEE_FOR_SERVICE' | null;
+  }> {
     await this.expireStale();
 
     const day = new Date(`${params.date}T00:00:00.000Z`);
@@ -79,7 +87,14 @@ export class AvailabilityService {
       where: { branchId: params.branchId, date: day },
     });
     if (holiday || hours.length === 0) {
-      return { date: params.date, timezone: timeZone, serviceId: params.serviceId, durationMinutes: service.durationMinutes, slots: [] };
+      return {
+        date: params.date,
+        timezone: timeZone,
+        serviceId: params.serviceId,
+        durationMinutes: service.durationMinutes,
+        slots: [],
+        reason: holiday ? 'HOLIDAY' : 'NO_WORKING_HOURS',
+      };
     }
 
     const employees = await this.prisma.employee.findMany({
@@ -93,7 +108,14 @@ export class AvailabilityService {
       select: { id: true, user: { select: { fullName: true } } },
     });
     if (employees.length === 0) {
-      return { date: params.date, timezone: timeZone, serviceId: params.serviceId, durationMinutes: service.durationMinutes, slots: [] };
+      return {
+        date: params.date,
+        timezone: timeZone,
+        serviceId: params.serviceId,
+        durationMinutes: service.durationMinutes,
+        slots: [],
+        reason: 'NO_EMPLOYEE_FOR_SERVICE',
+      };
     }
 
     // The day is the branch's day, not a UTC day: that is what stops a late
@@ -155,7 +177,14 @@ export class AvailabilityService {
     }
 
     offers.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-    return { date: params.date, timezone: timeZone, serviceId: params.serviceId, durationMinutes: service.durationMinutes, slots: offers };
+    return {
+      date: params.date,
+      timezone: timeZone,
+      serviceId: params.serviceId,
+      durationMinutes: service.durationMinutes,
+      slots: offers,
+      reason: null,
+    };
   }
 
   /** Fewest bookings today wins; ties go to the employee with the earliest finish. */
