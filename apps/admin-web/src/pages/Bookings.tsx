@@ -4,6 +4,7 @@ import { formatDateTime } from '../lib/format';
 
 const STATUS_LABEL: Record<string, string> = {
   pending: 'بانتظار الموافقة',
+  deposit_pending: 'مستني عربون',
   confirmed: 'مؤكد',
   approaching: 'دوره قريب',
   in_service: 'جاري الخدمة',
