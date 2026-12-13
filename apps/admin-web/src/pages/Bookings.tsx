@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, bookingAction, callNext, listBookings, listQueue, type BookingRow, type Branch, type QueueRow, errorText } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 
@@ -31,7 +31,7 @@ const ACTIONS: Record<string, { action: 'confirm' | 'reject' | 'approaching' | '
   in_service: [{ action: 'complete', label: 'انتهى' }],
 };
 
-export default function BookingsPage() {
+export default function BookingsPage({ focus, onFocusDone }: { focus: { bookingId: string; branchId: string } | null; onFocusDone: () => void }) {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [branchId, setBranchId] = useState('');
   const [rows, setRows] = useState<BookingRow[]>([]);
@@ -53,9 +53,20 @@ export default function BookingsPage() {
   useEffect(() => {
     api.branches().then((r) => {
       setBranches(r.data);
-      if (r.data[0]) setBranchId(r.data[0].id);
+      // Arriving from the overview: open the branch that booking belongs to.
+      const wanted = focus?.branchId && r.data.some((b) => b.id === focus.branchId) ? focus.branchId : r.data[0]?.id;
+      if (wanted) setBranchId(wanted);
     }).catch((e) => setError(errorText(e)));
   }, []);
+
+  // The booking that was clicked on the overview is scrolled to and outlined.
+  const focusedRow = useRef<HTMLTableRowElement | null>(null);
+  useEffect(() => {
+    if (focus && focusedRow.current) {
+      focusedRow.current.scrollIntoView({ block: 'center' });
+      onFocusDone();
+    }
+  }, [rows, focus]);
 
   useEffect(() => {
     load(branchId);
@@ -130,7 +141,11 @@ export default function BookingsPage() {
           <thead><tr><th>الموعد</th><th>الخدمة</th><th>الموظف</th><th>النوع</th><th>الحالة</th><th>إجراء</th></tr></thead>
           <tbody>
             {rows.map((b) => (
-              <tr key={b.id}>
+              <tr
+                key={b.id}
+                ref={focus?.bookingId === b.id ? focusedRow : undefined}
+                className={focus?.bookingId === b.id ? 'focused' : ''}
+              >
                 <td dir="ltr">{b.scheduledAt ? formatDateTime(b.scheduledAt) : 'دور'}</td>
                 <td>{b.service.nameAr}</td>
                 <td>{b.employee?.user?.fullName ?? 'تلقائي'}</td>

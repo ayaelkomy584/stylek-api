@@ -35,6 +35,8 @@ export default function App() {
   const [signedIn, setSignedIn] = useState(hasToken());
   const [tab, setTab] = useState<Tab>('overview');
   const [permissions, setPermissions] = useState<string[] | null>(null);
+  // Set when the overview list sends you to one booking on الحجوزات.
+  const [focus, setFocus] = useState<{ bookingId: string; branchId: string } | null>(null);
 
   useEffect(() => {
     if (!signedIn) return;
@@ -61,11 +63,18 @@ export default function App() {
         ))}
       </aside>
       <main className="main">
-        {tab === 'overview' && <OverviewPage />}
+        {tab === 'overview' && (
+          <OverviewPage
+            onOpenBooking={(bookingId, branchId) => {
+              setFocus({ bookingId, branchId });
+              setTab('bookings');
+            }}
+          />
+        )}
         {tab === 'businesses' && <BusinessesPage />}
         {tab === 'branches' && <BranchesPage />}
         {tab === 'staff' && <StaffPage />}
-        {tab === 'bookings' && <BookingsPage />}
+        {tab === 'bookings' && <BookingsPage focus={focus} onFocusDone={() => setFocus(null)} />}
         {tab === 'preview' && <PreviewPage />}
         {tab === 'users' && <UsersPage />}
         {tab === 'plans' && <PlansPage />}

@@ -27,6 +27,8 @@ const bookingInclude = {
     },
   },
   employee: { select: { id: true, titleAr: true, user: { select: { fullName: true } } } },
+  // Who the appointment is for, so the shop knows who is coming. Name only.
+  customer: { select: { fullName: true } },
   queueEntry: true,
 } satisfies Prisma.BookingInclude;
 

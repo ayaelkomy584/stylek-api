@@ -61,3 +61,22 @@ input, select { padding: 9px 10px; border: 1px solid var(--line); border-radius:
   .login { margin: 4vh auto; }
   input, select { min-width: 0; width: 100%; }
 }
+
+/* A row in the overview lists that opens that booking on الحجوزات. */
+.rowlink {
+  display: grid;
+  grid-template-columns: 92px 1fr 1fr;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 10px 12px;
+  margin-top: 8px;
+  border: 1px solid #e3e7ee;
+  border-radius: 10px;
+  background: #fff;
+  text-align: right;
+  cursor: pointer;
+  font: inherit;
+}
+.rowlink:hover { background: #f4f7fb; }
+tr.focused { outline: 2px solid #1d4ed8; outline-offset: -2px; }

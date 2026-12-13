@@ -11,10 +11,10 @@ const todayIn = (timeZone: string): string => new Date().toLocaleDateString('en-
  * how many branches it has, what is booked today, what is still waiting for an
  * answer, and what the completed bookings today are worth.
  */
-export default function OverviewPage() {
+export default function OverviewPage({ onOpenBooking }: { onOpenBooking: (bookingId: string, branchId: string) => void }) {
   const [me, setMe] = useState<Me | null>(null);
   const [counts, setCounts] = useState<Counts | null>(null);
-  const [mine, setMine] = useState<{ branches: Branch[]; today: BookingRow[]; month: BookingRow[] } | null>(null);
+  const [mine, setMine] = useState<{ branches: Branch[]; today: BookingRow[]; month: BookingRow[]; waiting: BookingRow[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [permNames, setPermNames] = useState<Record<string, string>>({});
   const [roleNames, setRoleNames] = useState<Record<string, string>>({});
@@ -56,11 +56,15 @@ export default function OverviewPage() {
         const rows = branches.data;
         const today = todayIn('Africa/Cairo');
         const monthStart = `${today.slice(0, 7)}-01`;
-        const [days, months] = await Promise.all([
+        const horizon = new Date(`${today}T00:00:00`);
+        horizon.setDate(horizon.getDate() + 60);
+        const horizonDay = horizon.toISOString().slice(0, 10);
+        const [days, months, waiting] = await Promise.all([
           Promise.all(rows.map((b) => listBookings(b.id, today, 'appointment').catch(() => [] as BookingRow[]))),
           Promise.all(rows.map((b) => listBookingsRange(b.id, monthStart, today).catch(() => [] as BookingRow[]))),
+          Promise.all(rows.map((b) => listBookingsRange(b.id, today, horizonDay, 'pending').catch(() => [] as BookingRow[]))),
         ]);
-        setMine({ branches: rows, today: days.flat(), month: months.flat() });
+        setMine({ branches: rows, today: days.flat(), month: months.flat(), waiting: waiting.flat() });
         try {
           if (!localStorage.getItem('stylek.overview.takingsNoteSeen')) {
             setNoteOpen(true);
@@ -80,6 +84,14 @@ export default function OverviewPage() {
   const doneMonth = mine?.month.filter((b) => b.status === 'completed') ?? [];
   const takingsToday = doneToday.reduce((sum, b) => sum + Number(b.priceSnapshot ?? 0), 0);
   const takingsMonth = doneMonth.reduce((sum, b) => sum + Number(b.priceSnapshot ?? 0), 0);
+  const dead = new Set(['cancelled', 'rejected', 'expired', 'no_show']);
+  const nextToday = (mine?.today ?? [])
+    .filter((b) => !dead.has(b.status) && b.scheduledAt)
+    .sort((a, b) => String(a.scheduledAt).localeCompare(String(b.scheduledAt)))
+    .slice(0, 5);
+  const waiting = [...(mine?.waiting ?? [])].sort((a, b) =>
+    String(a.scheduledAt ?? a.createdAt).localeCompare(String(b.scheduledAt ?? b.createdAt)),
+  ).slice(0, 5);
 
   return (
     <>
@@ -113,6 +125,30 @@ export default function OverviewPage() {
               الرقم بيحسب الحجوزات اللي اتقفلت بس، وبسعر وقت الحجز.
             </p>
           )}
+
+          <div className="card" style={{ marginTop: 16 }}>
+            <h3>حجوزات النهاردة</h3>
+            {nextToday.length === 0 && <p className="hint">مفيش حجوزات النهاردة.</p>}
+            {nextToday.map((b) => (
+              <button key={b.id} className="rowlink" onClick={() => onOpenBooking(b.id, b.branch.id)}>
+                <b dir="ltr">{b.localTime ?? ''}</b>
+                <span>{b.customer?.fullName ?? '—'}</span>
+                <span>{b.service?.nameAr ?? ''}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="card" style={{ marginTop: 16 }}>
+            <h3>مستنية موافقة</h3>
+            {waiting.length === 0 && <p className="hint">مفيش طلبات مستنية.</p>}
+            {waiting.map((b) => (
+              <button key={b.id} className="rowlink" onClick={() => onOpenBooking(b.id, b.branch.id)}>
+                <b dir="ltr">{b.localDate ?? ''} {b.localTime ?? ''}</b>
+                <span>{b.customer?.fullName ?? '—'}</span>
+                <span>{b.service?.nameAr ?? ''}</span>
+              </button>
+            ))}
+          </div>
         </>
       )}
 
