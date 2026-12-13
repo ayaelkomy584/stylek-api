@@ -24,6 +24,14 @@ const toIso = (value: string, edge: 'start' | 'end'): string | null => {
   return `${iso}T${edge === 'start' ? '00:00:00' : '23:59:59'}+02:00`;
 };
 
+/** The four state words he gave for the admin list. */
+const STATE_AR: Record<AdRow['state'], string> = {
+  running: 'شغال',
+  scheduled: 'مجدول',
+  finished: 'خلص',
+  off: 'مقفول',
+};
+
 type Draft = { title: string; body: string; start: string; end: string; sort: string; businessId: string; isActive: boolean };
 
 const emptyDraft = (): Draft => ({ title: '', body: '', start: '', end: '', sort: '0', businessId: '', isActive: true });
@@ -47,6 +55,7 @@ export default function AdsPage() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [newImage, setNewImage] = useState<File | null>(null);
 
   const load = () =>
     Promise.all([api.ads(), api.businesses()])
@@ -105,7 +114,7 @@ export default function AdsPage() {
     setDone(null);
     try {
       if (!startsAt || !endsAt) return;
-      await api.createAd({
+      const created = await api.createAd({
         titleAr: fresh.title,
         bodyAr: fresh.body || null,
         startsAt,
@@ -114,6 +123,10 @@ export default function AdsPage() {
         isActive: fresh.isActive,
         businessId: fresh.businessId || null,
       });
+      if (newImage) {
+        await uploadAdImage(created.id, newImage);
+        setNewImage(null);
+      }
       setFresh(emptyDraft());
       setDone('الإعلان اتحفظ.');
       await load();
@@ -141,6 +154,7 @@ export default function AdsPage() {
   };
 
   const remove = async (id: string) => {
+    if (!window.confirm('حذف')) return;
     setBusy(id);
     setError(null);
     setDone(null);
@@ -227,6 +241,21 @@ export default function AdsPage() {
             <br />
             <input type="checkbox" checked={fresh.isActive} onChange={(e) => setFresh({ ...fresh, isActive: e.target.checked })} />
           </label>
+          <label>
+            الصورة
+            <br />
+            <input
+              type="file"
+              accept="image/*"
+              style={{ width: 150 }}
+              onChange={(e) => setNewImage(e.target.files?.[0] ?? null)}
+            />
+            {newImage && (
+              <button className="badge" style={{ border: 0, marginInlineStart: 6 }} onClick={() => setNewImage(null)}>
+                حذف
+              </button>
+            )}
+          </label>
           <button className="badge gold" style={{ border: 0 }} disabled={busy === 'new'} onClick={create}>
             إعلان جديد
           </button>
@@ -245,6 +274,7 @@ export default function AdsPage() {
               <th>الترتيب</th>
               <th>المركز</th>
               <th>مفعّل</th>
+              <th>الحالة</th>
               <th />
             </tr>
           </thead>
@@ -302,9 +332,18 @@ export default function AdsPage() {
                   <td>
                     <input type="checkbox" checked={draft.isActive} onChange={(e) => set({ isActive: e.target.checked })} />
                   </td>
+                  <td>{STATE_AR[row.state]}</td>
                   <td>
                     <button className="badge gold" style={{ border: 0 }} disabled={busy === row.id} onClick={() => save(row.id)}>
                       حفظ
+                    </button>
+                    <button
+                      className="badge"
+                      style={{ border: 0, marginInlineStart: 6 }}
+                      disabled={busy === row.id}
+                      onClick={() => remove(row.id)}
+                    >
+                      حذف
                     </button>
                   </td>
                 </tr>
@@ -312,7 +351,7 @@ export default function AdsPage() {
             })}
             {rows.length === 0 && !error && (
               <tr>
-                <td colSpan={9} className="hint">
+                <td colSpan={10} className="hint">
                   مفيش إعلانات لسه.
                 </td>
               </tr>
