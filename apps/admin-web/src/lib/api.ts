@@ -1,3 +1,5 @@
+import { AR_ERRORS } from './labels';
+
 export const BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:3000/api';
 
 let accessToken: string | null = null;
@@ -6,36 +8,6 @@ export const hasToken = () => Boolean(accessToken);
 
 export type ApiError = { code: string; message: string };
 
-/** Arabic wording for every error the admin can show. Unknown codes fall back to a generic line. */
-const AR_ERRORS: Record<string, string> = {
-  OTP_RATE_LIMITED: 'طلبات كتير في وقت قصير. استنى ربع ساعة وجرب تاني.',
-  OTP_NOT_FOUND: 'الرمز انتهى. اطلب رمز جديد.',
-  OTP_INVALID: 'الرمز غلط. راجع الأرقام وجرب تاني.',
-  OTP_EXPIRED: 'الرمز انتهى. اطلب رمز جديد.',
-  OTP_ATTEMPTS_EXCEEDED: 'جربت كتير. اطلب رمز جديد.',
-  USER_NOT_FOUND: 'مفيش حساب بالرقم ده.',
-  UNAUTHORIZED: 'محتاج تسجل الدخول تاني.',
-  FORBIDDEN: 'مش مسموح لك بالإجراء ده.',
-  // The guard answers PERMISSION_DENIED; it used to fall through to the generic line.
-  PERMISSION_DENIED: 'مش مسموح لك بالإجراء ده.',
-  NOT_AVAILABLE: 'الخدمة دي متاحة في بيئة التطوير بس.',
-  VALIDATION_ERROR: 'البيانات مش مظبوطة. راجع الحقول وجرب تاني.',
-  // The API answers VALIDATION_FAILED; the admin used to fall through to the generic line.
-  VALIDATION_FAILED: 'البيانات مش مظبوطة. راجع الحقول وجرب تاني.',
-  BRANCH_REQUIRED: 'اختار الفرع الأول.',
-  BUSINESS_REQUIRED: 'اختار المنشأة الأول.',
-  ROLE_NOT_FOUND: 'الصلاحية دي مش موجودة.',
-  GRANT_OUT_OF_SCOPE: 'مش من حقك تدّي صلاحية في المنشأة دي.',
-  GRANT_ESCALATION: 'مش من حقك تدّي صلاحية مش معاك انت.',
-  PLATFORM_ONLY: 'الحاجة دي لموظفي المنصة بس.',
-  BRANCH_HAS_FUTURE_BOOKINGS: 'الفرع فيه حجوزات جاية. اقفل الحجوزات أو استنى لحد ما تخلص.',
-  SERVICE_HAS_FUTURE_BOOKINGS: 'الخدمة فيها حجوزات جاية. أوقفها بدل ما تحذفها.',
-  BOOKING_NOT_FOUND: 'الحجز مش موجود.',
-  BRANCH_NOT_FOUND: 'الفرع مش موجود.',
-  BUSINESS_NOT_FOUND: 'النشاط مش موجود.',
-  NOT_FOUND: 'الصفحة أو الطلب مش موجود. جرب تحدّث الصفحة.',
-  NETWORK: 'مش قادرين نوصل بالسيرفر دلوقتي. اتأكد من الإنترنت وجرب تاني.',
-};
 
 export function errorText(e: unknown): string {
   const raw = e instanceof Error ? e.message : typeof e === 'string' ? e : '';

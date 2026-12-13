@@ -34,8 +34,19 @@ for (const file of walk(apiSrc)) {
   for (const m of text.matchAll(/entityType:\s*'([a-z_]+)'/g)) entities.add(m[1]);
 }
 
+// Refusals the panel can put in front of a person. They live in the same file so
+// this check is the one place that notices when a word goes missing.
+const REQUIRED_ERRORS = ['PLATFORM_CANNOT_CREATE_BUSINESS', 'SELF_REVIEW_NOT_ALLOWED'];
+const missingErrors = REQUIRED_ERRORS.filter((code) => !labels.includes(`${code}: '`));
+
 const missingActions = [...actions].filter((a) => !known(a)).sort();
 const missingEntities = [...entities].filter((e) => !known(e)).sort();
+
+if (missingErrors.length) {
+  console.error('Refusal wording missing from src/lib/labels.ts: ' + missingErrors.join(', '));
+  console.error('Ask the product owner for the Arabic words; do not invent them.');
+  process.exit(1);
+}
 
 if (missingActions.length || missingEntities.length) {
   console.error('Audit labels missing from src/lib/labels.ts:');
