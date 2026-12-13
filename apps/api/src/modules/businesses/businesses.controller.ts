@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { BusinessStatus } from '@prisma/client';
 import { IsEnum, IsIn, IsInt, IsOptional, IsString, Length, Max, Min, MinLength } from 'class-validator';
@@ -105,7 +105,15 @@ export class BusinessesController {
     description:
       'Open to any signed-in account, because a new business account has no role yet: ownership is what grants it. Capped at 3 businesses per owner.',
   })
-  create(@CurrentUser() user: RequestUser, @Body() dto: CreateBusinessDto) {
+  create(@CurrentUser() user: RequestUser, @Body() dto: CreateBusinessDto, @Req() req: { access: Access }) {
+    // A business always belongs to the person who runs it. Platform staff may
+    // approve a business, never manufacture one on someone else's behalf.
+    if (req.access.isPlatform) {
+      throw new ForbiddenException({
+        code: 'PLATFORM_CANNOT_CREATE_BUSINESS',
+        message: 'A business is created by its owner, not by platform staff',
+      });
+    }
     return this.businesses.create(user.id, dto);
   }
 

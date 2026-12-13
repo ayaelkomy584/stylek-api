@@ -155,6 +155,13 @@ export class BusinessesService {
     this.access.assertPlatform(access);
     const before = await this.prisma.business.findUnique({ where: { id } });
     if (!before) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Unknown business' });
+    // The only review step the platform has must not be able to approve itself.
+    if (before.ownerUserId === actorId) {
+      throw new ForbiddenException({
+        code: 'SELF_REVIEW_NOT_ALLOWED',
+        message: 'A business cannot be reviewed by the account that owns it',
+      });
+    }
     return this.prisma.$transaction(async (tx) => {
       const after = await tx.business.update({
         where: { id },

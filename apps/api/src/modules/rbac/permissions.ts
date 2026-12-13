@@ -56,7 +56,8 @@ export const ROLE_CATALOG: { code: string; nameAr: string; scope: 'platform' | '
     code: 'platform_admin',
     nameAr: 'مسؤول المنصة',
     scope: 'platform',
-    permissions: PERMISSION_CATALOG.map((p) => p.code),
+    // Every permission except creating a business: an owner creates their own.
+    permissions: PERMISSION_CATALOG.map((p) => p.code).filter((code) => code !== 'business.create'),
   },
   {
     code: 'platform_staff',
