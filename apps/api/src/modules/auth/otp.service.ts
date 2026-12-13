@@ -68,6 +68,28 @@ export class OtpService {
       );
     }
 
+    // The sending account is shared with another project and allows 300 a day in
+    // total. STYLEK keeps its own small ceiling so it can never eat the whole
+    // allowance: at most OTP_EMAIL_DAILY_CAP codes by e-mail in any 24 hours.
+    const target = options.email ?? user?.email ?? null;
+    const emailCap = Number(process.env.OTP_EMAIL_DAILY_CAP ?? 50);
+    if (target && emailCap > 0) {
+      const since24 = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const sentToday = await this.prisma.otpChallenge.count({
+        where: { email: { not: null }, createdAt: { gte: since24 } },
+      });
+      if (sentToday >= emailCap) {
+        throw new HttpException(
+          {
+            code: 'OTP_EMAIL_BUDGET',
+            message: 'The daily e-mail budget for this service is used up. Try again tomorrow.',
+            details: { cap: emailCap },
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+    }
+
     const code = String(randomInt(0, 10 ** OTP_LENGTH)).padStart(OTP_LENGTH, '0');
     const challenge = await this.prisma.otpChallenge.create({
       data: {
@@ -82,7 +104,6 @@ export class OtpService {
 
     // Codes go to e-mail now. The phone stays the login identity, but it is no
     // longer where the code is delivered.
-    const target = options.email ?? user?.email ?? null;
     const result = await this.delivery.send({
       to: target ?? phone,
       subject: 'رمز التحقق من ستايلك',
