@@ -56,6 +56,7 @@ export default function AdsPage() {
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [newImage, setNewImage] = useState<File | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
 
   const load = () =>
     Promise.all([api.ads(), api.businesses()])
@@ -154,7 +155,7 @@ export default function AdsPage() {
   };
 
   const remove = async (id: string) => {
-    if (!window.confirm('حذف')) return;
+    setConfirmId(null);
     setBusy(id);
     setError(null);
     setDone(null);
@@ -182,6 +183,31 @@ export default function AdsPage() {
   return (
     <>
       <h2>الإعلانات</h2>
+      {confirmId && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.45)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 20,
+          }}
+        >
+          <div className="card" style={{ maxWidth: 360, margin: 0, textAlign: 'center' }}>
+            <p style={{ marginTop: 0, fontWeight: 600 }}>تحذف الإعلان؟</p>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+              <button className="badge gold" style={{ border: 0 }} onClick={() => remove(confirmId)}>
+                حذف
+              </button>
+              <button className="badge" style={{ border: 0 }} onClick={() => setConfirmId(null)}>
+                إلغاء
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
 
       {error && <p className="error">{error}</p>}
@@ -341,7 +367,7 @@ export default function AdsPage() {
                       className="badge"
                       style={{ border: 0, marginInlineStart: 6 }}
                       disabled={busy === row.id}
-                      onClick={() => remove(row.id)}
+                      onClick={() => setConfirmId(row.id)}
                     >
                       حذف
                     </button>
