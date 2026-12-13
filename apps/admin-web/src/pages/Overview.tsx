@@ -44,8 +44,9 @@ export default function OverviewPage() {
         }
 
         // A business account: only its own branches and only today's bookings.
-        const [branches, businesses, roles] = await Promise.all([api.branches(), api.businesses(), api.roles()]);
-        setRoleNames(Object.fromEntries(roles.map((r) => [r.code, r.nameAr])));
+        // The platform lists (businesses, roles) refuse a business account, so
+        // they are not called here at all.
+        const branches = await api.branches();
         setCounts(null);
         const rows = branches.data;
         const today = todayIn('Africa/Cairo');
@@ -63,7 +64,6 @@ export default function OverviewPage() {
         } catch {
           setNoteOpen(true);
         }
-        void businesses;
       } catch (e) {
         setError(errorText(e));
       }
