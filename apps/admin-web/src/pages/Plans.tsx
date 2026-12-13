@@ -1,16 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api, errorText, type Plan } from '../lib/api';
+
+type Draft = { price: string; launch: string; end: string };
+
+/** The stored timestamp is the end of the picked day; the date input wants YYYY-MM-DD. */
+const toDateInput = (value: string | null): string => (value ? new Date(value).toISOString().slice(0, 10) : '');
 
 /**
  * Prices are rows in the plans table, not constants: what is saved here is what
- * the API and the app read on their next request, with no deploy.
+ * the API and the app read on their next request, with no deploy. The launch
+ * discount is a window with an end date, so it cannot discount forever by
+ * accident.
  */
 export default function PlansPage() {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [draft, setDraft] = useState<Record<string, { price: string; launch: string }>>({});
+  const [draft, setDraft] = useState<Record<string, Draft>>({});
 
   const load = () =>
     api
@@ -19,7 +26,14 @@ export default function PlansPage() {
         setPlans(rows);
         setDraft(
           Object.fromEntries(
-            rows.map((p) => [p.code, { price: String(p.priceEgp), launch: p.isLaunchOffer && p.launchPriceEgp != null ? String(p.launchPriceEgp) : '' }]),
+            rows.map((p) => [
+              p.code,
+              {
+                price: String(p.priceEgp),
+                launch: p.launchPriceEgp != null ? String(p.launchPriceEgp) : '',
+                end: toDateInput(p.launchEndsAt),
+              },
+            ]),
           ),
         );
       })
@@ -28,6 +42,11 @@ export default function PlansPage() {
   useEffect(() => {
     load();
   }, []);
+
+  const openWindow = useMemo(
+    () => plans.filter((p) => p.launchPriceEgp != null && p.launchEndsAt == null),
+    [plans],
+  );
 
   const save = async (code: string) => {
     const row = draft[code];
@@ -39,8 +58,12 @@ export default function PlansPage() {
       const res = await api.updatePlan(code, {
         priceEgp: Number(row.price),
         launchPriceEgp: row.launch.trim() === '' ? null : Number(row.launch),
+        launchEndsAt: row.end.trim() === '' ? null : row.end.trim(),
       });
-      setDone(`تم حفظ ${res.nameAr}: ${res.priceEgp} ج${res.launchPriceEgp != null ? ` (إطلاق ${res.launchPriceEgp} ج)` : ''}`);
+      setDone(
+        `تم حفظ ${res.nameAr}: ${res.priceEgp} ج${res.launchPriceEgp != null ? ` (إطلاق ${res.launchPriceEgp} ج)` : ''}` +
+          `${res.launchEndsAt ? ` — العرض لحد ${toDateInput(res.launchEndsAt)}` : ' — مفيش نهاية للعرض'}`,
+      );
       await load();
     } catch (e) {
       setError(errorText(e));
@@ -54,8 +77,19 @@ export default function PlansPage() {
       <h2>الأسعار</h2>
       <p className="sub">
         الأسعار محفوظة في قاعدة البيانات، وأي تغيير هنا يظهر في التطبيق فورًا بدون إعادة نشر. «المعادل الشهري المدفوع» هو الرقم اللي يظهر في التطبيق:
-        سعر الإطلاق مقسومًا على عدد الشهور، ولو مفيش سعر إطلاق يبقى السعر الكامل.
+        سعر الإطلاق مقسومًا على عدد الشهور، ولو مفيش سعر إطلاق أو العرض خلص يبقى السعر الكامل.
       </p>
+
+      {openWindow.length > 0 && (
+        <div className="card" style={{ borderColor: '#c98a00', background: '#fff8e6' }}>
+          <strong>تنبيه: عرض الإطلاق من غير تاريخ انتهاء</strong>
+          <p style={{ margin: '6px 0 0' }}>
+            الخصم شغال دلوقتي على {openWindow.map((p) => p.nameAr).join(' و')} من غير تاريخ نهاية، يعني هيفضل يخصم للأبد لحد ما تحدد آخر يوم.
+            حدد تاريخ انتهاء العرض قبل الإطلاق. لو التاريخ عدي، التطبيق والإدارة هيورّكوا السعر الكامل تلقائيًا.
+          </p>
+        </div>
+      )}
+
       {error && <p className="error">{error}</p>}
       {done && <p className="hint">{done}</p>}
       <div className="card">
@@ -66,6 +100,7 @@ export default function PlansPage() {
               <th>المدة</th>
               <th>السعر (ج)</th>
               <th>سعر الإطلاق (ج)</th>
+              <th>آخر يوم للعرض</th>
               <th>المعادل الشهري المدفوع</th>
               <th>المعادل بالسعر الكامل</th>
               <th>الأفضل</th>
@@ -93,13 +128,30 @@ export default function PlansPage() {
                   />
                 </td>
                 <td>
+                  <input
+                    type="date"
+                    style={{ width: 150 }}
+                    value={draft[p.code]?.end ?? ''}
+                    onChange={(e) => setDraft({ ...draft, [p.code]: { ...draft[p.code], end: e.target.value } })}
+                  />
+                  <div className="hint" style={{ fontSize: 11 }}>
+                    {draft[p.code]?.launch?.trim() === ''
+                      ? 'مفيش عرض'
+                      : p.launchWindowOpen
+                        ? p.launchEndsAtMissing
+                          ? 'مفتوح بدون نهاية'
+                          : 'العرض شغال'
+                        : 'العرض خلص — السعر الكامل'}
+                  </div>
+                </td>
+                <td>
                   <strong>{p.payableMonthlyEquivalentEgp} ج</strong>
                   <div className="hint" style={{ fontSize: 11 }}>
-                    {p.launchPriceEgp != null ? `من ${p.payablePriceEgp} ج بعد الخصم` : 'السعر الكامل'}
+                    {p.launchWindowOpen ? `من ${p.payablePriceEgp} ج بعد الخصم` : 'السعر الكامل'}
                   </div>
                 </td>
                 <td className="hint">{p.monthlyEquivalentEgp} ج</td>
-                <td>{p.isBestValue ? <span className="badge gold">الأفضل</span> : ''}</td>
+                <td>{p.isBestValue ? <span className="badge gold">الأوفر</span> : ''}</td>
                 <td>
                   <button
                     className="badge gold"
@@ -112,7 +164,7 @@ export default function PlansPage() {
                 </td>
               </tr>
             ))}
-            {plans.length === 0 && !error && <tr><td colSpan={8} className="hint">لا توجد خطط</td></tr>}
+            {plans.length === 0 && !error && <tr><td colSpan={9} className="hint">لا توجد خطط</td></tr>}
           </tbody>
         </table>
       </div>

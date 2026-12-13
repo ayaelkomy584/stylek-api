@@ -3,6 +3,7 @@ import { BookingStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { ACTIVE_STATUSES } from './booking-status';
 import { clockFromMinutes, localDayRange, localDate, minutesFromClock, weekdayOf, zonedToUtc } from '../../common/tz';
+import { publiclyVisibleBusinessWhere } from '../../common/subscription-gate';
 
 export type SlotOffer = {
   startsAt: string;
@@ -57,7 +58,7 @@ export class AvailabilityService {
     }
 
     const branch = await this.prisma.branch.findFirst({
-      where: { id: params.branchId, status: 'active', business: { status: 'approved' } },
+      where: { id: params.branchId, status: 'active', business: publiclyVisibleBusinessWhere() },
       select: { id: true, businessId: true, timezone: true },
     });
     if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'This branch is not available' });

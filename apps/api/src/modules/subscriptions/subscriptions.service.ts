@@ -4,6 +4,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { AccessService } from '../rbac/access.service';
 import { AuditService } from '../audit/audit.service';
 import type { Access } from '../../common/types/access.types';
+import { isSubscriptionRunning } from '../../common/subscription-gate';
 
 export const LAUNCH_BRANCH_CAP = 100;
 export const ADDITIONAL_BRANCH_DISCOUNT_PERCENT = 50;
@@ -26,14 +27,18 @@ export class SubscriptionsService {
       where: { isActive: true },
       orderBy: { durationMonths: 'asc' },
     });
+    const now = new Date();
     const shaped = rows.map((plan) => {
       const price = Number(plan.priceEgp);
       const months = plan.durationMonths;
       const launch = plan.launchPriceEgp == null ? null : Number(plan.launchPriceEgp);
-      // What a customer pays today is the launch price while it exists. Every
-      // per-month figure the app shows is derived from that, never from the
-      // full price, so the two never disagree.
-      const payable = launch ?? price;
+      // The launch discount is a window, not a flag: it applies while the plan
+      // has a launch price and the window has no end yet or has not passed.
+      const launchWindowOpen = launch != null && (plan.launchEndsAt == null || plan.launchEndsAt.getTime() > now.getTime());
+      // What a customer pays today is the payable price. Every per-month figure
+      // the app shows is derived from that, never from the full price, so the
+      // two never disagree.
+      const payable = launchWindowOpen && launch != null ? launch : price;
       return {
         code: plan.code,
         nameAr: plan.nameAr,
@@ -42,6 +47,10 @@ export class SubscriptionsService {
         monthlyEquivalentEgp: Number((price / months).toFixed(2)),
         isLaunchOffer: plan.isLaunchOffer,
         launchPriceEgp: launch,
+        launchEndsAt: plan.launchEndsAt,
+        launchWindowOpen,
+        /// True while the discount has no end date: it would run forever.
+        launchEndsAtMissing: launch != null && plan.launchEndsAt == null,
         payablePriceEgp: payable,
         payableMonthlyEquivalentEgp: Number((payable / months).toFixed(2)),
       };
@@ -63,14 +72,32 @@ export class SubscriptionsService {
       orderBy: { createdAt: 'desc' },
       include: { plan: true },
     });
-    if (!row) return { businessId, status: 'none' as const, plan: null, trialEndsAt: null, endsAt: null, daysLeft: null };
+    if (!row) {
+      return {
+        businessId,
+        status: 'none' as const,
+        isActive: false,
+        canReactivate: true,
+        plan: null,
+        trialEndsAt: null,
+        endsAt: null,
+        daysLeft: null,
+        plans: await this.plans(),
+      };
+    }
     const now = new Date();
     const ends = row.status === 'trialing' ? row.trialEndsAt : row.endsAt;
     const expired = ends != null && ends.getTime() <= now.getTime();
     const status = expired ? 'expired' : row.status;
+    const running = isSubscriptionRunning({ status: row.status, trialEndsAt: row.trialEndsAt, endsAt: row.endsAt }, now);
     return {
       businessId,
       status,
+      // The owner's own screen: false means the public listing is off and new
+      // bookings are refused until they pay.
+      isActive: running,
+      canReactivate: !running,
+      plans: running ? [] : await this.plans(),
       plan: {
         code: row.plan.code,
         nameAr: row.plan.nameAr,
@@ -170,7 +197,12 @@ export class SubscriptionsService {
   }
 
   /** Plans are data: platform staff can change a price without a deploy. */
-  async updatePlan(actorId: string, access: Access, code: string, dto: { nameAr?: string; priceEgp?: number; launchPriceEgp?: number | null; isActive?: boolean }) {
+  async updatePlan(
+    actorId: string,
+    access: Access,
+    code: string,
+    dto: { nameAr?: string; priceEgp?: number; launchPriceEgp?: number | null; launchEndsAt?: string | null; isActive?: boolean },
+  ) {
     this.access.assertPlatform(access);
     const plan = await this.prisma.subscriptionPlan.findUnique({ where: { code } });
     if (!plan) throw new NotFoundException({ code: 'PLAN_NOT_FOUND', message: 'Unknown plan' });
@@ -180,6 +212,7 @@ export class SubscriptionsService {
         nameAr: dto.nameAr ?? undefined,
         priceEgp: dto.priceEgp == null ? undefined : dto.priceEgp,
         launchPriceEgp: dto.launchPriceEgp === undefined ? undefined : dto.launchPriceEgp,
+        launchEndsAt: dto.launchEndsAt === undefined ? undefined : parseLaunchEnd(dto.launchEndsAt),
         isActive: dto.isActive ?? undefined,
       },
     });
@@ -189,8 +222,18 @@ export class SubscriptionsService {
         action: 'plan.update',
         entityType: 'subscription_plan',
         entityId: updated.id,
-        before: { code, priceEgp: Number(plan.priceEgp), launchPriceEgp: plan.launchPriceEgp == null ? null : Number(plan.launchPriceEgp) },
-        after: { code, priceEgp: Number(updated.priceEgp), launchPriceEgp: updated.launchPriceEgp == null ? null : Number(updated.launchPriceEgp) },
+        before: {
+          code,
+          priceEgp: Number(plan.priceEgp),
+          launchPriceEgp: plan.launchPriceEgp == null ? null : Number(plan.launchPriceEgp),
+          launchEndsAt: plan.launchEndsAt,
+        },
+        after: {
+          code,
+          priceEgp: Number(updated.priceEgp),
+          launchPriceEgp: updated.launchPriceEgp == null ? null : Number(updated.launchPriceEgp),
+          launchEndsAt: updated.launchEndsAt,
+        },
       });
     });
     return {
@@ -199,6 +242,7 @@ export class SubscriptionsService {
       durationMonths: updated.durationMonths,
       priceEgp: Number(updated.priceEgp),
       launchPriceEgp: updated.launchPriceEgp == null ? null : Number(updated.launchPriceEgp),
+      launchEndsAt: updated.launchEndsAt,
       isActive: updated.isActive,
     };
   }
@@ -312,4 +356,17 @@ export class SubscriptionsService {
       return subscription;
     });
   }
+}
+
+/**
+ * The launch window arrives from the admin as a plain date (YYYY-MM-DD) and is
+ * stored as the end of that day, Cairo time, so the price holds for the whole
+ * day the admin picked. Null clears it, which means the offer has no end.
+ */
+function parseLaunchEnd(value: string | null): Date | null {
+  if (value == null || value === '') return null;
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T23:59:59+02:00` : value;
+  const date = new Date(day);
+  if (Number.isNaN(date.getTime())) throw new BadRequestException({ code: 'INVALID_LAUNCH_END', message: 'Use YYYY-MM-DD for the launch window end' });
+  return date;
 }

@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { publiclyVisibleBusinessWhere } from '../../common/subscription-gate';
 
 export type DiscoveryQuery = {
   q?: string;
@@ -37,7 +38,8 @@ export class DiscoveryService {
   private baseWhere(query: DiscoveryQuery): Prisma.BranchWhereInput {
     const where: Prisma.BranchWhereInput = {
       status: 'active',
-      business: { status: 'approved' },
+      // A lapsed or never-activated business is not public anywhere.
+      business: publiclyVisibleBusinessWhere(),
     };
     if (query.acceptingNow) where.acceptingBookings = true;
     if (query.city) where.city = query.city;
@@ -133,7 +135,7 @@ export class DiscoveryService {
 
   async branch(branchId: string, origin?: { lat: number; lng: number }) {
     const branch = await this.prisma.branch.findFirst({
-      where: { id: branchId, status: 'active', business: { status: 'approved' } },
+      where: { id: branchId, status: 'active', business: publiclyVisibleBusinessWhere() },
       include: {
         business: { select: { id: true, nameAr: true, status: true, avatarUpdatedAt: true } },
         categories: { include: { category: { select: { code: true, nameAr: true } } } },
@@ -155,14 +157,14 @@ export class DiscoveryService {
   async home(query: { lat?: number; lng?: number; limit: number }) {
     const origin = query.lat != null && query.lng != null ? { lat: query.lat, lng: query.lng } : undefined;
     const take = query.limit;
-    const base: Prisma.BranchWhereInput = { status: 'active', business: { status: 'approved' } };
+    const base: Prisma.BranchWhereInput = { status: 'active', business: publiclyVisibleBusinessWhere() };
 
     const [availableNow, topRated, newest, offers] = await Promise.all([
       this.prisma.branch.findMany({ where: { ...base, acceptingBookings: true }, include: this.include, take }),
       this.prisma.branch.findMany({ where: { ...base, ratingCount: { gt: 0 } }, include: this.include, orderBy: [{ ratingAverage: 'desc' }, { ratingCount: 'desc' }], take }),
       this.prisma.branch.findMany({ where: base, include: this.include, orderBy: { createdAt: 'desc' }, take }),
       this.prisma.offer.findMany({
-        where: { isActive: true, endsAt: { gte: new Date() }, branch: { status: 'active', business: { status: 'approved' } } },
+        where: { isActive: true, endsAt: { gte: new Date() }, branch: { status: 'active', business: publiclyVisibleBusinessWhere() } },
         orderBy: { endsAt: 'asc' },
         take,
         include: { branch: { select: { id: true, nameAr: true, city: true, area: true } } },
@@ -190,7 +192,7 @@ export class DiscoveryService {
   async topRated(query: { lat?: number; lng?: number; limit: number; offset: number }) {
     const origin = query.lat != null && query.lng != null ? { lat: query.lat, lng: query.lng } : undefined;
     const rows = await this.prisma.branch.findMany({
-      where: { status: 'active', business: { status: 'approved' }, ratingCount: { gt: 0 } },
+      where: { status: 'active', business: publiclyVisibleBusinessWhere(), ratingCount: { gt: 0 } },
       include: this.include,
       orderBy: [{ ratingAverage: 'desc' }, { ratingCount: 'desc' }],
       take: query.limit,
@@ -209,7 +211,7 @@ export class DiscoveryService {
         isActive: true,
         endsAt: { gte: new Date() },
         ...(query.branchId ? { branchId: query.branchId } : {}),
-        branch: { status: 'active', business: { status: 'approved' } },
+        branch: { status: 'active', business: publiclyVisibleBusinessWhere() },
       },
       orderBy: [{ endsAt: 'asc' }],
       take: query.limit,

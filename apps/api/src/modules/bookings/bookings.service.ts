@@ -9,6 +9,7 @@ import { ACTIVE_STATUSES, canTransition } from './booking-status';
 import { localDate, localDayRange, localTime } from '../../common/tz';
 import { canMoveDeposit, depositFor, statusForDeposit, DEPOSIT_NOTICE_AR } from './deposit';
 import { PaymentDetailsService } from './payment-details.service';
+import { assertSubscriptionRunning } from '../../common/subscription-gate';
 
 const bookingInclude = {
   service: { select: { id: true, nameAr: true, durationMinutes: true, priceEgp: true, depositType: true, depositValue: true } },
@@ -42,9 +43,26 @@ export class BookingsService {
   private async branchOrThrow(branchId: string) {
     const branch = await this.prisma.branch.findFirst({
       where: { id: branchId, status: 'active', business: { status: 'approved' } },
-      select: { id: true, businessId: true, nameAr: true, phone: true, pendingHoldMinutes: true, freeCancelHours: true, noShowGraceMinutes: true, maxConcurrentBookings: true },
+      select: {
+        id: true,
+        businessId: true,
+        nameAr: true,
+        phone: true,
+        pendingHoldMinutes: true,
+        freeCancelHours: true,
+        noShowGraceMinutes: true,
+        maxConcurrentBookings: true,
+        business: {
+          select: {
+            subscriptions: { orderBy: { createdAt: 'desc' }, take: 1, select: { status: true, trialEndsAt: true, endsAt: true } },
+          },
+        },
+      },
     });
     if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'This branch is not available' });
+    // A lapsed trial or an account that never activated takes no new bookings.
+    // Existing bookings are untouched: only writes pass through here.
+    assertSubscriptionRunning(branch.business.subscriptions[0]);
     return branch;
   }
 

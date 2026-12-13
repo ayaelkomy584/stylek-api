@@ -762,6 +762,9 @@ model SubscriptionPlan {
   priceEgp       Decimal  @map("price_egp") @db.Decimal(10, 2)
   isLaunchOffer  Boolean  @default(false) @map("is_launch_offer")
   launchPriceEgp Decimal? @map("launch_price_egp") @db.Decimal(10, 2)
+  /// The launch discount is a window: it applies while this is null (open) or in
+  /// the future. Once it passes, every surface charges the full price again.
+  launchEndsAt   DateTime? @map("launch_ends_at") @db.Timestamptz(6)
   isActive       Boolean  @default(true) @map("is_active")
   effectiveFrom  DateTime? @map("effective_from") @db.Timestamptz(6)
   effectiveTo    DateTime? @map("effective_to") @db.Timestamptz(6)

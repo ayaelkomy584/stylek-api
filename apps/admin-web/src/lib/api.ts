@@ -170,8 +170,16 @@ export const api = {
   plans: () => call<Plan[]>('/subscription-plans'),
   businessSubscription: (businessId: string) =>
     call<BusinessSubscription>(`/businesses/${businessId}/subscription`),
-  updatePlan: (code: string, body: { nameAr?: string; priceEgp?: number; launchPriceEgp?: number | null; isActive?: boolean }) =>
-    call<{ code: string; nameAr: string; durationMonths: number; priceEgp: number; launchPriceEgp: number | null; isActive: boolean }>(
+  updatePlan: (code: string, body: { nameAr?: string; priceEgp?: number; launchPriceEgp?: number | null; launchEndsAt?: string | null; isActive?: boolean }) =>
+    call<{
+      code: string;
+      nameAr: string;
+      durationMonths: number;
+      priceEgp: number;
+      launchPriceEgp: number | null;
+      launchEndsAt: string | null;
+      isActive: boolean;
+    }>(
       `/platform/subscription-plans/${code}`,
       { method: 'PATCH', body: JSON.stringify(body) },
     ),
@@ -193,6 +201,9 @@ export type Plan = {
   monthlyEquivalentEgp: number;
   isLaunchOffer: boolean;
   launchPriceEgp: number | null;
+  launchEndsAt: string | null;
+  launchWindowOpen: boolean;
+  launchEndsAtMissing: boolean;
   payablePriceEgp: number;
   payableMonthlyEquivalentEgp: number;
   isBestValue: boolean;

@@ -4,6 +4,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { AccessService } from '../rbac/access.service';
 import type { Access } from '../../common/types/access.types';
 import { DEPOSIT_NOTICE_AR } from './deposit';
+import { publiclyVisibleBusinessWhere } from '../../common/subscription-gate';
 
 export type PaymentDetailInput = {
   channel: PaymentChannel;
@@ -22,7 +23,7 @@ export class PaymentDetailsService {
 
   async listPublic(branchId: string) {
     const branch = await this.prisma.branch.findFirst({
-      where: { id: branchId, status: 'active', business: { status: 'approved' } },
+      where: { id: branchId, status: 'active', business: publiclyVisibleBusinessWhere() },
       select: { id: true, nameAr: true, phone: true },
     });
     if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'This branch is not available' });

@@ -46,6 +46,11 @@ class UpdatePlanDto {
   @Min(0)
   launchPriceEgp?: number | null;
 
+  /** YYYY-MM-DD, or null for "no end yet". The launch price stops applying after this day. */
+  @IsOptional()
+  @IsString()
+  launchEndsAt?: string | null;
+
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
