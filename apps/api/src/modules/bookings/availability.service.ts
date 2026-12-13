@@ -56,7 +56,7 @@ export class AvailabilityService {
     durationMinutes: number;
     slots: SlotOffer[];
     /** Why the list is empty, so the app can explain it instead of showing a blank day. */
-    reason: 'HOLIDAY' | 'NO_WORKING_HOURS' | 'NO_EMPLOYEE_FOR_SERVICE' | null;
+    reason: 'HOLIDAY' | 'NO_WORKING_HOURS' | 'NO_EMPLOYEE_FOR_SERVICE' | 'FULLY_BOOKED' | null;
   }> {
     await this.expireStale();
 
@@ -183,7 +183,7 @@ export class AvailabilityService {
       serviceId: params.serviceId,
       durationMinutes: service.durationMinutes,
       slots: offers,
-      reason: null,
+      reason: offers.some((o) => o.available) ? null : 'FULLY_BOOKED',
     };
   }
 
