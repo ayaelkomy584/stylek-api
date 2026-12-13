@@ -121,7 +121,7 @@ export class BranchesService {
     actorId: string,
     access: Access,
     branchId: string,
-    dto: Partial<CreateBranchInput> & { acceptingBookings?: boolean; status?: BranchStatus },
+    dto: Partial<CreateBranchInput> & { acceptingBookings?: boolean; status?: BranchStatus; freeCancelHours?: number | null },
   ) {
     const before = await this.prisma.branch.findUnique({ where: { id: branchId } });
     if (!before) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'Unknown branch' });
@@ -140,6 +140,8 @@ export class BranchesService {
           lng: dto.lng ?? undefined,
           acceptingBookings: dto.acceptingBookings ?? undefined,
           status: dto.status ?? undefined,
+          // null is a real value here: it means no cancellation window.
+          freeCancelHours: dto.freeCancelHours === undefined ? undefined : dto.freeCancelHours,
         },
       });
       await this.audit.log(tx, {
@@ -149,8 +151,8 @@ export class BranchesService {
         entityId: branchId,
         businessId: before.businessId,
         branchId,
-        before: { nameAr: before.nameAr, acceptingBookings: before.acceptingBookings, status: before.status },
-        after: { nameAr: after.nameAr, acceptingBookings: after.acceptingBookings, status: after.status },
+        before: { nameAr: before.nameAr, acceptingBookings: before.acceptingBookings, status: before.status, freeCancelHours: before.freeCancelHours },
+        after: { nameAr: after.nameAr, acceptingBookings: after.acceptingBookings, status: after.status, freeCancelHours: after.freeCancelHours },
       });
       return after;
     });

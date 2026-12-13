@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { BranchStatus } from '@prisma/client';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -116,6 +116,17 @@ class UpdateBranchDto {
   @IsOptional()
   @IsEnum(BranchStatus)
   status?: BranchStatus;
+
+  /**
+   * Hours before the appointment when the customer may no longer cancel.
+   * Empty (null or '') means no limit: the customer can cancel at any moment.
+   */
+  @IsOptional()
+  @Transform(({ value }) => (value === '' || value === null ? null : Number(value)))
+  @IsInt()
+  @Min(0)
+  @Max(168)
+  freeCancelHours?: number | null;
 }
 
 class WorkingHourDto {

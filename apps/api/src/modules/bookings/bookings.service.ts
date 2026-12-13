@@ -402,13 +402,23 @@ export class BookingsService {
     if (booking.customerUserId !== userId) {
       throw new ForbiddenException({ code: 'BOOKING_NOT_YOURS', message: 'This booking belongs to another account' });
     }
+    // The window the shop had set when this booking was made. Null means the
+    // shop allows cancelling at any moment, which is the default.
     const policy = (booking.policySnapshot ?? {}) as { freeCancelHours?: number | null };
-    const late =
-      policy.freeCancelHours != null && booking.scheduledAt
-        ? Date.now() > booking.scheduledAt.getTime() - policy.freeCancelHours * 3600000
-        : false;
-    const result = await this.transition(userId, null, bookingId, BookingStatus.cancelled, reason ?? (late ? 'late cancellation' : 'cancelled by customer'));
-    return { ...result, lateCancellation: late };
+    const hours = policy.freeCancelHours ?? null;
+    if (hours != null && booking.scheduledAt) {
+      const closesAt = new Date(booking.scheduledAt.getTime() - hours * 3600000);
+      if (Date.now() > closesAt.getTime()) {
+        throw new ConflictException({
+          code: 'CANCELLATION_WINDOW_CLOSED',
+          message: `Cancelling closes ${hours} hours before the appointment`,
+          freeCancelHours: hours,
+          closesAt: closesAt.toISOString(),
+        });
+      }
+    }
+    const result = await this.transition(userId, null, bookingId, BookingStatus.cancelled, reason ?? 'cancelled by customer');
+    return { ...result, lateCancellation: false };
   }
 
   async assignEmployee(actorId: string, access: Access, bookingId: string, employeeId: string) {
