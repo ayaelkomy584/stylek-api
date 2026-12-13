@@ -59,7 +59,20 @@ export class AuditService {
       }),
       this.prisma.auditLog.count({ where }),
     ]);
+    // A booking that was removed leaves its audit rows behind. Mark them so the
+    // panel can say the booking is gone instead of printing a bare uuid.
+    const bookingIds = data.filter((row) => row.entityType === 'booking' && row.entityId).map((row) => row.entityId as string);
+    const alive = bookingIds.length
+      ? new Set((await this.prisma.booking.findMany({ where: { id: { in: bookingIds } }, select: { id: true } })).map((b) => b.id))
+      : new Set<string>();
     // audit_logs uses a bigint primary key; JSON needs it as a string.
-    return { data: data.map((row) => ({ ...row, id: row.id.toString() })), total };
+    return {
+      data: data.map((row) => ({
+        ...row,
+        id: row.id.toString(),
+        entityMissing: row.entityType === 'booking' && row.entityId ? !alive.has(row.entityId) : false,
+      })),
+      total,
+    };
   }
 }

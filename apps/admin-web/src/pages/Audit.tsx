@@ -25,7 +25,9 @@ export default function AuditPage() {
                 <td dir="ltr">{formatDateTime(r.createdAt)}</td>
                 <td>{auditSentence(r.action, r.before, r.after)}</td>
                 <td>{r.entityType}</td>
-                <td dir="ltr" style={{ fontSize: 12 }}>{r.entityId?.slice(0, 8) ?? '—'}</td>
+                <td dir="ltr" style={{ fontSize: 12 }}>
+                  {r.entityMissing ? <span style={{ direction: 'rtl' }}>حجز اتشال</span> : (r.entityId?.slice(0, 8) ?? '—')}
+                </td>
               </tr>
             ))}
             {rows.length === 0 && !error && <tr><td colSpan={4} className="hint">لا توجد بيانات</td></tr>}

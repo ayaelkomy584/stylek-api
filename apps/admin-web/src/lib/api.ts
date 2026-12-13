@@ -83,7 +83,7 @@ export type AdRow = {
   branch: { id: string; nameAr: string; city: string; area: string | null; businessId: string } | null;
 };
 
-export type AuditRow = { id: string; action: string; entityType: string; entityId: string | null; createdAt: string; actorUserId: string | null; before?: any; after?: any };
+export type AuditRow = { id: string; action: string; entityType: string; entityId: string | null; createdAt: string; actorUserId: string | null; before?: any; after?: any; entityMissing?: boolean };
 export type Me = { user: { id: string; fullName: string; phone: string }; roles: { roleCode: string; scope: string }[]; permissions: string[] };
 
 export async function uploadAdImage(adId: string, file: File): Promise<void> {
