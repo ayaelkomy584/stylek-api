@@ -298,7 +298,6 @@ export default function AdsPage() {
             <tr>
               <th>العنوان</th>
               <th>نص الإعلان</th>
-              <th>الصورة</th>
               <th>يبدأ في</th>
               <th>ينتهي في</th>
               <th>الترتيب</th>
@@ -319,26 +318,6 @@ export default function AdsPage() {
                   </td>
                   <td>
                     <input value={draft.body} onChange={(e) => set({ body: e.target.value })} style={{ width: 150 }} />
-                  </td>
-                  <td>
-                    {row.imageUrl ? (
-                      <a href={row.imageUrl} target="_blank" rel="noreferrer">
-                        الصورة
-                      </a>
-                    ) : (
-                      ''
-                    )}
-                    <div>
-                      <label className="badge" style={{ display: 'inline-block', cursor: 'pointer' }}>
-                        الصورة
-                        <input
-                          type="file"
-                          accept="image/*"
-                          style={{ display: 'none' }}
-                          onChange={(e) => upload(row.id, e.target.files?.[0] ?? null)}
-                        />
-                      </label>
-                    </div>
                   </td>
                   <td>
                     <input
@@ -366,7 +345,21 @@ export default function AdsPage() {
                     <input type="checkbox" checked={draft.isActive} onChange={(e) => set({ isActive: e.target.checked })} />
                   </td>
                   <td>{STATE_AR[row.state]}</td>
-                  <td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    <label className="badge" style={{ display: 'inline-block', cursor: 'pointer', marginInlineEnd: 6 }}>
+                      الصورة
+                      <input
+                        type="file"
+                        accept="image/*"
+                        style={{ display: 'none' }}
+                        onChange={(e) => upload(row.id, e.target.files?.[0] ?? null)}
+                      />
+                    </label>
+                    {row.imageUrl ? (
+                      <a href={row.imageUrl} target="_blank" rel="noreferrer" className="hint" style={{ marginInlineEnd: 6 }}>
+                        الصورة
+                      </a>
+                    ) : null}
                     <button className="badge gold" style={{ border: 0 }} disabled={busy === row.id} onClick={() => save(row.id)}>
                       حفظ
                     </button>
@@ -384,7 +377,7 @@ export default function AdsPage() {
             })}
             {rows.length === 0 && !error && (
               <tr>
-                <td colSpan={10} className="hint">
+                <td colSpan={9} className="hint">
                   مفيش إعلانات لسه.
                 </td>
               </tr>
