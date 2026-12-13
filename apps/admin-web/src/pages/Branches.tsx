@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BASE, api, type Branch, errorText } from '../lib/api';
+import { BRANCH_STATUS_AR, label } from '../lib/labels';
 
 export default function BranchesPage() {
   const [rows, setRows] = useState<Branch[]>([]);
@@ -38,7 +39,7 @@ export default function BranchesPage() {
                 </td>
                 <td>{b.city}</td>
                 <td>{b.ratingAverage ? `${b.ratingAverage} (${b.ratingCount})` : '—'}</td>
-                <td><span className="badge">{b.status}</span></td>
+                <td><span className="badge">{label(BRANCH_STATUS_AR, b.status)}</span></td>
                 <td>{b.acceptingBookings ? 'مفتوح' : 'مغلق'}</td>
               </tr>
             ))}

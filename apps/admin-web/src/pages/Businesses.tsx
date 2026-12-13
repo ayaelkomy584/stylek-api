@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { BUSINESS_STATUS_AR, label } from '../lib/labels';
 import {
   BASE,
   api,
@@ -162,7 +163,7 @@ export default function BusinessesPage() {
                 </td>
                 <td>{b.nameAr}</td>
                 <td dir="ltr">{b.phone}</td>
-                <td><span className={b.status === 'approved' ? 'badge gold' : 'badge'}>{b.status}</span></td>
+                <td><span className={b.status === 'approved' ? 'badge gold' : 'badge'}>{label(BUSINESS_STATUS_AR, b.status)}</span></td>
                 <td>
                   {(() => {
                     const sub = subs[b.id];

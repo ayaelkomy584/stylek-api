@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BASE, api, errorText } from '../lib/api';
+import { USER_STATUS_AR, label } from '../lib/labels';
 
 type UserRow = { id: string; fullName: string; phone: string; status: string; avatarUrl: string | null };
 
@@ -31,7 +32,7 @@ export default function UsersPage() {
                     </span>
                   )}
                 </td>
-                <td>{u.fullName}</td><td dir="ltr">{u.phone}</td><td><span className="badge">{u.status}</span></td>
+                <td>{u.fullName}</td><td dir="ltr">{u.phone}</td><td><span className="badge">{label(USER_STATUS_AR, u.status)}</span></td>
               </tr>
             ))}
             {rows.length === 0 && !error && <tr><td colSpan={4} className="hint">لا توجد بيانات</td></tr>}
