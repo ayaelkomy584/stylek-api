@@ -138,6 +138,13 @@ async function main() {
   if (process.env.NODE_ENV === 'production') {
     throw new Error('Refusing to seed fixtures with NODE_ENV=production');
   }
+  // A second lock, for the case someone runs this by hand against a database
+  // that has already gone live: any account that is not a fixture means real
+  // people are in here, and fixtures must not be written next to them.
+  const realAccounts = await prisma.user.count({ where: { email: { not: { endsWith: '@fixture.invalid' } } } });
+  if (realAccounts > 0) {
+    throw new Error(`Refusing to seed: ${realAccounts} account(s) in this database are not fixtures`);
+  }
   await seedCatalog();
 
   const admin = await upsertUser('+201000000001', 'مسؤول المنصة', 'admin@fixture.invalid');
