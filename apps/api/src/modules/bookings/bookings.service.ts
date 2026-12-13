@@ -411,7 +411,7 @@ export class BookingsService {
       if (Date.now() > closesAt.getTime()) {
         throw new ConflictException({
           code: 'CANCELLATION_WINDOW_CLOSED',
-          message: `Cancelling closes ${hours} hours before the appointment`,
+          message: 'فات معاد الإلغاء. كلم المركز على طول.',
           messageAr: 'فات معاد الإلغاء. كلم المركز على طول.',
           freeCancelHours: hours,
           closesAt: closesAt.toISOString(),
