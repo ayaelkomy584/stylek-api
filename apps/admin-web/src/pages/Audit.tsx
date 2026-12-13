@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, type AuditRow, errorText } from '../lib/api';
 import { formatDateTime } from '../lib/format';
+import { AUDIT_ACTION_AR } from '../lib/labels';
 
 export default function AuditPage() {
   const [rows, setRows] = useState<AuditRow[]>([]);
@@ -22,7 +23,7 @@ export default function AuditPage() {
             {rows.map((r) => (
               <tr key={r.id}>
                 <td dir="ltr">{formatDateTime(r.createdAt)}</td>
-                <td>{r.action}</td>
+                <td>{AUDIT_ACTION_AR[r.action] ?? r.action}</td>
                 <td>{r.entityType}</td>
                 <td dir="ltr" style={{ fontSize: 12 }}>{r.entityId?.slice(0, 8) ?? '—'}</td>
               </tr>
