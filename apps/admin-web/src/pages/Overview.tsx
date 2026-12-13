@@ -96,7 +96,7 @@ export default function OverviewPage() {
 
       {mine && (
         <>
-          <div className="stats">
+          <div className="stats stats-5">
             <div className="stat"><b>{mine.branches.length}</b><span>الفروع</span></div>
             <div className="stat"><b>{mine.today.length}</b><span>حجوزات النهاردة</span></div>
             <div className="stat"><b>{pending.length}</b><span>مستنية موافقة</span></div>
