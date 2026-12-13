@@ -28,7 +28,10 @@ export class AuditController {
   @Get('platform/audit-logs')
   @Permissions(PERMISSIONS.auditRead)
   @ApiOperation({ summary: 'Platform-wide audit trail' })
-  async all(@Query() q: AuditQueryDto) {
+  async all(@Query() q: AuditQueryDto, @Req() req: { access: Access }) {
+    // A business owner also holds audit.read, but only for their own branch.
+    // The platform-wide trail is platform staff only.
+    this.access.assertPlatform(req.access);
     const { data, total } = await this.audit.list({
       entityType: q.entityType,
       limit: q.limit ?? 20,
