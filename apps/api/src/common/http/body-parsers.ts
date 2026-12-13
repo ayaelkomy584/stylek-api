@@ -11,4 +11,6 @@ export function applyRawBodyParsers(app: INestApplication): void {
   // ID card photos are larger than an avatar and arrive the same way.
   app.use('/api/businesses/:id/id-card', raw({ type: () => true, limit: '6mb' }));
   app.use('/api/users/me/avatar', raw({ type: () => true, limit: '3mb' }));
+  // Ad images arrive as the raw body, exactly like avatars.
+  app.use('/api/platform/ads/:id/image', raw({ type: () => true, limit: '3mb' }));
 }
