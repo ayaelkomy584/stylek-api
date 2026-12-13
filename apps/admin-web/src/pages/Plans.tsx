@@ -75,7 +75,8 @@ export default function PlansPage() {
     if (!row) return;
     const end = fromDayFirst(row.end);
     if (!end.ok) {
-      setError('تاريخ آخر يوم للعرض لازم يكون بصيغة يوم/شهر/سنة، مثال 31/01/2027');
+      // A date that cannot be read is a field problem, and that sentence is his.
+      setError(errorText(new Error('VALIDATION_FAILED: bad date')));
       setDone(null);
       return;
     }
