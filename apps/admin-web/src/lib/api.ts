@@ -216,7 +216,7 @@ export const api = {
   businesses: () => call<Page<Business>>('/businesses?limit=50'),
   branches: () => call<Page<Branch>>('/branches?limit=50'),
   users: () => call<Page<{ id: string; fullName: string; phone: string; status: string; avatarUrl: string | null }>>('/users?limit=50'),
-  audit: () => call<Page<AuditRow>>('/platform/audit-logs?limit=25'),
+  audit: () => call<Page<AuditRow>>('/platform/audit-logs?limit=100'),
   plans: () => call<Plan[]>('/subscription-plans'),
   ads: () => call<{ data: AdRow[] }>('/platform/ads'),
   permissions: () => call<{ code: string; nameAr: string }[]>('/rbac/permissions'),
