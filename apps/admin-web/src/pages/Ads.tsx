@@ -188,20 +188,26 @@ export default function AdsPage() {
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(15, 23, 42, 0.45)',
+            background: 'rgba(15, 23, 42, 0.5)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             zIndex: 20,
+            padding: 16,
           }}
+          onClick={() => setConfirmId(null)}
         >
-          <div className="card" style={{ maxWidth: 360, margin: 0, textAlign: 'center' }}>
-            <p style={{ marginTop: 0, fontWeight: 600 }}>تحذف الإعلان؟</p>
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
-              <button className="badge gold" style={{ border: 0 }} onClick={() => remove(confirmId)}>
+          <div
+            className="card"
+            style={{ width: 380, maxWidth: '100%', margin: 0, padding: 24, textAlign: 'center' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <p style={{ margin: '0 0 20px', fontWeight: 700, fontSize: 17, color: '#12305c' }}>تحذف الإعلان؟</p>
+            <div style={{ display: 'flex', gap: 12 }}>
+              <button className="btn" style={{ flex: 1, padding: '10px 0', background: '#a42121', color: '#fff', border: 0, borderRadius: 8 }} onClick={() => remove(confirmId)}>
                 حذف
               </button>
-              <button className="badge" style={{ border: 0 }} onClick={() => setConfirmId(null)}>
+              <button className="btn" style={{ flex: 1, padding: '10px 0', background: '#e8eef7', color: '#12305c', border: 0, borderRadius: 8 }} onClick={() => setConfirmId(null)}>
                 إلغاء
               </button>
             </div>
