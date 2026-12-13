@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Post, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsOptional, IsString, IsUUID } from 'class-validator';
 import { Permissions } from '../../common/decorators/permissions.decorator';
 import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
 import { PERMISSIONS } from './permissions';
+import type { Access } from '../../common/types/access.types';
 import { RbacService } from './rbac.service';
 
 class GrantRoleDto {
@@ -45,7 +46,7 @@ export class RbacController {
   @Post('grants')
   @Permissions(PERMISSIONS.userManage)
   @ApiOperation({ summary: 'Grant a role to a user inside a business or branch scope' })
-  grant(@CurrentUser() user: RequestUser, @Body() dto: GrantRoleDto) {
-    return this.rbac.grant({ actorId: user.id, ...dto });
+  grant(@CurrentUser() user: RequestUser, @Body() dto: GrantRoleDto, @Req() req: { access: Access }) {
+    return this.rbac.grant(req.access, { actorId: user.id, ...dto });
   }
 }

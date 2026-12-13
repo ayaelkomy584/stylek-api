@@ -1,6 +1,7 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import type { Access } from '../../common/types/access.types';
 
 @Injectable()
 export class RbacService {
@@ -17,14 +18,14 @@ export class RbacService {
     return this.prisma.permission.findMany({ orderBy: { code: 'asc' } });
   }
 
-  async grant(input: {
+  async grant(access: Access, input: {
     actorId: string;
     userId: string;
     roleCode: string;
     businessId?: string | null;
     branchId?: string | null;
   }) {
-    const role = await this.prisma.role.findUnique({ where: { code: input.roleCode } });
+    const role = await this.prisma.role.findUnique({ where: { code: input.roleCode }, include: { permissions: { include: { permission: true } } } });
     if (!role) throw new NotFoundException({ code: 'ROLE_NOT_FOUND', message: 'Unknown role code' });
 
     const user = await this.prisma.user.findUnique({ where: { id: input.userId } });
@@ -47,6 +48,31 @@ export class RbacService {
     if (role.scope === 'platform') {
       input.businessId = null;
       input.branchId = null;
+    }
+
+    // Who may hand out what. Before this check any account holding user.manage
+    // could grant any role on any business, including platform_admin.
+    if (!access.isPlatform) {
+      if (role.scope === 'platform') {
+        throw new ForbiddenException({ code: 'PLATFORM_ONLY', message: 'Only platform staff can grant a platform role' });
+      }
+      const entry = access.entries.find(
+        (e) =>
+          (e.scope === 'business' && e.businessId === (input.businessId ?? null)) ||
+          (e.scope === 'branch' && e.branchId === (input.branchId ?? null)),
+      );
+      if (!entry) {
+        throw new ForbiddenException({ code: 'GRANT_OUT_OF_SCOPE', message: 'This account cannot grant a role in that business or branch' });
+      }
+      // Nobody hands out more than they hold themselves.
+      const missing = role.permissions.map((p) => p.permission.code).filter((code) => !access.permissions.has(code));
+      if (missing.length > 0) {
+        throw new ForbiddenException({
+          code: 'GRANT_ESCALATION',
+          message: 'This role has permissions the account does not hold',
+          details: { missing },
+        });
+      }
     }
 
     return this.prisma.$transaction(async (tx) => {
