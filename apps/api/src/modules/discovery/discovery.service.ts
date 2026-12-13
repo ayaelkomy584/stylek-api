@@ -85,6 +85,9 @@ export class DiscoveryService {
       distanceKm: distance,
       // Metres as well, so the app can print "١٢٠ م" without converting.
       distanceMeters: rawKm == null ? null : Math.round(rawKm * 1000),
+      // When the branch was added. The «جديد» badge and the newest row both
+      // read this instead of guessing from list order.
+      createdAt: branch.createdAt ?? null,
     };
   }
 
@@ -163,14 +166,30 @@ export class DiscoveryService {
     const base: Prisma.BranchWhereInput = { status: 'active', deletedAt: null, business: publiclyVisibleBusinessWhere() };
 
     const [availableNow, topRated, newest, offers] = await Promise.all([
-      this.prisma.branch.findMany({ where: { ...base, acceptingBookings: true }, include: this.include, take }),
+      this.prisma.branch.findMany({
+        where: { ...base, acceptingBookings: true },
+        include: this.include,
+        orderBy: [{ ratingAverage: 'desc' }, { createdAt: 'desc' }],
+        take,
+      }),
       this.prisma.branch.findMany({ where: { ...base, ratingCount: { gt: 0 } }, include: this.include, orderBy: [{ ratingAverage: 'desc' }, { ratingCount: 'desc' }], take }),
       this.prisma.branch.findMany({ where: base, include: this.include, orderBy: { createdAt: 'desc' }, take }),
       this.prisma.offer.findMany({
         where: { isActive: true, endsAt: { gte: new Date() }, branch: { status: 'active', deletedAt: null, business: publiclyVisibleBusinessWhere() } },
         orderBy: { endsAt: 'asc' },
         take,
-        include: { branch: { select: { id: true, nameAr: true, city: true, area: true } } },
+        include: {
+          branch: {
+            select: {
+              id: true,
+              nameAr: true,
+              city: true,
+              area: true,
+              createdAt: true,
+              categories: { include: { category: { select: { code: true, nameAr: true } } } },
+            },
+          },
+        },
       }),
     ]);
 
@@ -187,7 +206,17 @@ export class DiscoveryService {
       availableNow: availableNow.map((row) => this.shape(row, origin)),
       topRated: topRated.map((row) => this.shape(row, origin)),
       newest: newest.map((row) => this.shape(row, origin)),
-      offers,
+      offers: offers.map((offer) => ({
+        ...offer,
+        branch: {
+          id: offer.branch.id,
+          nameAr: offer.branch.nameAr,
+          city: offer.branch.city,
+          area: offer.branch.area,
+          createdAt: offer.branch.createdAt,
+          categories: (offer.branch.categories ?? []).map((c) => ({ code: c.category.code, nameAr: c.category.nameAr })),
+        },
+      })),
     };
   }
 
@@ -226,6 +255,8 @@ export class DiscoveryService {
             nameAr: true,
             city: true,
             area: true,
+            createdAt: true,
+            categories: { include: { category: { select: { code: true, nameAr: true } } } },
             business: { select: { id: true, nameAr: true } },
           },
         },
@@ -246,6 +277,8 @@ export class DiscoveryService {
         area: offer.branch.area,
         businessId: offer.branch.business?.id ?? null,
         businessName: offer.branch.business?.nameAr ?? null,
+        createdAt: offer.branch.createdAt,
+        categories: (offer.branch.categories ?? []).map((c) => ({ code: c.category.code, nameAr: c.category.nameAr })),
       },
     }));
   }
