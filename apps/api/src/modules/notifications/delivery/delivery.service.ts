@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { BrevoChannel } from './brevo.channel';
 import { ConsoleChannel } from './console.channel';
 import { EmailChannel } from './email.channel';
 import { SmsChannel } from './sms.channel';
@@ -13,8 +14,9 @@ export class DeliveryService {
     private readonly consoleChannel: ConsoleChannel,
     private readonly emailChannel: EmailChannel,
     private readonly smsChannel: SmsChannel,
+    private readonly brevoChannel: BrevoChannel,
   ) {
-    this.channels = [this.consoleChannel, this.emailChannel, this.smsChannel];
+    this.channels = [this.brevoChannel, this.consoleChannel, this.emailChannel, this.smsChannel];
   }
 
   /** Order comes from OTP_CHANNEL, e.g. "email,console". Unconfigured channels are skipped. */
