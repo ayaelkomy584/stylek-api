@@ -64,7 +64,7 @@ export default function BookingsPage({ focus, onFocusDone }: { focus: { bookingI
   useEffect(() => {
     if (focus && focusedRow.current) {
       focusedRow.current.scrollIntoView({ block: 'center' });
-      onFocusDone();
+      // The outline stays so the eye lands on the row that was clicked.
     }
   }, [rows, focus]);
 
