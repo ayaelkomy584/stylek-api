@@ -264,7 +264,7 @@ export default function AdsPage() {
             />
           </label>
           <label>
-            المركز
+            المنشأة
             <br />
             {venueSelect(fresh.businessId, (v) => setFresh({ ...fresh, businessId: v }))}
           </label>
@@ -344,7 +344,7 @@ export default function AdsPage() {
                 <input value={draft.sort} onChange={(e) => set({ sort: e.target.value })} style={{ width: 60 }} />
               </label>
               <label>
-                المركز
+                المنشأة
                 <br />
                 {venueSelect(draft.businessId, (v) => set({ businessId: v }))}
               </label>

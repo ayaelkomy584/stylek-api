@@ -23,9 +23,9 @@ const AR_ERRORS: Record<string, string> = {
   // The API answers VALIDATION_FAILED; the admin used to fall through to the generic line.
   VALIDATION_FAILED: 'البيانات مش مظبوطة. راجع الحقول وجرب تاني.',
   BRANCH_REQUIRED: 'اختار الفرع الأول.',
-  BUSINESS_REQUIRED: 'اختار المركز الأول.',
+  BUSINESS_REQUIRED: 'اختار المنشأة الأول.',
   ROLE_NOT_FOUND: 'الصلاحية دي مش موجودة.',
-  GRANT_OUT_OF_SCOPE: 'مش من حقك تدّي صلاحية في المركز ده.',
+  GRANT_OUT_OF_SCOPE: 'مش من حقك تدّي صلاحية في المنشأة دي.',
   GRANT_ESCALATION: 'مش من حقك تدّي صلاحية مش معاك انت.',
   PLATFORM_ONLY: 'الحاجة دي لموظفي المنصة بس.',
   BRANCH_HAS_FUTURE_BOOKINGS: 'الفرع فيه حجوزات جاية. اقفل الحجوزات أو استنى لحد ما تخلص.',
