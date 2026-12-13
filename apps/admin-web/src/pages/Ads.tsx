@@ -170,7 +170,7 @@ export default function AdsPage() {
   };
 
   const venueSelect = (value: string, onChange: (v: string) => void) => (
-    <select value={value} onChange={(e) => onChange(e.target.value)} style={{ maxWidth: 200 }}>
+    <select value={value} onChange={(e) => onChange(e.target.value)} style={{ maxWidth: 130 }}>
       <option value="">من غير مركز</option>
       {businesses.map((b) => (
         <option key={b.id} value={b.id}>
@@ -315,10 +315,10 @@ export default function AdsPage() {
               return (
                 <tr key={row.id}>
                   <td>
-                    <input value={draft.title} onChange={(e) => set({ title: e.target.value })} style={{ width: 180 }} />
+                    <input value={draft.title} onChange={(e) => set({ title: e.target.value })} style={{ width: 130 }} />
                   </td>
                   <td>
-                    <input value={draft.body} onChange={(e) => set({ body: e.target.value })} style={{ width: 200 }} />
+                    <input value={draft.body} onChange={(e) => set({ body: e.target.value })} style={{ width: 150 }} />
                   </td>
                   <td>
                     {row.imageUrl ? (
@@ -346,7 +346,7 @@ export default function AdsPage() {
                       placeholder="يوم/شهر/سنة"
                       inputMode="numeric"
                       onChange={(e) => set({ start: e.target.value })}
-                      style={{ width: 120 }}
+                      style={{ width: 100 }}
                     />
                   </td>
                   <td>
@@ -355,11 +355,11 @@ export default function AdsPage() {
                       placeholder="يوم/شهر/سنة"
                       inputMode="numeric"
                       onChange={(e) => set({ end: e.target.value })}
-                      style={{ width: 120 }}
+                      style={{ width: 100 }}
                     />
                   </td>
                   <td>
-                    <input value={draft.sort} onChange={(e) => set({ sort: e.target.value })} style={{ width: 60 }} />
+                    <input value={draft.sort} onChange={(e) => set({ sort: e.target.value })} style={{ width: 45 }} />
                   </td>
                   <td>{venueSelect(draft.businessId, (v) => set({ businessId: v }))}</td>
                   <td>
