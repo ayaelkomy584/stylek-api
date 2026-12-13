@@ -20,6 +20,11 @@ export default function OverviewPage() {
   const [roleNames, setRoleNames] = useState<Record<string, string>>({});
   // The takings caveat is shown on the first visit only, then never again.
   const [noteOpen, setNoteOpen] = useState(false);
+  // Only roles the panel has an Arabic name for are shown; a bare code like
+  // business_owner is never printed at the owner.
+  const roleLabel = me
+    ? me.roles.map((r) => roleNames[r.roleCode]).filter(Boolean).join('، ')
+    : '';
 
   useEffect(() => {
     (async () => {
@@ -52,7 +57,7 @@ export default function OverviewPage() {
         const today = todayIn('Africa/Cairo');
         const monthStart = `${today.slice(0, 7)}-01`;
         const [days, months] = await Promise.all([
-          Promise.all(rows.map((b) => listBookings(b.id, today).catch(() => [] as BookingRow[]))),
+          Promise.all(rows.map((b) => listBookings(b.id, today, 'appointment').catch(() => [] as BookingRow[]))),
           Promise.all(rows.map((b) => listBookingsRange(b.id, monthStart, today).catch(() => [] as BookingRow[]))),
         ]);
         setMine({ branches: rows, today: days.flat(), month: months.flat() });
@@ -81,7 +86,7 @@ export default function OverviewPage() {
       <h2>نظرة عامة</h2>
       <p className="sub">
         {me
-          ? `مسجل الدخول: ${me.user.fullName} (${me.roles.map((r) => roleNames[r.roleCode] ?? r.roleCode).join('، ')})`
+          ? `مسجل الدخول: ${me.user.fullName}${roleLabel ? ` (${roleLabel})` : ''}`
           : 'جارٍ التحميل...'}
       </p>
       {error && <p className="error">{error}</p>}

@@ -74,6 +74,11 @@ class BranchBookingsQueryDto {
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) from?: string;
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) to?: string;
   @IsOptional() @IsEnum(BookingStatus) status?: BookingStatus;
+  /**
+   * 'appointment' counts a booking on the day it is scheduled for. The default
+   * also counts the day it came in, which is what the shop's list wants.
+   */
+  @IsOptional() @IsIn(['appointment', 'any']) scope?: 'appointment' | 'any';
 }
 
 @ApiTags('bookings')
@@ -132,7 +137,7 @@ export class BookingsController {
     @Query() q: BranchBookingsQueryDto,
     @Req() req: { access: Access },
   ) {
-    return this.bookings.forBranch(req.access, branchId, { date: q.date, from: q.from, to: q.to, status: q.status });
+    return this.bookings.forBranch(req.access, branchId, { date: q.date, from: q.from, to: q.to, status: q.status, scope: q.scope });
   }
 
   @Post('bookings/:bookingId/confirm')

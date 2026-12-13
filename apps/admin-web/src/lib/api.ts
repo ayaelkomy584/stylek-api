@@ -162,14 +162,15 @@ export type BookingRow = {
   queueEntry: { ticketNumber: number; status: string } | null;
 };
 
-export async function listBookings(branchId: string, date?: string): Promise<BookingRow[]> {
-  const qs = date ? `?date=${date}` : '';
+export async function listBookings(branchId: string, date?: string, scope?: 'appointment' | 'any'): Promise<BookingRow[]> {
+  const qs = date ? `?date=${date}${scope ? `&scope=${scope}` : ''}` : '';
   return call<BookingRow[]>(`/branches/${branchId}/bookings${qs}`);
 }
 
 /** Bookings between two days, both in the branch's own calendar. */
 export async function listBookingsRange(branchId: string, from: string, to: string): Promise<BookingRow[]> {
-  return call<BookingRow[]>(`/branches/${branchId}/bookings?from=${from}&to=${to}`);
+  const scope = '&scope=appointment';
+  return call<BookingRow[]>(`/branches/${branchId}/bookings?from=${from}&to=${to}${scope}`);
 }
 
 export async function bookingAction(bookingId: string, action: 'confirm' | 'reject' | 'approaching' | 'start' | 'complete' | 'no-show', reason?: string) {

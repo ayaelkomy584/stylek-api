@@ -601,7 +601,7 @@ export class BookingsService {
     });
   }
 
-  async forBranch(access: Access, branchId: string, query: { date?: string; from?: string; to?: string; status?: BookingStatus }) {
+  async forBranch(access: Access, branchId: string, query: { date?: string; from?: string; to?: string; status?: BookingStatus; scope?: 'appointment' | 'any' }) {
     const branch = await this.prisma.branch.findUnique({ where: { id: branchId }, select: { id: true, businessId: true, timezone: true } });
     if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'Unknown branch' });
     this.access.assertBranch(access, branch);
@@ -611,10 +611,13 @@ export class BookingsService {
     if (query.date) {
       // The owner asks for a day in the shop's calendar, not in UTC.
       const { start, end } = localDayRange(query.date, branch.timezone);
-      where.OR = [
-        { scheduledAt: { gte: start, lt: end } },
-        { createdAt: { gte: start, lt: end } },
-      ];
+      where.OR =
+        query.scope === 'appointment'
+          ? [{ scheduledAt: { gte: start, lt: end } }]
+          : [
+              { scheduledAt: { gte: start, lt: end } },
+              { createdAt: { gte: start, lt: end } },
+            ];
     } else if (query.from || query.to) {
       // A range for reporting: from the first moment of the first day to the last
       // moment of the last day, both in the shop's own calendar.
@@ -623,10 +626,13 @@ export class BookingsService {
       if (from.getTime() > to.getTime()) {
         throw new BadRequestException({ code: 'INVALID_RANGE', message: 'from is after to' });
       }
-      where.OR = [
-        { scheduledAt: { gte: from, lt: to } },
-        { createdAt: { gte: from, lt: to } },
-      ];
+      where.OR =
+        query.scope === 'appointment'
+          ? [{ scheduledAt: { gte: from, lt: to } }]
+          : [
+              { scheduledAt: { gte: from, lt: to } },
+              { createdAt: { gte: from, lt: to } },
+            ];
     }
     const rows = await this.prisma.booking.findMany({
       where,
