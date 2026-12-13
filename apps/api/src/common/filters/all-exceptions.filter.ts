@@ -13,6 +13,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let code = 'INTERNAL_ERROR';
     let message: string | string[] = 'Unexpected error';
+    // Arabic copy for the app when the throw site supplies it, so a refusal is
+    // shown to the customer in their own words instead of a generic error.
+    let messageAr: string | undefined;
     let details: unknown = undefined;
 
     if (exception instanceof HttpException) {
@@ -24,6 +27,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         const b = body as Record<string, unknown>;
         message = (b.message as string | string[]) ?? exception.message;
         code = (b.code as string) ?? defaultCode(status);
+        messageAr = typeof b.messageAr === 'string' ? b.messageAr : undefined;
         details = b.details;
       }
       if (Array.isArray(message)) {
@@ -39,6 +43,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       error: {
         code,
         message,
+        messageAr,
         details,
         requestId: (req as Request & { requestId?: string }).requestId,
         path: req.url,

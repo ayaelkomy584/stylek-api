@@ -54,9 +54,9 @@ async function seedCatalog() {
   }
 
   const categories = [
-    { code: 'barber', nameAr: 'الحلاقة الرجالي', sortOrder: 1 },
-    { code: 'women_salon', nameAr: 'الكوافير الحريمي', sortOrder: 2 },
-    { code: 'makeup', nameAr: 'الميكب أرتيست', sortOrder: 3 },
+    { code: 'barber', nameAr: 'حلاق رجالي', sortOrder: 1 },
+    { code: 'women_salon', nameAr: 'كوافير حريمي', sortOrder: 2 },
+    { code: 'makeup', nameAr: 'ميكب أرتيست', sortOrder: 3 },
     { code: 'care', nameAr: 'العناية والتجميل', sortOrder: 4 },
   ];
   for (const category of categories) {
