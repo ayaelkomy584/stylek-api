@@ -52,6 +52,7 @@ export class BookingsService {
         freeCancelHours: true,
         noShowGraceMinutes: true,
         maxConcurrentBookings: true,
+        acceptingBookings: true,
         business: {
           select: {
             subscriptions: { orderBy: { createdAt: 'desc' }, take: 1, select: { status: true, trialEndsAt: true, endsAt: true } },
@@ -66,17 +67,54 @@ export class BookingsService {
     return branch;
   }
 
+  /**
+   * A branch can switch itself off for customer bookings while it stays visible.
+   * Staff walk-ins do not pass through here: the counter can always serve someone
+   * who is standing in front of it.
+   */
+  private assertAccepting(branch: { acceptingBookings: boolean }) {
+    if (!branch.acceptingBookings) {
+      throw new ConflictException({
+        code: 'BRANCH_NOT_ACCEPTING',
+        message: 'This branch is not accepting bookings right now',
+        messageAr: 'المكان مش بيستقبل حجوزات دلوقتي. جرّب مكان تاني أو ابعت لنا بعد شوية',
+      });
+    }
+  }
+
+  /** An employee can only take a booking at their own branch, for a service they actually do. */
+  private async assertEmployeeForService(branchId: string, serviceId: string, employeeId: string) {
+    const employee = await this.prisma.employee.findFirst({
+      where: {
+        id: employeeId,
+        branchId,
+        isActive: true,
+        acceptsBookings: true,
+        services: { some: { serviceId } },
+      },
+      select: { id: true },
+    });
+    if (!employee) {
+      throw new BadRequestException({
+        code: 'EMPLOYEE_NOT_AVAILABLE',
+        message: 'That employee cannot take this service at this branch',
+      });
+    }
+  }
+
   async createAppointment(
     userId: string,
     dto: { branchId: string; serviceId: string; startsAt: string; employeeId?: string; idempotencyKey?: string; notes?: string },
   ) {
     await this.availability.expireStale();
     const branch = await this.branchOrThrow(dto.branchId);
+    this.assertAccepting(branch);
     const service = await this.prisma.service.findFirst({
       where: { id: dto.serviceId, branchId: dto.branchId, isActive: true },
       select: { id: true, durationMinutes: true, priceEgp: true, depositType: true, depositValue: true },
     });
     if (!service) throw new NotFoundException({ code: 'SERVICE_NOT_FOUND', message: 'This service is not offered here' });
+    if (dto.employeeId) await this.assertEmployeeForService(dto.branchId, dto.serviceId, dto.employeeId);
 
     const depositAmount = depositFor(service);
 
@@ -201,11 +239,13 @@ export class BookingsService {
   ) {
     await this.availability.expireStale();
     const branch = await this.branchOrThrow(dto.branchId);
+    this.assertAccepting(branch);
     const service = await this.prisma.service.findFirst({
       where: { id: dto.serviceId, branchId: dto.branchId, isActive: true },
       select: { id: true, priceEgp: true },
     });
     if (!service) throw new NotFoundException({ code: 'SERVICE_NOT_FOUND', message: 'This service is not offered here' });
+    if (dto.employeeId) await this.assertEmployeeForService(dto.branchId, dto.serviceId, dto.employeeId);
 
     return this.prisma.$transaction(async (tx) => {
       const booking = await tx.booking.create({
