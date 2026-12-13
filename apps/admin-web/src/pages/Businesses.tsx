@@ -40,6 +40,7 @@ export default function BusinessesPage() {
     paymentReference: '',
   });
   const [done, setDone] = useState<string | null>(null);
+  const [subsFailed, setSubsFailed] = useState(false);
 
   const load = () =>
     api
@@ -49,7 +50,11 @@ export default function BusinessesPage() {
         const entries = await Promise.all(
           r.data.map((b) => api.businessSubscription(b.id).then((sub) => [b.id, sub] as const).catch(() => null)),
         );
-        setSubs(Object.fromEntries(entries.filter((e): e is readonly [string, BusinessSubscription] => e != null)));
+        const good = entries.filter((e): e is readonly [string, BusinessSubscription] => e != null);
+        setSubs(Object.fromEntries(good));
+        // A failed subscription call is not «بدون اشتراك»: say the data did not
+        // load instead of telling the operator a paying business has no plan.
+        setSubsFailed(good.length !== r.data.length);
       })
       .catch((e) => setError(errorText(e)));
 
@@ -123,6 +128,7 @@ export default function BusinessesPage() {
       <h2>الأنشطة</h2>
       <p className="sub">كل نشاط يبدأ في حالة «قيد المراجعة» حتى تعتمده إدارة المنصة.</p>
       {error && <p className="error">{error}</p>}
+      {subsFailed && <p className="error">{errorText(new Error('NETWORK'))}</p>}
       {done && <p className="hint">{done}</p>}
       <div className="card">
         <table>
@@ -160,11 +166,11 @@ export default function BusinessesPage() {
                 <td>
                   {(() => {
                     const sub = subs[b.id];
-                    const status = sub?.status ?? 'none';
+                    const status = sub?.status;
                     return (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                         <span className={status === 'active' ? 'badge gold' : 'badge'}>
-                          {SUB_LABEL[status] ?? status}
+                          {status ? SUB_LABEL[status] ?? status : '—'}
                           {sub?.daysLeft != null ? ` · ${sub.daysLeft} يوم` : ''}
                         </span>
                         {sub?.plan && <span className="hint">{sub.plan.nameAr}</span>}
