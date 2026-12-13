@@ -46,7 +46,9 @@ export default function StaffPage() {
       await grantStaff(businessId, {
         phone,
         roleCode,
-        branchId: roleCode === 'delegated_manager' ? branchId || undefined : branchId || undefined,
+        // «كل فروع النشاط» means no branch at all, not an empty string the API
+        // would reject as a malformed id.
+        branchId: branchId || undefined,
       });
       setPhone('');
       setNotice('تمت إضافة الصلاحية');

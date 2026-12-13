@@ -18,6 +18,8 @@ const AR_ERRORS: Record<string, string> = {
   FORBIDDEN: 'مش مسموح لك بالإجراء ده.',
   NOT_AVAILABLE: 'الخدمة دي متاحة في بيئة التطوير بس.',
   VALIDATION_ERROR: 'البيانات مش مظبوطة. راجع الحقول وجرب تاني.',
+  // The API answers VALIDATION_FAILED; the admin used to fall through to the generic line.
+  VALIDATION_FAILED: 'البيانات مش مظبوطة. راجع الحقول وجرب تاني.',
   BOOKING_NOT_FOUND: 'الحجز مش موجود.',
   BRANCH_NOT_FOUND: 'الفرع مش موجود.',
   BUSINESS_NOT_FOUND: 'النشاط مش موجود.',
