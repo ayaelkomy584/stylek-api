@@ -1,13 +1,76 @@
 import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { BusinessStatus } from '@prisma/client';
-import { IsEnum, IsIn, IsInt, IsOptional, IsString, Length, Max, Min, MinLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, Length, Matches, Max, Min, MinLength, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
 import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
 import { Permissions } from '../../common/decorators/permissions.decorator';
 import { PaginationQueryDto, page } from '../../common/dto/pagination.dto';
 import type { Access } from '../../common/types/access.types';
 import { PERMISSIONS } from '../rbac/permissions';
 import { BusinessesService } from './businesses.service';
+
+class SignupWorkingHourDto {
+  @IsInt()
+  @Min(0)
+  @Max(6)
+  weekday!: number;
+
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
+  opensAt!: string;
+
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
+  closesAt!: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isClosed?: boolean;
+}
+
+class SignupBranchDto {
+  @IsString()
+  @Length(2, 160)
+  nameAr!: string;
+
+  @IsString()
+  @Length(7, 20)
+  phone!: string;
+
+  @IsOptional()
+  @IsString()
+  @Length(2, 80)
+  governorate?: string;
+
+  @IsOptional()
+  @IsString()
+  @Length(2, 80)
+  city?: string;
+
+  @IsOptional()
+  @IsString()
+  @Length(2, 120)
+  area?: string;
+
+  @IsString()
+  @Length(5, 255)
+  addressLine!: string;
+
+  @IsOptional()
+  @IsNumber()
+  lat?: number;
+
+  @IsOptional()
+  @IsNumber()
+  lng?: number;
+
+  /** Seven entries, one per weekday, when the app already knows the hours. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(7)
+  @ValidateNested({ each: true })
+  @Type(() => SignupWorkingHourDto)
+  workingHours?: SignupWorkingHourDto[];
+}
 
 class CreateBusinessDto {
   @IsString()
@@ -31,6 +94,14 @@ class CreateBusinessDto {
   @IsString()
   @Length(7, 20)
   ownerPhone?: string;
+
+  /** Branches can come with the business, so a signup is one call and never half done. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ValidateNested({ each: true })
+  @Type(() => SignupBranchDto)
+  branches?: SignupBranchDto[];
 
   @IsOptional()
   @IsInt()

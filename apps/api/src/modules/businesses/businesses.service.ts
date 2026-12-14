@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { BusinessStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AccessService } from '../rbac/access.service';
@@ -24,6 +24,17 @@ export class BusinessesService {
       ownerName?: string;
       ownerPhone?: string;
       staffCount?: number;
+      branches?: {
+        nameAr: string;
+        phone: string;
+        governorate?: string;
+        city?: string;
+        area?: string;
+        addressLine: string;
+        lat?: number;
+        lng?: number;
+        workingHours?: { weekday: number; opensAt: string; closesAt: string; isClosed?: boolean }[];
+      }[];
     },
   ) {
     const owned = await this.prisma.business.count({ where: { ownerUserId: actorId } });
@@ -50,6 +61,55 @@ export class BusinessesService {
         data: { userId: actorId, roleId: ownerRole.id, businessId: business.id, grantedBy: actorId },
       });
       await this.subscriptions.startTrial(tx, business.id);
+
+      // The branches the owner entered during signup, created with the business so
+      // a signup never leaves a business with no branch behind it.
+      for (const branchInput of dto.branches ?? []) {
+        for (const h of branchInput.workingHours ?? []) {
+          if (!h.isClosed && h.opensAt >= h.closesAt) {
+            throw new BadRequestException({
+              code: 'INVALID_WORKING_HOURS',
+              message: 'opensAt must be earlier than closesAt',
+              details: { branch: branchInput.nameAr, weekday: h.weekday },
+            });
+          }
+        }
+        const branch = await tx.branch.create({
+          data: {
+            businessId: business.id,
+            nameAr: branchInput.nameAr,
+            phone: branchInput.phone,
+            governorate: branchInput.governorate ?? '',
+            city: branchInput.city ?? '',
+            area: branchInput.area ?? null,
+            addressLine: branchInput.addressLine,
+            lat: branchInput.lat ?? null,
+            lng: branchInput.lng ?? null,
+            status: 'draft',
+            acceptingBookings: false,
+          },
+        });
+        if (branchInput.workingHours?.length) {
+          await tx.branchWorkingHours.createMany({
+            data: branchInput.workingHours.map((h) => ({
+              branchId: branch.id,
+              weekday: h.weekday,
+              opensAt: h.opensAt,
+              closesAt: h.closesAt,
+              isClosed: h.isClosed ?? false,
+            })),
+          });
+        }
+        await this.audit.log(tx, {
+          actorUserId: actorId,
+          action: 'branch.create',
+          entityType: 'branch',
+          entityId: branch.id,
+          businessId: business.id,
+          branchId: branch.id,
+          after: { nameAr: branch.nameAr, city: branch.city, status: branch.status },
+        });
+      }
       await this.audit.log(tx, {
         actorUserId: actorId,
         action: 'business.create',
@@ -109,13 +169,26 @@ export class BusinessesService {
       ownerName?: string;
       ownerPhone?: string;
       staffCount?: number;
+      branches?: {
+        nameAr: string;
+        phone: string;
+        governorate?: string;
+        city?: string;
+        area?: string;
+        addressLine: string;
+        lat?: number;
+        lng?: number;
+        workingHours?: { weekday: number; opensAt: string; closesAt: string; isClosed?: boolean }[];
+      }[];
     },
   ) {
     const before = await this.prisma.business.findUnique({ where: { id } });
     if (!before) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Unknown business' });
     this.access.assertBusiness(access, id);
     return this.prisma.$transaction(async (tx) => {
-      const after = await tx.business.update({ where: { id }, data: dto });
+      // Branches are part of signup only; an update changes the profile fields.
+      const { branches: _branches, ...profile } = dto;
+      const after = await tx.business.update({ where: { id }, data: profile });
       await this.audit.log(tx, {
         actorUserId: actorId,
         action: 'business.update',
