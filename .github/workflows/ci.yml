@@ -27,6 +27,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm install
+      # The client is generated from schema.prisma, so a model added in a commit
+      # must be generated before the build type-checks against it.
+      - run: npm --workspace apps/api run prisma:generate
       - run: npm --workspace apps/api run build
       - run: npm --workspace apps/api run test:e2e
 
