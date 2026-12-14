@@ -7,7 +7,7 @@ const DEMO_ACCOUNTS = [
 ];
 
 export default function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
-  const [phone, setPhone] = useState('+201000000001');
+  const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [devCode, setDevCode] = useState<string | null>(null);
   const [channel, setChannel] = useState<string | null>(null);
@@ -20,7 +20,11 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
   useEffect(() => {
     api
       .config()
-      .then((c) => setDemoEnabled(c.demoLogin))
+      .then((c) => {
+        setDemoEnabled(c.demoLogin);
+        // The demo phone is only pre-filled while the demo route exists.
+        if (c.demoLogin) setPhone('+201000000001');
+      })
       .catch(() => setDemoEnabled(false));
   }, []);
 
@@ -104,7 +108,9 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
       <div style={{ height: 12 }} />
       <button className="btn ghost" onClick={verify} disabled={busy || code.length < 4}>دخول</button>
       {error && <p className="error">{error}</p>}
-      <p className="hint">حسابات تجريبية: ‎+201000000001 مسؤول المنصة، ‎+201000000003 صاحب نشاط.</p>
+      {demoEnabled && (
+        <p className="hint">حسابات تجريبية: ‎+201000000001 مسؤول المنصة، ‎+201000000003 صاحب نشاط.</p>
+      )}
     </div>
   );
 }
