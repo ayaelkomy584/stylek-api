@@ -16,12 +16,13 @@ const socialsToColumns = (socials?: SocialsInput) => {
     const trimmed = String(value).trim();
     return trimmed === '' ? null : trimmed;
   };
-  // Only the keys that were sent: a partial update must not wipe the rest.
+  // Only a key the caller actually sent is touched: a partial update must not
+  // wipe the rest. An explicit null clears one, an absent key leaves it alone.
   const columns: Record<string, string | null> = {};
-  if ('facebook' in socials) columns.socialFacebook = clean(socials.facebook);
-  if ('instagram' in socials) columns.socialInstagram = clean(socials.instagram);
-  if ('tiktok' in socials) columns.socialTiktok = clean(socials.tiktok);
-  if ('whatsapp' in socials) columns.socialWhatsapp = clean(socials.whatsapp);
+  if (socials.facebook !== undefined) columns.socialFacebook = clean(socials.facebook);
+  if (socials.instagram !== undefined) columns.socialInstagram = clean(socials.instagram);
+  if (socials.tiktok !== undefined) columns.socialTiktok = clean(socials.tiktok);
+  if (socials.whatsapp !== undefined) columns.socialWhatsapp = clean(socials.whatsapp);
   return columns;
 };
 
