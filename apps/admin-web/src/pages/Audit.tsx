@@ -26,8 +26,8 @@ export default function AuditPage() {
                 <td>
                   {auditSentence(r.action, r.before, r.after)}
                   {typeof r.after?.reason === 'string' && (
-                    <span className="hint" dir="ltr" style={{ marginInlineStart: 6 }}>
-                      {r.after.reason}
+                    <span className="hint" dir="ltr">
+                      {' (' + r.after.reason + ')'}
                     </span>
                   )}
                 </td>
