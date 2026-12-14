@@ -44,8 +44,10 @@ export class AuthService {
         tokenHash: sha256(refreshToken),
         familyId,
         expiresAt,
-        userAgent: meta?.userAgent?.slice(0, 255) ?? ctx?.userAgent ?? null,
-        ip: meta?.ip ?? ctx?.ip ?? null,
+        // The request context reads the forwarded header and is the only source
+        // that names the caller; req.ip behind two proxies names their private hop.
+        userAgent: (ctx?.userAgent ?? meta?.userAgent)?.slice(0, 255) ?? null,
+        ip: ctx?.ip ?? meta?.ip ?? null,
       },
     });
     // Every new session leaves a record: who, how, from where, when.
