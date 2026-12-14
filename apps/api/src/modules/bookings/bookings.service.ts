@@ -668,12 +668,25 @@ export class BookingsService {
   }
 
   /** What the booking screen shows when a deposit is required. */
-  async depositInfo(bookingId: string) {
+  async depositInfo(userId: string, access: Access, bookingId: string) {
     const booking = await this.prisma.booking.findUnique({
       where: { id: bookingId },
-      select: { id: true, branchId: true, depositAmount: true, depositStatus: true, branch: { select: { nameAr: true, phone: true } } },
+      select: {
+        id: true,
+        branchId: true,
+        businessId: true,
+        customerUserId: true,
+        depositAmount: true,
+        depositStatus: true,
+        branch: { select: { nameAr: true, phone: true } },
+      },
     });
     if (!booking) throw new NotFoundException({ code: 'BOOKING_NOT_FOUND', message: 'Unknown booking' });
+    // Only the customer who booked it, the branch that owns it, or platform staff.
+    // The id alone must never be enough: it names the branch's receiving details.
+    if (booking.customerUserId !== userId && !access.isPlatform) {
+      this.access.assertBranch(access, { id: booking.branchId, businessId: booking.businessId });
+    }
     const channels = await this.paymentDetails.listPublic(booking.branchId);
     const amount = booking.depositAmount == null ? null : Number(booking.depositAmount);
     return {

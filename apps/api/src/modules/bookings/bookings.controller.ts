@@ -232,8 +232,8 @@ export class BookingsController {
   @Get('bookings/:bookingId/deposit')
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Deposit amount, receiving details, WhatsApp and call links, and the no-liability notice' })
-  deposit(@Param('bookingId') bookingId: string) {
-    return this.bookings.depositInfo(bookingId);
+  deposit(@CurrentUser() user: RequestUser, @Param('bookingId') bookingId: string, @Req() req: { access: Access }) {
+    return this.bookings.depositInfo(user.id, req.access, bookingId);
   }
 
   @Post('bookings/:bookingId/deposit-sent')
