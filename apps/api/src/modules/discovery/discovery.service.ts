@@ -73,6 +73,9 @@ export class DiscoveryService {
       lat: branch.lat != null ? Number(branch.lat) : null,
       lng: branch.lng != null ? Number(branch.lng) : null,
       status: branch.status,
+      // The branch's own number. Null when the branch has none: the app decides
+      // whether to fall back to the business phone, so the two are never merged here.
+      phone: branch.phone ?? null,
       acceptingBookings: branch.acceptingBookings,
       ratingAverage: branch.ratingAverage != null ? Number(branch.ratingAverage) : null,
       // The mobile branch page reads `rating`; the list card reads ratingAverage.
