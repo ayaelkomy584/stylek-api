@@ -218,8 +218,27 @@ export class SubscriptionsService {
    */
   async runReminders(now: Date = new Date()) {
     const due = await this.dueReminders(now);
-    const result = { due: due.length, sent: 0, skippedNoText: 0, skippedNoEmail: 0, failed: 0 };
+    const result = { due: due.length, sent: 0, skippedNoText: 0, skippedNoEmail: 0, skippedStale: 0, failed: 0 };
+
+    // A missed day must not turn into two notices at once, and a seven-day
+    // warning that arrives after the period ended is worse than no warning. Per
+    // business only the most recent due reminder is worth sending; the older
+    // ones are closed without a mail.
+    const latestByBusiness = new Map<string, string>();
     for (const reminder of due) {
+      const current = latestByBusiness.get(reminder.businessId);
+      if (!current || reminder.dueAt.getTime() > (due.find((r) => r.id === current)?.dueAt.getTime() ?? 0)) {
+        latestByBusiness.set(reminder.businessId, reminder.id);
+      }
+    }
+
+    for (const reminder of due) {
+      const isLatest = latestByBusiness.get(reminder.businessId) === reminder.id;
+      if (!isLatest) {
+        await this.prisma.subscriptionReminder.update({ where: { id: reminder.id }, data: { sentAt: now, channel: 'skipped' } });
+        result.skippedStale += 1;
+        continue;
+      }
       const text = REMINDER_TEXT[reminder.kind];
       if (!text) {
         result.skippedNoText += 1;

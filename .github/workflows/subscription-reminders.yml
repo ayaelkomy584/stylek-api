@@ -4,7 +4,9 @@ name: subscription reminders
 # idempotent, so a manual run or a retry never sends the same reminder twice.
 on:
   schedule:
-    - cron: '0 6 * * *'
+    # 06:17, not 06:00: GitHub delays or drops runs scheduled on the hour when
+    # load is high. Off the hour is the cheap fix.
+    - cron: '17 6 * * *'
   workflow_dispatch: {}
 
 jobs:
