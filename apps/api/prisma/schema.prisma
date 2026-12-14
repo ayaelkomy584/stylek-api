@@ -230,6 +230,7 @@ enum DiscountType {
 // ---------------------------------------------------------------- identity
 
 model User {
+  devices DeviceToken[]
   id              String     @id @default(uuid()) @db.Uuid
   phone           String     @unique @db.VarChar(20)
   phoneVerifiedAt DateTime?  @map("phone_verified_at") @db.Timestamptz(6)
@@ -591,6 +592,7 @@ model EmployeeService {
 // ---------------------------------------------------------------- booking and queue
 
 model Booking {
+  appointmentReminders AppointmentReminder[]
   id              String        @id @default(uuid()) @db.Uuid
   businessId      String        @map("business_id") @db.Uuid
   branchId        String        @map("branch_id") @db.Uuid
@@ -1016,4 +1018,37 @@ model SubscriptionReminder {
   @@unique([subscriptionId, kind])
   @@index([sentAt, dueAt])
   @@map("subscription_reminders")
+}
+
+/// One row per phone that agreed to receive pushes. The token is the identity
+/// FCM gives the app; a token that FCM rejects is deleted, not kept as dead weight.
+model DeviceToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  token      String    @unique @db.VarChar(400)
+  platform   String    @db.VarChar(10)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  failedAt   DateTime? @map("failed_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("device_tokens")
+}
+
+/// One row per appointment reminder that went out, so a scan can run as often as
+/// it likes without reminding the same customer twice.
+model AppointmentReminder {
+  id        String    @id @default(uuid()) @db.Uuid
+  bookingId String    @map("booking_id") @db.Uuid
+  kind      String    @db.VarChar(6)
+  sentAt    DateTime? @map("sent_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@unique([bookingId, kind])
+  @@index([sentAt])
+  @@map("appointment_reminders")
 }

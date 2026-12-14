@@ -9,6 +9,7 @@ import { ACTIVE_STATUSES, canTransition } from './booking-status';
 import { localDate, localDayRange, localTime } from '../../common/tz';
 import { canMoveDeposit, depositFor, statusForDeposit, DEPOSIT_NOTICE_AR } from './deposit';
 import { PaymentDetailsService } from './payment-details.service';
+import { PushService } from '../notifications/push/push.service';
 import { assertSubscriptionRunning } from '../../common/subscription-gate';
 
 const bookingInclude = {
@@ -40,6 +41,7 @@ export class BookingsService {
     private readonly audit: AuditService,
     private readonly availability: AvailabilityService,
     private readonly paymentDetails: PaymentDetailsService,
+    private readonly push: PushService,
   ) {}
 
   private async branchOrThrow(branchId: string) {
@@ -222,6 +224,9 @@ export class BookingsService {
         });
         return booking;
       });
+      // After the booking is committed, never inside it: a push is not allowed to
+      // fail a booking, and a rolled-back booking must not have been announced.
+      void this.push.bookingCreated(created.businessId, created.id).catch(() => undefined);
       return this.withLocalTimes([created])[0];
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' && dto.idempotencyKey) {
@@ -368,7 +373,18 @@ export class BookingsService {
         before: { status: booking.status },
         after: { status: to, reason: reason ?? null },
       });
-      return { ...updated, queueEntry };
+      return { ...updated, queueEntry, __previousStatus: booking.status };
+    }).then((row) => {
+      void this.push
+        .bookingChanged({
+          businessId: row.businessId,
+          bookingId: row.id,
+          to: row.status,
+          actorUserId: actorId,
+          customerUserId: row.customerUserId,
+        })
+        .catch(() => undefined);
+      return row;
     });
   }
 

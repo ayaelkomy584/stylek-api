@@ -13,6 +13,7 @@ import { BranchesModule } from './modules/branches/branches.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { EmployeesModule } from './modules/employees/employees.module';
 import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
+import { DevicesModule } from './modules/devices/devices.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
 import { AccountsModule } from './modules/accounts/accounts.module';
@@ -36,6 +37,7 @@ import { ColdStartRetryInterceptor } from './common/interceptors/cold-start-retr
     CatalogModule,
     EmployeesModule,
     SubscriptionsModule,
+    DevicesModule,
     ReviewsModule,
     AccountsModule,
     DiscoveryModule,

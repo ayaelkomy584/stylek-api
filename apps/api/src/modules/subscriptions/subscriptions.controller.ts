@@ -7,6 +7,7 @@ import { Public } from '../../common/decorators/public.decorator';
 import type { Access } from '../../common/types/access.types';
 import { PERMISSIONS } from '../rbac/permissions';
 import { SubscriptionsService } from './subscriptions.service';
+import { AppointmentReminderService } from '../notifications/push/appointment-reminder.service';
 
 class AssignSubscriptionDto {
   @IsString()
@@ -63,7 +64,10 @@ class UpdatePlanDto {
 @ApiTags('subscriptions')
 @Controller('internal/jobs')
 export class SubscriptionJobsController {
-  constructor(private readonly subscriptions: SubscriptionsService) {}
+  constructor(
+    private readonly subscriptions: SubscriptionsService,
+    private readonly appointmentReminders: AppointmentReminderService,
+  ) {}
 
   @Public()
   @Post('subscription-reminders')
@@ -74,6 +78,17 @@ export class SubscriptionJobsController {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     }
     return this.subscriptions.runReminders();
+  }
+
+  @Public()
+  @Post('appointment-reminders')
+  @ApiOperation({ summary: 'Push the reminders for appointments coming up' })
+  runAppointments(@Headers('x-jobs-token') token: string) {
+    const expected = process.env.JOBS_TOKEN;
+    if (!expected || token !== expected) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
+    }
+    return this.appointmentReminders.run();
   }
 }
 
