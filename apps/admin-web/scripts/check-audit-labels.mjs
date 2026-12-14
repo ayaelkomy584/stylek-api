@@ -39,7 +39,9 @@ for (const file of walk(apiSrc)) {
 const REQUIRED_ERRORS = ['PLATFORM_CANNOT_CREATE_BUSINESS', 'SELF_REVIEW_NOT_ALLOWED'];
 const missingErrors = REQUIRED_ERRORS.filter((code) => !labels.includes(`${code}: '`));
 
-const missingActions = [...actions].filter((a) => !known(a)).sort();
+// Sign-in records (auth.*) are written for the security trail and kept out of the
+// operations page until the product owner gives them words.
+const missingActions = [...actions].filter((a) => !a.startsWith('auth.') && !known(a)).sort();
 const missingEntities = [...entities].filter((e) => !known(e)).sort();
 
 if (missingErrors.length) {

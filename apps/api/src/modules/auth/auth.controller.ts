@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Post, Req } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, NotFoundException, Post, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsOptional, IsString, IsUUID, Matches, MinLength } from 'class-validator';
 import { Public } from '../../common/decorators/public.decorator';
@@ -42,6 +42,19 @@ class DemoLoginDto {
   @IsString()
   phone?: string;
 }
+
+class AppDemoLoginDto {
+  @IsOptional()
+  @IsString()
+  phone?: string;
+}
+
+/**
+ * The only accounts this route may ever sign in: the app's demo owner, demo
+ * customer and demo employee. Hard-coded on purpose - a demo route that takes a
+ * phone from the caller and looks it up is how the panel got opened.
+ */
+const APP_DEMO_PHONES = ['+201000000002', '+201000000003', '+201000000007'];
 
 class DevTokenDto {
   @IsUUID()
@@ -94,13 +107,50 @@ export class AuthController {
   }
 
   @Public()
+  @Post('app-demo-login')
+  @ApiOperation({
+    summary: 'Demo only: sign in one of the app demo accounts',
+    description:
+      'Enabled only when DEMO_APP_LOGIN=true. The phone must be on the fixed allowlist (demo owner, demo customer, demo employee), and an account holding any platform role is refused even if it were added.',
+  })
+  async appDemoLogin(@Body() dto: AppDemoLoginDto, @Req() req: ReqMeta) {
+    if (process.env.DEMO_APP_LOGIN !== 'true') {
+      throw new NotFoundException({ code: 'NOT_AVAILABLE', message: 'Not found' });
+    }
+    const phone = dto.phone ?? '+201000000002';
+    if (!APP_DEMO_PHONES.includes(phone)) {
+      throw new ForbiddenException({
+        code: 'DEMO_ACCOUNT_NOT_ALLOWED',
+        message: 'This phone is not one of the demo accounts',
+      });
+    }
+    const user = await this.prisma.user.findUnique({ where: { phone } });
+    if (!user || user.deletedAt) throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'Unknown demo user' });
+    // Second lock, independent of the list above: no platform role can be minted here.
+    const platformRole = await this.prisma.userRole.findFirst({
+      where: { userId: user.id, role: { scope: 'platform' } },
+      select: { id: true },
+    });
+    if (platformRole) {
+      throw new ForbiddenException({
+        code: 'DEMO_ACCOUNT_NOT_ALLOWED',
+        message: 'A platform account can never be signed in through the demo route',
+      });
+    }
+    return this.auth.issue(user.id, { userAgent: req.headers['user-agent'], ip: req.ip, method: 'app-demo' });
+  }
+
+  @Public()
   @Get('config')
   @ApiOperation({
     summary: 'What this deployment allows, so a client draws only what works',
     description: 'demoLogin is true only when the demo route is actually enabled.',
   })
   config() {
-    return { demoLogin: process.env.DEMO_LOGIN === 'true' };
+    return {
+      demoLogin: process.env.DEMO_LOGIN === 'true',
+      appDemoLogin: process.env.DEMO_APP_LOGIN === 'true',
+    };
   }
 
   @Public()

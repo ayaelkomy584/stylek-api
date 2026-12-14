@@ -1,13 +1,20 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { applyRawBodyParsers } from './common/http/body-parsers';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { contextFromRequest, runWithRequestContext } from './common/http/request-context';
+import { randomUUID } from 'node:crypto';
+import type { NextFunction, Request, Response } from 'express';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // Render terminates TLS and forwards the caller's address; without this the app
+  // only ever sees the proxy, and every record would name it instead of a person.
+  app.set('trust proxy', 1);
   app.setGlobalPrefix('api');
   app.useGlobalPipes(
     new ValidationPipe({
@@ -18,6 +25,15 @@ async function bootstrap() {
     }),
   );
   app.useGlobalFilters(new AllExceptionsFilter());
+
+  // Bind who is calling to the request, so an audit row or a session written
+  // later in the same request carries the address without any call site passing it.
+  app.use((req: Request, _res: Response, next: NextFunction) => {
+    const header = req.headers['x-request-id'];
+    (req as Request & { requestId?: string }).requestId =
+      typeof header === 'string' && header.length <= 100 ? header : randomUUID();
+    runWithRequestContext(contextFromRequest(req as never), next);
+  });
 
   applyRawBodyParsers(app);
 

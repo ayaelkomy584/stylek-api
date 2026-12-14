@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
+import { currentRequest } from '../../common/http/request-context';
 
 export type TokenPair = {
   accessToken: string;
@@ -19,6 +21,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
+    private readonly audit: AuditService,
   ) {}
 
   private get accessTtl(): number {
@@ -29,20 +32,29 @@ export class AuthService {
     return Number(this.config.get('REFRESH_TOKEN_TTL_DAYS') ?? 30);
   }
 
-  async issue(userId: string, meta?: { userAgent?: string; ip?: string }): Promise<TokenPair> {
+  async issue(userId: string, meta?: { userAgent?: string; ip?: string; method?: string }): Promise<TokenPair> {
     const accessToken = await this.jwt.signAsync({ sub: userId }, { expiresIn: this.accessTtl });
     const refreshToken = randomBytes(48).toString('base64url');
     const familyId = randomUUID();
     const expiresAt = new Date(Date.now() + this.refreshDays * 24 * 60 * 60 * 1000);
+    const ctx = currentRequest();
     await this.prisma.refreshToken.create({
       data: {
         userId,
         tokenHash: sha256(refreshToken),
         familyId,
         expiresAt,
-        userAgent: meta?.userAgent?.slice(0, 255) ?? null,
-        ip: meta?.ip ?? null,
+        userAgent: meta?.userAgent?.slice(0, 255) ?? ctx?.userAgent ?? null,
+        ip: meta?.ip ?? ctx?.ip ?? null,
       },
+    });
+    // Every new session leaves a record: who, how, from where, when.
+    await this.audit.log(this.prisma, {
+      actorUserId: userId,
+      action: 'auth.login',
+      entityType: 'user',
+      entityId: userId,
+      after: { method: meta?.method ?? 'unknown' },
     });
     return { accessToken, refreshToken, expiresIn: this.accessTtl, tokenType: 'Bearer' };
   }
@@ -57,6 +69,13 @@ export class AuthService {
       await this.prisma.refreshToken.updateMany({
         where: { familyId: row.familyId, revokedAt: null },
         data: { revokedAt: new Date() },
+      });
+      await this.audit.log(this.prisma, {
+        actorUserId: row.userId,
+        action: 'auth.session_revoked',
+        entityType: 'user',
+        entityId: row.userId,
+        after: { reason: 'reuse' },
       });
       throw new UnauthorizedException({ code: 'AUTH_REFRESH_REUSED', message: 'Refresh token already used' });
     }
@@ -91,6 +110,13 @@ export class AuthService {
     await this.prisma.refreshToken.updateMany({
       where: { familyId: row.familyId, revokedAt: null },
       data: { revokedAt: new Date() },
+    });
+    await this.audit.log(this.prisma, {
+      actorUserId: row.userId,
+      action: 'auth.session_revoked',
+      entityType: 'user',
+      entityId: row.userId,
+      after: { reason: 'logout' },
     });
     return { revoked: true };
   }

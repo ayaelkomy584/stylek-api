@@ -4,6 +4,7 @@ import { randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { DeliveryService } from '../notifications/delivery/delivery.service';
 import { AuthService, type TokenPair } from './auth.service';
+import { AuditService } from '../audit/audit.service';
 
 export const OTP_LENGTH = 6;
 export const OTP_TTL_SECONDS = 600;
@@ -40,7 +41,20 @@ export class OtpService {
     private readonly prisma: PrismaService,
     private readonly delivery: DeliveryService,
     private readonly auth: AuthService,
+    private readonly audit: AuditService,
   ) {}
+
+  /** A refused sign-in is worth as much as a successful one when something goes wrong. */
+  private async noteRefusal(phone: string, reason: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { phone }, select: { id: true } });
+    await this.audit.log(this.prisma, {
+      actorUserId: user?.id ?? null,
+      action: 'auth.login_failed',
+      entityType: 'user',
+      entityId: user?.id ?? null,
+      after: { method: 'otp', reason, phone },
+    });
+  }
 
   /** Issues one code for a phone and a purpose, and hands it to the free delivery channel. */
   async requestFor(
@@ -129,9 +143,11 @@ export class OtpService {
       orderBy: { createdAt: 'desc' },
     });
     if (!challenge) {
+      await this.noteRefusal(phone, 'no_code');
       throw new HttpException({ code: 'OTP_NOT_FOUND', message: 'Request a new code' }, HttpStatus.BAD_REQUEST);
     }
     if (challenge.expiresAt.getTime() <= Date.now()) {
+      await this.noteRefusal(phone, 'expired');
       throw new HttpException({ code: 'OTP_EXPIRED', message: 'This code has expired' }, HttpStatus.BAD_REQUEST);
     }
     if (challenge.attempts >= OTP_MAX_ATTEMPTS) {
@@ -145,6 +161,7 @@ export class OtpService {
         where: { id: challenge.id },
         data: { attempts: { increment: 1 } },
       });
+      await this.noteRefusal(phone, 'wrong_code');
       throw new HttpException({ code: 'OTP_INVALID', message: 'Wrong code' }, HttpStatus.BAD_REQUEST);
     }
     await this.prisma.otpChallenge.update({ where: { id: challenge.id }, data: { consumedAt: new Date() } });
@@ -160,6 +177,6 @@ export class OtpService {
     await this.consume(phone, OtpPurpose.login, code);
     const user = await this.prisma.user.findUniqueOrThrow({ where: { phone } });
     await this.prisma.user.update({ where: { id: user.id }, data: { phoneVerifiedAt: new Date() } });
-    return this.auth.issue(user.id);
+    return this.auth.issue(user.id, { method: 'otp' });
   }
 }

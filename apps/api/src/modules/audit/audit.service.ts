@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { currentRequest } from '../../common/http/request-context';
 
 export type AuditEntry = {
   actorUserId?: string | null;
@@ -28,6 +29,9 @@ export class AuditService {
    * transactional, so the log and the change commit or roll back together.
    */
   async log(db: Db, entry: AuditEntry): Promise<void> {
+    // The caller's address is bound to the request; a call site never has to
+    // remember to pass it, and none of the 43 of them had.
+    const ctx = currentRequest();
     await db.auditLog.create({
       data: {
         actorUserId: entry.actorUserId ?? null,
@@ -39,15 +43,17 @@ export class AuditService {
         branchId: entry.branchId ?? null,
         before: (entry.before ?? undefined) as Prisma.InputJsonValue | undefined,
         after: (entry.after ?? undefined) as Prisma.InputJsonValue | undefined,
-        ip: entry.ip ?? null,
-        userAgent: entry.userAgent ?? null,
-        requestId: entry.requestId ?? null,
+        ip: entry.ip ?? ctx?.ip ?? null,
+        userAgent: entry.userAgent ?? ctx?.userAgent ?? null,
+        requestId: entry.requestId ?? ctx?.requestId ?? null,
       },
     });
   }
 
   async list(params: { branchId?: string; entityType?: string; limit: number; offset: number }) {
-    const where: Prisma.AuditLogWhereInput = {};
+    // Sign-in records are written but not shown on the operations page: it has no
+    // words for them yet. They stay queryable in the table and in the API filter.
+    const where: Prisma.AuditLogWhereInput = { NOT: { action: { startsWith: 'auth.' } } };
     if (params.branchId) where.branchId = params.branchId;
     if (params.entityType) where.entityType = params.entityType;
     const [data, total] = await Promise.all([
