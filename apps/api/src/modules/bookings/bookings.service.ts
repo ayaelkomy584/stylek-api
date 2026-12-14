@@ -226,7 +226,7 @@ export class BookingsService {
       });
       // After the booking is committed, never inside it: a push is not allowed to
       // fail a booking, and a rolled-back booking must not have been announced.
-      void this.push.bookingCreated(created.businessId, created.id).catch(() => undefined);
+      void this.push.bookingCreated(created).catch(() => undefined);
       return this.withLocalTimes([created])[0];
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' && dto.idempotencyKey) {
@@ -375,15 +375,7 @@ export class BookingsService {
       });
       return { ...updated, queueEntry, __previousStatus: booking.status };
     }).then((row) => {
-      void this.push
-        .bookingChanged({
-          businessId: row.businessId,
-          bookingId: row.id,
-          to: row.status,
-          actorUserId: actorId,
-          customerUserId: row.customerUserId,
-        })
-        .catch(() => undefined);
+      void this.push.bookingChanged(row, actorId).catch(() => undefined);
       return row;
     });
   }

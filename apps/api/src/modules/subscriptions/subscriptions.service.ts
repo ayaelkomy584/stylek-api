@@ -6,6 +6,7 @@ import { AuditService } from '../audit/audit.service';
 import type { Access } from '../../common/types/access.types';
 import { isSubscriptionRunning, subscriptionState, type SubscriptionState } from '../../common/subscription-gate';
 import { DeliveryService } from '../notifications/delivery/delivery.service';
+import { PushService } from '../notifications/push/push.service';
 
 export const LAUNCH_BRANCH_CAP = 100;
 export const ADDITIONAL_BRANCH_DISCOUNT_PERCENT = 50;
@@ -57,6 +58,7 @@ export class SubscriptionsService {
     private readonly access: AccessService,
     private readonly audit: AuditService,
     private readonly delivery: DeliveryService,
+    private readonly push: PushService,
   ) {}
 
   /**
@@ -207,7 +209,7 @@ export class SubscriptionsService {
       orderBy: { dueAt: 'asc' },
       take: 200,
       include: {
-        business: { select: { id: true, nameAr: true, owner: { select: { email: true, fullName: true } } } },
+        business: { select: { id: true, nameAr: true, owner: { select: { id: true, email: true, fullName: true } } } },
       },
     });
   }
@@ -239,6 +241,26 @@ export class SubscriptionsService {
         result.skippedStale += 1;
         continue;
       }
+      // The in-app row is written whatever happens to the e-mail: the bell is a
+      // separate surface and must not depend on a mail channel being healthy.
+      const owner = reminder.business?.owner;
+      if (owner?.id) {
+        const subscription = await this.prisma.businessSubscription.findUnique({
+          where: { id: reminder.subscriptionId },
+          select: { trialEndsAt: true, endsAt: true, status: true },
+        });
+        const endsAt = subscription?.status === 'trialing' ? subscription.trialEndsAt : subscription?.endsAt ?? null;
+        await this.push
+          .subscriptionReminder(owner.id, {
+            businessId: reminder.businessId,
+            businessName: reminder.business?.nameAr ?? '',
+            kind: reminder.kind,
+            endsAt,
+            daysLeft: endsAt ? Math.max(0, Math.ceil((endsAt.getTime() - now.getTime()) / 86_400_000)) : null,
+          })
+          .catch(() => undefined);
+      }
+
       const text = REMINDER_TEXT[reminder.kind];
       if (!text) {
         result.skippedNoText += 1;

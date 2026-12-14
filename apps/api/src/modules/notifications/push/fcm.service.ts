@@ -10,10 +10,8 @@ import { createSign } from 'node:crypto';
  * call is a no-op that reports "not configured", so the API behaves exactly as it
  * does today and simply never sends.
  */
-export type PushPayload = {
-  type: 'booking_new' | 'booking_confirmed' | 'booking_rejected' | 'booking_cancelled' | 'appointment_reminder';
-  bookingId: string;
-};
+/** Data-only, all values strings: FCM rejects anything else. */
+export type PushPayload = Record<string, string>;
 
 type ServiceAccount = {
   project_id: string;
@@ -111,7 +109,7 @@ export class FcmService {
         message: {
           token,
           // Data only: the app decides what to show and where a tap lands.
-          data: { type: payload.type, bookingId: payload.bookingId },
+          data: payload,
           android: { priority: 'high' },
           apns: { headers: { 'apns-priority': '10' }, payload: { aps: { contentAvailable: true } } },
         },

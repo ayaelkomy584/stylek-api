@@ -913,12 +913,13 @@ model Review {
   @@map("reviews")
 }
 
+/// One row per thing worth telling a person. Type plus data, never a finished
+/// sentence: the words live in the app, so the same row can be reworded without
+/// a migration and nothing is duplicated in two languages.
 model Notification {
   id        String    @id @default(uuid()) @db.Uuid
   userId    String    @map("user_id") @db.Uuid
   type      String    @db.VarChar(60)
-  titleAr   String    @map("title_ar") @db.VarChar(160)
-  bodyAr    String    @map("body_ar") @db.Text
   data      Json?
   readAt    DateTime? @map("read_at") @db.Timestamptz(6)
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)

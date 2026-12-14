@@ -37,7 +37,17 @@ export class AppointmentReminderService {
           status: { in: ['pending', 'confirmed', 'approaching'] },
           appointmentReminders: { none: { kind: moment.kind } },
         },
-        select: { id: true, customerUserId: true, scheduledAt: true },
+        select: {
+          id: true,
+          customerUserId: true,
+          scheduledAt: true,
+          status: true,
+          businessId: true,
+          branchId: true,
+          service: { select: { nameAr: true } },
+          branch: { select: { nameAr: true, timezone: true, business: { select: { nameAr: true } } } },
+          employee: { select: { user: { select: { fullName: true } } } },
+        },
         take: 200,
         orderBy: { scheduledAt: 'asc' },
       });
@@ -52,7 +62,7 @@ export class AppointmentReminderService {
           continue;
         }
         try {
-          await this.push.appointmentReminder(booking.customerUserId, booking.id);
+          await this.push.appointmentReminder(booking, moment.kind);
           await this.prisma.appointmentReminder.update({
             where: { bookingId_kind: { bookingId: booking.id, kind: moment.kind } },
             data: { sentAt: new Date() },

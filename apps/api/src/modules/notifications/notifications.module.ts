@@ -7,10 +7,13 @@ import { SmsChannel } from './delivery/sms.channel';
 import { FcmService } from './push/fcm.service';
 import { PushService } from './push/push.service';
 import { AppointmentReminderService } from './push/appointment-reminder.service';
+import { NotificationsService } from './inbox/notifications.service';
+import { NotificationsController } from './inbox/notifications.controller';
 
 @Global()
 @Module({
-  providers: [BrevoChannel, ConsoleChannel, EmailChannel, SmsChannel, DeliveryService, FcmService, PushService, AppointmentReminderService],
-  exports: [DeliveryService, PushService, FcmService, AppointmentReminderService],
+  controllers: [NotificationsController],
+  providers: [BrevoChannel, ConsoleChannel, EmailChannel, SmsChannel, DeliveryService, FcmService, PushService, AppointmentReminderService, NotificationsService],
+  exports: [DeliveryService, PushService, FcmService, AppointmentReminderService, NotificationsService],
 })
 export class NotificationsModule {}
