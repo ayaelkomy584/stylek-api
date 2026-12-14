@@ -97,8 +97,8 @@ export class AuthService {
           tokenHash: sha256(nextToken),
           familyId: row.familyId,
           expiresAt,
-          userAgent: meta?.userAgent?.slice(0, 255) ?? null,
-          ip: meta?.ip ?? null,
+          userAgent: (currentRequest()?.userAgent ?? meta?.userAgent)?.slice(0, 255) ?? null,
+          ip: currentRequest()?.ip ?? meta?.ip ?? null,
         },
       }),
     ]);
