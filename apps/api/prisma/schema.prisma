@@ -390,6 +390,13 @@ model Business {
   avatarBytes       Bytes?       @map("avatar_bytes")
   avatarContentType String?      @map("avatar_content_type") @db.VarChar(40)
   avatarUpdatedAt   DateTime?    @map("avatar_updated_at") @db.Timestamptz(6)
+  /// Public social pages, shown as icons on the business profile. Stored exactly
+  /// as the owner typed them: a full link or a handle, the app normalises at render.
+  socialFacebook  String? @map("social_facebook") @db.VarChar(300)
+  socialInstagram String? @map("social_instagram") @db.VarChar(300)
+  socialTiktok    String? @map("social_tiktok") @db.VarChar(300)
+  /// A phone number, not a link: digits, spaces, plus and dashes.
+  socialWhatsapp  String? @map("social_whatsapp") @db.VarChar(300)
   createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 

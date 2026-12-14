@@ -143,7 +143,19 @@ export class DiscoveryService {
     const branch = await this.prisma.branch.findFirst({
       where: { id: branchId, status: 'active', deletedAt: null, business: publiclyVisibleBusinessWhere() },
       include: {
-        business: { select: { id: true, nameAr: true, status: true, avatarUpdatedAt: true } },
+        business: {
+          select: {
+            id: true,
+            nameAr: true,
+            status: true,
+            phone: true,
+            avatarUpdatedAt: true,
+            socialFacebook: true,
+            socialInstagram: true,
+            socialTiktok: true,
+            socialWhatsapp: true,
+          },
+        },
         categories: { include: { category: { select: { code: true, nameAr: true } } } },
         services: {
           where: { isActive: true },
@@ -156,7 +168,25 @@ export class DiscoveryService {
       },
     });
     if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'This branch is not available' });
-    return { ...this.shape(branch, origin), services: branch.services, workingHours: branch.workingHours, holidays: branch.holidays, offers: branch.offers };
+    // The business block carries the contact details the profile screen shows as
+    // icons. Four keys always, null when the business has not filled one.
+    const { socialFacebook, socialInstagram, socialTiktok, socialWhatsapp, ...business } = branch.business as any;
+    return {
+      ...this.shape(branch, origin),
+      business: {
+        ...business,
+        socials: {
+          facebook: socialFacebook ?? null,
+          instagram: socialInstagram ?? null,
+          tiktok: socialTiktok ?? null,
+          whatsapp: socialWhatsapp ?? null,
+        },
+      },
+      services: branch.services,
+      workingHours: branch.workingHours,
+      holidays: branch.holidays,
+      offers: branch.offers,
+    };
   }
 
   /** The home screen: nearby, available now, top rated and running offers. */

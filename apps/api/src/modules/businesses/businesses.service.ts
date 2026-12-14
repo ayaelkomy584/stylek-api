@@ -6,6 +6,38 @@ import { AuditService } from '../audit/audit.service';
 import type { Access } from '../../common/types/access.types';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 
+type SocialsInput = { facebook?: string | null; instagram?: string | null; tiktok?: string | null; whatsapp?: string | null };
+
+/** Trimmed, and an empty string means "not given" rather than an empty link. */
+const socialsToColumns = (socials?: SocialsInput) => {
+  if (!socials) return {};
+  const clean = (value?: string | null) => {
+    if (value == null) return null;
+    const trimmed = String(value).trim();
+    return trimmed === '' ? null : trimmed;
+  };
+  return {
+    socialFacebook: clean(socials.facebook),
+    socialInstagram: clean(socials.instagram),
+    socialTiktok: clean(socials.tiktok),
+    socialWhatsapp: clean(socials.whatsapp),
+  };
+};
+
+/** Always four keys, so the app can rely on the shape even when nothing is filled. */
+export const withSocials = (row: Record<string, any>) => {
+  const { socialFacebook, socialInstagram, socialTiktok, socialWhatsapp, ...rest } = row;
+  return {
+    ...rest,
+    socials: {
+      facebook: socialFacebook ?? null,
+      instagram: socialInstagram ?? null,
+      tiktok: socialTiktok ?? null,
+      whatsapp: socialWhatsapp ?? null,
+    },
+  };
+};
+
 @Injectable()
 export class BusinessesService {
   constructor(
@@ -24,6 +56,7 @@ export class BusinessesService {
       ownerName?: string;
       ownerPhone?: string;
       staffCount?: number;
+      socials?: SocialsInput;
       branches?: {
         nameAr: string;
         phone: string;
@@ -51,6 +84,7 @@ export class BusinessesService {
           ownerName: dto.ownerName ?? null,
           ownerPhone: dto.ownerPhone ?? null,
           staffCount: dto.staffCount ?? null,
+          ...socialsToColumns(dto.socials),
           status: BusinessStatus.pending_review,
           submittedAt: new Date(),
         },
@@ -152,10 +186,10 @@ export class BusinessesService {
   /** Never leak the image bytes into JSON; expose a stable URL instead. */
   private withAvatar<T extends { id: string; avatarUpdatedAt?: Date | null; avatarBytes?: unknown }>(row: T) {
     const { avatarBytes: _bytes, ...rest } = row;
-    return {
+    return withSocials({
       ...rest,
       avatarUrl: row.avatarUpdatedAt ? `/api/businesses/${row.id}/avatar` : null,
-    };
+    });
   }
 
   async update(
@@ -169,6 +203,7 @@ export class BusinessesService {
       ownerName?: string;
       ownerPhone?: string;
       staffCount?: number;
+      socials?: SocialsInput;
       branches?: {
         nameAr: string;
         phone: string;
@@ -187,8 +222,8 @@ export class BusinessesService {
     this.access.assertBusiness(access, id);
     return this.prisma.$transaction(async (tx) => {
       // Branches are part of signup only; an update changes the profile fields.
-      const { branches: _branches, ...profile } = dto;
-      const after = await tx.business.update({ where: { id }, data: profile });
+      const { branches: _branches, socials, ...profile } = dto as typeof dto & { socials?: SocialsInput };
+      const after = await tx.business.update({ where: { id }, data: { ...profile, ...socialsToColumns(socials) } });
       await this.audit.log(tx, {
         actorUserId: actorId,
         action: 'business.update',

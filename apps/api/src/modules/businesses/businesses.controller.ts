@@ -72,6 +72,30 @@ class SignupBranchDto {
   workingHours?: SignupWorkingHourDto[];
 }
 
+class SocialsDto {
+  @IsOptional()
+  @IsString()
+  @Length(0, 300)
+  facebook?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @Length(0, 300)
+  instagram?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @Length(0, 300)
+  tiktok?: string | null;
+
+  /** A phone number rather than a link: digits, spaces, plus and dashes. */
+  @IsOptional()
+  @IsString()
+  @Length(0, 300)
+  @Matches(/^[0-9+\-\s]*$/)
+  whatsapp?: string | null;
+}
+
 class CreateBusinessDto {
   @IsString()
   @Length(2, 160)
@@ -94,6 +118,12 @@ class CreateBusinessDto {
   @IsString()
   @Length(7, 20)
   ownerPhone?: string;
+
+  /** Shown as icons on the business profile. Each field is optional and trimmed. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SocialsDto)
+  socials?: SocialsDto;
 
   /** Branches can come with the business, so a signup is one call and never half done. */
   @IsOptional()
@@ -141,6 +171,10 @@ class UpdateBusinessDto {
   @Max(500)
   staffCount?: number;
 
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SocialsDto)
+  socials?: SocialsDto;
 }
 
 class ReviewBusinessDto {
