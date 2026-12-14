@@ -25,6 +25,9 @@ const bookingInclude = {
       timezone: true,
       pendingHoldMinutes: true,
       freeCancelHours: true,
+      // The business name rides along so a notification can name the place
+      // without a second query per row.
+      business: { select: { nameAr: true } },
     },
   },
   employee: { select: { id: true, titleAr: true, user: { select: { fullName: true } } } },
