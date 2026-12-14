@@ -16,11 +16,26 @@ export const ADDITIONAL_BRANCH_DISCOUNT_PERCENT = 50;
  * inbox in a language he did not choose. Fill a kind and the next scan sends it.
  */
 export const REMINDER_TEXT: Record<string, { subject: string; body: string } | undefined> = {
-  d7: undefined,
-  d3: undefined,
-  d1: undefined,
-  d0: undefined,
+  d7: {
+    subject: 'فاضل 7 أيام في اشتراك ستايلك.',
+    body: 'فاضل 7 أيام في اشتراك ستايلك. جدد عشان المركز يفضل ظاهر للعملاء ويستقبل حجوزات.',
+  },
+  d3: {
+    subject: 'فاضل 3 أيام في اشتراك ستايلك.',
+    body: 'فاضل 3 أيام في اشتراك ستايلك. جدد قبل ما الحجز يقف.',
+  },
+  d1: {
+    subject: 'بكرة آخر يوم في اشتراك ستايلك.',
+    body: 'بكرة آخر يوم في اشتراك ستايلك. جدد عشان المركز يفضل شغال.',
+  },
+  d0: {
+    subject: 'اشتراكك في ستايلك خلص.',
+    body: 'اشتراكك في ستايلك خلص. المركز مش هيظهر في البحث ومش هيستقبل حجوزات جديدة لحد ما تجدد. حجوزاتك القديمة زي ما هي.',
+  },
 };
+
+/** The one call to action, used by the mail button and the in-app banner alike. */
+export const REMINDER_ACTION_LABEL = 'جدد الاشتراك';
 
 @Injectable()
 export class SubscriptionsService {
@@ -153,7 +168,21 @@ export class SubscriptionsService {
       activatedAt: row.activatedAt,
       reminders,
       // The banner the app shows: the first moment that has arrived and not passed.
-      nextReminder: reminders.find((r) => r.dueAt.getTime() <= now.getTime()) ?? reminders.find((r) => r.dueAt.getTime() > now.getTime()) ?? null,
+      // Its words come from the same map the email uses, so the two can never differ.
+      nextReminder: (() => {
+        const reached = reminders.filter((r) => r.dueAt.getTime() <= now.getTime());
+        const row = reached.length ? reached[reached.length - 1] : reminders.find((r) => r.dueAt.getTime() > now.getTime()) ?? null;
+        if (!row) return null;
+        const text = REMINDER_TEXT[row.kind];
+        return {
+          kind: row.kind,
+          dueAt: row.dueAt,
+          sentAt: row.sentAt,
+          // Null until the moment has actually arrived: a banner is not a countdown.
+          text: row.dueAt.getTime() <= now.getTime() ? text?.body ?? null : null,
+          actionLabel: REMINDER_ACTION_LABEL,
+        };
+      })(),
     };
   }
 

@@ -1,0 +1,23 @@
+name: subscription reminders
+
+# One run a day is enough: all four reminders are day-granular. The endpoint is
+# idempotent, so a manual run or a retry never sends the same reminder twice.
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch: {}
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask the API to send whatever is due
+        run: |
+          code=$(curl -s -o /tmp/out.json -w '%{http_code}' \
+            -X POST 'https://stylek-api.onrender.com/api/internal/jobs/subscription-reminders' \
+            -H "x-jobs-token: ${{ secrets.JOBS_TOKEN }}")
+          cat /tmp/out.json
+          if [ "$code" != "201" ] && [ "$code" != "200" ]; then
+            echo "reminder scan answered $code"
+            exit 1
+          fi
