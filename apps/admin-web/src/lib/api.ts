@@ -191,6 +191,7 @@ export const api = {
   audit: () => call<Page<AuditRow>>('/platform/audit-logs?limit=100'),
   plans: () => call<Plan[]>('/subscription-plans'),
   ads: () => call<{ data: AdRow[] }>('/platform/ads'),
+  config: () => call<{ demoLogin: boolean }>('/auth/config'),
   permissions: () => call<{ code: string; nameAr: string }[]>('/rbac/permissions'),
   roles: () => call<{ code: string; nameAr: string; scope: string }[]>('/rbac/roles'),
   createAd: (body: {

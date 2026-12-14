@@ -94,6 +94,16 @@ export class AuthController {
   }
 
   @Public()
+  @Get('config')
+  @ApiOperation({
+    summary: 'What this deployment allows, so a client draws only what works',
+    description: 'demoLogin is true only when the demo route is actually enabled.',
+  })
+  config() {
+    return { demoLogin: process.env.DEMO_LOGIN === 'true' };
+  }
+
+  @Public()
   @Post('demo-login')
   @ApiOperation({
     summary: 'Demo only: sign in a fixture account with one tap',

@@ -1,7 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, errorText, setToken } from '../lib/api';
-
-const DEMO = import.meta.env.VITE_DEMO_LOGIN === 'true';
 
 const DEMO_ACCOUNTS = [
   { phone: '+201000000001', label: 'دخول تجريبي كمسؤول المنصة' },
@@ -15,6 +13,16 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
   const [channel, setChannel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Asked of the API, not the build: the buttons exist only while the demo route
+  // is actually enabled on this deployment.
+  const [demoEnabled, setDemoEnabled] = useState(false);
+
+  useEffect(() => {
+    api
+      .config()
+      .then((c) => setDemoEnabled(c.demoLogin))
+      .catch(() => setDemoEnabled(false));
+  }, []);
 
   const request = async () => {
     setBusy(true);
@@ -65,7 +73,7 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
       </div>
       <h2 style={{ color: '#12305c', marginTop: 0 }}>دخول لوحة الإدارة</h2>
 
-      {DEMO && (
+      {demoEnabled && (
         <div style={{ marginBottom: 18 }}>
           <p className="sub" style={{ marginTop: 0 }}>نسخة تجريبية: ادخل بضغطة واحدة.</p>
           {DEMO_ACCOUNTS.map((account) => (
