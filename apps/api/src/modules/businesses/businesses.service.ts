@@ -16,12 +16,13 @@ const socialsToColumns = (socials?: SocialsInput) => {
     const trimmed = String(value).trim();
     return trimmed === '' ? null : trimmed;
   };
-  return {
-    socialFacebook: clean(socials.facebook),
-    socialInstagram: clean(socials.instagram),
-    socialTiktok: clean(socials.tiktok),
-    socialWhatsapp: clean(socials.whatsapp),
-  };
+  // Only the keys that were sent: a partial update must not wipe the rest.
+  const columns: Record<string, string | null> = {};
+  if ('facebook' in socials) columns.socialFacebook = clean(socials.facebook);
+  if ('instagram' in socials) columns.socialInstagram = clean(socials.instagram);
+  if ('tiktok' in socials) columns.socialTiktok = clean(socials.tiktok);
+  if ('whatsapp' in socials) columns.socialWhatsapp = clean(socials.whatsapp);
+  return columns;
 };
 
 /** Always four keys, so the app can rely on the shape even when nothing is filled. */
@@ -152,7 +153,7 @@ export class BusinessesService {
         businessId: business.id,
         after: { nameAr: business.nameAr, status: business.status },
       });
-      return business;
+      return withSocials(business);
     });
   }
 
