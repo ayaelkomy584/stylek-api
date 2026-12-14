@@ -18,19 +18,28 @@ export default function AuditPage() {
       {error && <p className="error">{error}</p>}
       <div className="card">
         <table>
-          <thead><tr><th>الوقت</th><th>العملية</th><th>الكيان</th><th>المعرّف</th></tr></thead>
+          <thead><tr><th>الوقت</th><th>العملية</th><th>الحساب</th><th>العنوان</th><th>الكيان</th><th>المعرّف</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.id}>
                 <td dir="ltr">{formatDateTime(r.createdAt)}</td>
-                <td>{auditSentence(r.action, r.before, r.after)}</td>
+                <td>
+                  {auditSentence(r.action, r.before, r.after)}
+                  {typeof r.after?.reason === 'string' && (
+                    <span className="hint" dir="ltr" style={{ marginInlineStart: 6 }}>
+                      {r.after.reason}
+                    </span>
+                  )}
+                </td>
+                <td dir="ltr">{r.actorPhone ?? '—'}</td>
+                <td dir="ltr">{r.ip ?? '—'}</td>
                 <td>{ENTITY_AR[r.entityType] ?? r.entityType}</td>
                 <td dir="ltr" style={{ fontSize: 12 }}>
                   {r.entityMissing ? <span style={{ direction: 'rtl' }}>{ENTITY_REMOVED_AR[r.entityType] ?? '—'}</span> : (r.entityId?.slice(0, 8) ?? '—')}
                 </td>
               </tr>
             ))}
-            {rows.length === 0 && !error && <tr><td colSpan={4} className="hint">لا توجد بيانات</td></tr>}
+            {rows.length === 0 && !error && <tr><td colSpan={6} className="hint">لا توجد بيانات</td></tr>}
           </tbody>
         </table>
       </div>

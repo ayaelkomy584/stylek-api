@@ -55,7 +55,7 @@ export type AdRow = {
   branch: { id: string; nameAr: string; city: string; area: string | null; businessId: string } | null;
 };
 
-export type AuditRow = { id: string; action: string; entityType: string; entityId: string | null; createdAt: string; actorUserId: string | null; before?: any; after?: any; entityMissing?: boolean };
+export type AuditRow = { id: string; action: string; entityType: string; entityId: string | null; createdAt: string; actorUserId: string | null; actorPhone?: string | null; ip?: string | null; before?: any; after?: any; entityMissing?: boolean };
 export type Me = { user: { id: string; fullName: string; phone: string }; roles: { roleCode: string; scope: string }[]; permissions: string[] };
 
 export async function uploadAdImage(adId: string, file: File): Promise<void> {
@@ -191,7 +191,7 @@ export const api = {
   audit: () => call<Page<AuditRow>>('/platform/audit-logs?limit=100'),
   plans: () => call<Plan[]>('/subscription-plans'),
   ads: () => call<{ data: AdRow[] }>('/platform/ads'),
-  config: () => call<{ demoLogin: boolean }>('/auth/config'),
+  config: () => call<{ demoLogin: boolean; appDemoLogin?: boolean }>('/auth/config'),
   permissions: () => call<{ code: string; nameAr: string }[]>('/rbac/permissions'),
   roles: () => call<{ code: string; nameAr: string; scope: string }[]>('/rbac/roles'),
   createAd: (body: {

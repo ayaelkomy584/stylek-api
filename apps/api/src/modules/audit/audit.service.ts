@@ -51,9 +51,7 @@ export class AuditService {
   }
 
   async list(params: { branchId?: string; entityType?: string; limit: number; offset: number }) {
-    // Sign-in records are written but not shown on the operations page: it has no
-    // words for them yet. They stay queryable in the table and in the API filter.
-    const where: Prisma.AuditLogWhereInput = { NOT: { action: { startsWith: 'auth.' } } };
+    const where: Prisma.AuditLogWhereInput = {};
     if (params.branchId) where.branchId = params.branchId;
     if (params.entityType) where.entityType = params.entityType;
     const [data, total] = await Promise.all([
@@ -71,11 +69,18 @@ export class AuditService {
     const alive = bookingIds.length
       ? new Set((await this.prisma.booking.findMany({ where: { id: { in: bookingIds } }, select: { id: true } })).map((b) => b.id))
       : new Set<string>();
+    // Who did it, as a phone rather than a uuid: the page shows the account.
+    const actorIds = [...new Set(data.map((r) => r.actorUserId).filter((v): v is string => Boolean(v)))];
+    const actors = actorIds.length
+      ? await this.prisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, phone: true } })
+      : [];
+    const phoneById = new Map(actors.map((a) => [a.id, a.phone]));
     // audit_logs uses a bigint primary key; JSON needs it as a string.
     return {
       data: data.map((row) => ({
         ...row,
         id: row.id.toString(),
+        actorPhone: row.actorUserId ? phoneById.get(row.actorUserId) ?? null : null,
         entityMissing: row.entityType === 'booking' && row.entityId ? !alive.has(row.entityId) : false,
       })),
       total,

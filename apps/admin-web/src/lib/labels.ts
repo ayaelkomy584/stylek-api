@@ -26,6 +26,9 @@ export const label = (map: Record<string, string>, code: string | null | undefin
 
 /** What each audit action did, in the product owner's words. An unknown code shows as the code. */
 export const AUDIT_ACTION_AR: Record<string, string> = {
+  'auth.login': 'تسجيل دخول',
+  'auth.login_failed': 'محاولة دخول مرفوضة',
+  'auth.session_revoked': 'إنهاء جلسة',
   'account.signup': 'أنشأ حساب جديد',
   'account.profile.update': 'عدّل بيانات حسابه',
   'account.phone.change': 'غيّر رقم تليفونه',
