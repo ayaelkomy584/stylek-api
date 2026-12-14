@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, Headers, NotFoundException, Param, Patch, Post, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsIn, IsNumber, IsOptional, IsString, Length, MinLength, Min } from 'class-validator';
 import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
@@ -54,6 +54,27 @@ class UpdatePlanDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+}
+
+/**
+ * The reminder scan. Any scheduler can call it with the shared token; nothing
+ * else can. It is idempotent, so calling it twice sends nothing twice.
+ */
+@ApiTags('subscriptions')
+@Controller('internal/jobs')
+export class SubscriptionJobsController {
+  constructor(private readonly subscriptions: SubscriptionsService) {}
+
+  @Public()
+  @Post('subscription-reminders')
+  @ApiOperation({ summary: 'Send every subscription reminder that is due' })
+  run(@Headers('x-jobs-token') token: string) {
+    const expected = process.env.JOBS_TOKEN;
+    if (!expected || token !== expected) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
+    }
+    return this.subscriptions.runReminders();
+  }
 }
 
 @ApiTags('subscriptions')

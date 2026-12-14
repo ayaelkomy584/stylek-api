@@ -50,3 +50,22 @@ export const NOT_ACCEPTING_BOOKINGS = {
 export function assertSubscriptionRunning(row: SubscriptionSnapshot | null | undefined, now: Date = new Date()): void {
   if (!isSubscriptionRunning(row, now)) throw new ForbiddenException(NOT_ACCEPTING_BOOKINGS);
 }
+
+/**
+ * The one state the whole server agrees on. A business is in exactly one of
+ * these four, computed here and nowhere else, from the trial end and the paid
+ * until date. The app reads this value; it never works it out itself.
+ */
+export type SubscriptionState = 'trialing' | 'active' | 'expired' | 'cancelled';
+
+export const subscriptionState = (row: SubscriptionSnapshot | null | undefined, now: Date = new Date()): SubscriptionState => {
+  if (!row) return 'expired';
+  if (row.status === 'cancelled') return 'cancelled';
+  if (row.status === 'trialing') {
+    return row.trialEndsAt != null && row.trialEndsAt.getTime() > now.getTime() ? 'trialing' : 'expired';
+  }
+  if (row.status === 'active' || row.status === 'grace') {
+    return row.endsAt != null && row.endsAt.getTime() > now.getTime() ? 'active' : 'expired';
+  }
+  return 'expired';
+};

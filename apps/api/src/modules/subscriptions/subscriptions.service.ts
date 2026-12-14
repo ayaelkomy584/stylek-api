@@ -4,17 +4,44 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { AccessService } from '../rbac/access.service';
 import { AuditService } from '../audit/audit.service';
 import type { Access } from '../../common/types/access.types';
-import { isSubscriptionRunning } from '../../common/subscription-gate';
+import { isSubscriptionRunning, subscriptionState, type SubscriptionState } from '../../common/subscription-gate';
+import { DeliveryService } from '../notifications/delivery/delivery.service';
 
 export const LAUNCH_BRANCH_CAP = 100;
 export const ADDITIONAL_BRANCH_DISCOUNT_PERCENT = 50;
 
+/**
+ * The four reminder messages, in the product owner's words. Deliberately empty:
+ * a reminder without his wording is not sent at all, so nothing reaches a real
+ * inbox in a language he did not choose. Fill a kind and the next scan sends it.
+ */
+export const REMINDER_TEXT: Record<string, { subject: string; body: string } | undefined> = {
+  d7: undefined,
+  d3: undefined,
+  d1: undefined,
+  d0: undefined,
+};
+
 @Injectable()
 export class SubscriptionsService {
+  /**
+   * The four moments a reminder is owed, counted back from the end of the
+   * period. The words come from the product owner and live in REMINDER_TEXT;
+   * until a kind has text, the scan leaves it unsent rather than mailing a
+   * placeholder in the wrong language.
+   */
+  private static readonly REMINDER_KINDS = [
+    { kind: 'd7', days: 7 },
+    { kind: 'd3', days: 3 },
+    { kind: 'd1', days: 1 },
+    { kind: 'd0', days: 0 },
+  ] as const;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
     private readonly audit: AuditService,
+    private readonly delivery: DeliveryService,
   ) {}
 
   /**
@@ -75,6 +102,8 @@ export class SubscriptionsService {
     if (!row) {
       return {
         businessId,
+        // The one word the app reads. No row at all means nothing is running.
+        state: 'expired' as SubscriptionState,
         status: 'none' as const,
         isActive: false,
         canReactivate: true,
@@ -90,8 +119,18 @@ export class SubscriptionsService {
     const expired = ends != null && ends.getTime() <= now.getTime();
     const status = expired ? 'expired' : row.status;
     const running = isSubscriptionRunning({ status: row.status, trialEndsAt: row.trialEndsAt, endsAt: row.endsAt }, now);
+    const state = subscriptionState({ status: row.status, trialEndsAt: row.trialEndsAt, endsAt: row.endsAt }, now);
+    // Owed reminders are written the moment the subscription is looked at, so the
+    // scan always has something to find and the banner has something to show.
+    await this.ensureReminders(row.id, businessId, row.status, row.trialEndsAt, row.endsAt);
+    const reminders = await this.prisma.subscriptionReminder.findMany({
+      where: { subscriptionId: row.id },
+      orderBy: { dueAt: 'asc' },
+      select: { kind: true, dueAt: true, sentAt: true },
+    });
     return {
       businessId,
+      state,
       status,
       // The owner's own screen: false means the public listing is off and new
       // bookings are refused until they pay.
@@ -112,7 +151,68 @@ export class SubscriptionsService {
       paymentRoute: row.paymentRoute,
       paymentReference: row.paymentReference,
       activatedAt: row.activatedAt,
+      reminders,
+      // The banner the app shows: the first moment that has arrived and not passed.
+      nextReminder: reminders.find((r) => r.dueAt.getTime() <= now.getTime()) ?? reminders.find((r) => r.dueAt.getTime() > now.getTime()) ?? null,
     };
+  }
+
+  /** One row per owed reminder; upserting keeps the due date right after a plan change. */
+  async ensureReminders(subscriptionId: string, businessId: string, status: string, trialEndsAt: Date | null, endsAt: Date | null) {
+    const end = status === 'trialing' ? trialEndsAt : endsAt;
+    if (!end) return;
+    for (const reminder of SubscriptionsService.REMINDER_KINDS) {
+      const dueAt = new Date(end.getTime() - reminder.days * 86_400_000);
+      await this.prisma.subscriptionReminder.upsert({
+        where: { subscriptionId_kind: { subscriptionId, kind: reminder.kind } },
+        update: { dueAt },
+        create: { businessId, subscriptionId, kind: reminder.kind, dueAt },
+      });
+    }
+  }
+
+  /** What the scan would send right now: owed, not sent, and the business still reachable. */
+  async dueReminders(now: Date = new Date()) {
+    return this.prisma.subscriptionReminder.findMany({
+      where: { sentAt: null, dueAt: { lte: now } },
+      orderBy: { dueAt: 'asc' },
+      take: 200,
+      include: {
+        business: { select: { id: true, nameAr: true, owner: { select: { email: true, fullName: true } } } },
+      },
+    });
+  }
+
+  /**
+   * Send every reminder that is due. Idempotent: a row is marked sent only after
+   * a channel accepted it, so a failed send is retried on the next run.
+   */
+  async runReminders(now: Date = new Date()) {
+    const due = await this.dueReminders(now);
+    const result = { due: due.length, sent: 0, skippedNoText: 0, skippedNoEmail: 0, failed: 0 };
+    for (const reminder of due) {
+      const text = REMINDER_TEXT[reminder.kind];
+      if (!text) {
+        result.skippedNoText += 1;
+        continue;
+      }
+      const email = reminder.business?.owner?.email;
+      if (!email) {
+        result.skippedNoEmail += 1;
+        continue;
+      }
+      const sent = await this.delivery.send({ to: email, subject: text.subject, body: text.body });
+      if (sent.delivered) {
+        await this.prisma.subscriptionReminder.update({
+          where: { id: reminder.id },
+          data: { sentAt: new Date(), channel: sent.channel },
+        });
+        result.sent += 1;
+      } else {
+        result.failed += 1;
+      }
+    }
+    return result;
   }
 
   /**
@@ -132,10 +232,12 @@ export class SubscriptionsService {
     if (!business) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Unknown business' });
 
     const now = new Date();
-    const endsAt = new Date(now);
-    endsAt.setMonth(endsAt.getMonth() + plan.durationMonths);
-
     const current = await this.prisma.businessSubscription.findFirst({ where: { businessId }, orderBy: { createdAt: 'desc' } });
+    // Paying early extends the period rather than throwing the remaining days away:
+    // the new period starts from whichever is later, now or the date already paid to.
+    const alreadyPaidTo = current?.status === 'active' && current.endsAt && current.endsAt.getTime() > now.getTime() ? current.endsAt : now;
+    const endsAt = new Date(alreadyPaidTo);
+    endsAt.setMonth(endsAt.getMonth() + plan.durationMonths);
     const row = await this.prisma.$transaction(async (tx) => {
       const saved = current
         ? await tx.businessSubscription.update({
