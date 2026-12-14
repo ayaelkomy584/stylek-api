@@ -8,6 +8,7 @@ import { AuthService } from './auth.service';
 import { OtpService } from './otp.service';
 import type { Access } from '../../common/types/access.types';
 import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
+import { clientIp } from '../../common/http/request-context';
 
 class RefreshDto {
   @IsString()
@@ -103,7 +104,7 @@ export class AuthController {
     }
     const user = await this.prisma.user.findUnique({ where: { id: dto.userId } });
     if (!user) throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'Unknown user' });
-    return this.auth.issue(user.id, { userAgent: req.headers['user-agent'], ip: req.ip });
+    return this.auth.issue(user.id, { userAgent: req.headers['user-agent'], ip: clientIp(req) ?? req.ip });
   }
 
   @Public()
@@ -137,7 +138,7 @@ export class AuthController {
         message: 'A platform account can never be signed in through the demo route',
       });
     }
-    return this.auth.issue(user.id, { userAgent: req.headers['user-agent'], ip: req.ip, method: 'app-demo' });
+    return this.auth.issue(user.id, { userAgent: req.headers['user-agent'], ip: clientIp(req) ?? req.ip, method: 'app-demo' });
   }
 
   @Public()
@@ -169,7 +170,7 @@ export class AuthController {
       where: { phone, deletedAt: null, email: { endsWith: '@fixture.invalid' } },
     });
     if (!user) throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'Unknown demo user' });
-    return this.auth.issue(user.id, { userAgent: req.headers['user-agent'], ip: req.ip });
+    return this.auth.issue(user.id, { userAgent: req.headers['user-agent'], ip: clientIp(req) ?? req.ip });
   }
 
   @Public()
@@ -184,14 +185,14 @@ export class AuthController {
     }
     const user = await this.prisma.user.findFirst({ where: { phone: dto.phone, deletedAt: null } });
     if (!user) throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'Unknown user' });
-    return this.auth.issue(user.id, { userAgent: req.headers['user-agent'], ip: req.ip });
+    return this.auth.issue(user.id, { userAgent: req.headers['user-agent'], ip: clientIp(req) ?? req.ip });
   }
 
   @Public()
   @Post('refresh')
   @ApiOperation({ summary: 'Rotate a refresh token' })
   refresh(@Body() dto: RefreshDto, @Req() req: ReqMeta) {
-    return this.auth.rotate(dto.refreshToken, { userAgent: req.headers['user-agent'], ip: req.ip });
+    return this.auth.rotate(dto.refreshToken, { userAgent: req.headers['user-agent'], ip: clientIp(req) ?? req.ip });
   }
 
   @Public()
