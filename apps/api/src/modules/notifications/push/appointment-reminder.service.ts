@@ -23,6 +23,10 @@ export class AppointmentReminderService {
 
   async run(now: Date = new Date()) {
     const result = { due: 0, sent: 0, skipped: 0, failed: 0, pushConfigured: this.push.isConfigured() };
+    // With no FCM credentials nothing is claimed and nothing is marked: the scan
+    // reports what it would do and leaves the bookings untouched, so the first
+    // real run after the credentials arrive still reminds everyone.
+    if (!result.pushConfigured) return result;
 
     for (const moment of AppointmentReminderService.MOMENTS) {
       const until = new Date(now.getTime() + moment.hoursBefore * 3_600_000);
