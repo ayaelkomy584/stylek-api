@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../app_version.dart';
+import 'transport_error.dart';
 
 /// One small Latin line under the button of an error screen, written so a
 /// screenshot of a stuck app says which request failed, how long it waited and
@@ -43,6 +44,10 @@ String errorCategory(DioException failure) {
 }
 
 String _transport(DioException failure) {
+  // The platform's own exception, when there is one: class and errno, which is
+  // what tells a refused connection from an unroutable address.
+  final described = describeTransport(failure.error);
+  if (described != null) return described;
   final text = '${failure.error ?? ''} ${failure.message ?? ''}'.toLowerCase();
   if (text.contains('handshake') ||
       text.contains('certificate') ||

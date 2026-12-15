@@ -5,15 +5,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../push/push_service.dart';
 import '../storage/token_store.dart';
+import 'api_base.dart';
 import 'api_diagnostics.dart';
+import 'ipv4_adapter.dart';
 import 'network_probe.dart';
 
 /// Base URL of the API. There is no secret key in the app: the phone number and
 /// the login code are the only credentials it ever holds.
-const String kApiBaseUrl = String.fromEnvironment(
-  'STYLEK_API_BASE',
-  defaultValue: 'http://10.0.2.2:3000/api',
-);
+///
+/// The define is set at build time. Without it a release build falls back to
+/// the live API, never to the emulator loopback, which no phone can reach.
+const String kApiBaseDefined = String.fromEnvironment('STYLEK_API_BASE');
+const bool kReleaseBuild = bool.fromEnvironment('dart.vm.product');
+const String kApiBaseUrl = kApiBaseDefined == ''
+    ? (kReleaseBuild ? kLiveApiBase : kEmulatorApiBase)
+    : kApiBaseDefined;
+
+/// Off unless a build turns it on. See [_ipv4Fallback].
+const bool kIpv4Fallback = bool.fromEnvironment('STYLEK_IPV4_FALLBACK');
 
 /// The API returns relative avatar paths; the app needs an absolute URL.
 String absoluteMediaUrl(String path) {
@@ -72,6 +81,27 @@ class ApiClient {
               // Keeps the original failure, which is the honest one.
             }
           }
+          if (kIpv4Fallback &&
+              _isNetworkFailure(failure) &&
+              _mayRetry(failure.requestOptions) &&
+              failure.requestOptions.extra['ipv4Tried'] != true &&
+              _failedFast(failure)) {
+            // A connect failure that happened at once is the shape of an
+            // address the carrier will not route. One more try, over IPv4.
+            failure.requestOptions.extra['ipv4Tried'] = true;
+            final adapter = ipv4OnlyAdapter();
+            if (adapter != null) {
+              try {
+                final v4 = Dio()..httpClientAdapter = adapter;
+                final again = await v4.fetch<dynamic>(failure.requestOptions);
+                return handler.resolve(again);
+              } on DioException catch (second) {
+                failure = second;
+              } catch (_) {
+                // The first failure stays the one reported.
+              }
+            }
+          }
           recordFailure(failure);
           final data = failure.response?.data;
           if (data is Map && data['error'] is Map) {
@@ -116,6 +146,15 @@ class ApiClient {
       e.type == DioExceptionType.receiveTimeout ||
       e.type == DioExceptionType.sendTimeout ||
       e.type == DioExceptionType.connectionError;
+
+  /// Under three seconds from the first attempt: too quick to be a server
+  /// thinking, quick enough to be a connection refused or a dead route.
+  static bool _failedFast(DioException failure) {
+    final started = failure.requestOptions.extra['t0'];
+    if (started is! int) return false;
+    final ms = DateTime.now().millisecondsSinceEpoch - started;
+    return ms < 3000;
+  }
 
   static bool _mayRetry(RequestOptions options) {
     final method = options.method.toUpperCase();
