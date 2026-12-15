@@ -107,6 +107,31 @@ export class AccessService {
     }
   }
 
+  /**
+   * Read-only visibility of a business. A branch-scoped employee may see the
+   * business he works for without gaining any of the business-wide rights a
+   * business role carries: writes still go through assertBusiness below.
+   */
+  async assertBusinessVisible(access: Access, businessId: string): Promise<void> {
+    if (access.isPlatform) return;
+    if (access.entries.some((e) => e.scope === 'business' && e.businessId === businessId)) return;
+    const branchIds = access.entries
+      .filter((e) => e.scope === 'branch' && e.branchId)
+      .map((e) => e.branchId as string);
+    if (branchIds.length > 0) {
+      const hit = await this.prisma.branch.findFirst({
+        where: { id: { in: branchIds }, businessId },
+        select: { id: true },
+      });
+      if (hit) return;
+    }
+    throw new ForbiddenException({
+      code: 'BUSINESS_FORBIDDEN',
+      message: 'This account has no access to this business',
+      details: { businessId },
+    });
+  }
+
   assertBusiness(access: Access, businessId: string): void {
     if (access.isPlatform) return;
     const ok = access.entries.some((e) => e.scope === 'business' && e.businessId === businessId);

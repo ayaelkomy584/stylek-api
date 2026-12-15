@@ -4,7 +4,7 @@ import { BusinessStatus } from '@prisma/client';
 import { ArrayMaxSize, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, Length, Matches, Max, Min, MinLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
-import { Permissions } from '../../common/decorators/permissions.decorator';
+import { AnyPermissions, Permissions } from '../../common/decorators/permissions.decorator';
 import { PaginationQueryDto, page } from '../../common/dto/pagination.dto';
 import type { Access } from '../../common/types/access.types';
 import { PERMISSIONS } from '../rbac/permissions';
@@ -250,8 +250,10 @@ export class BusinessesController {
   }
 
   @Get('businesses/:id')
-  @Permissions(PERMISSIONS.businessRead)
-  @ApiOperation({ summary: 'One business with its branches' })
+  // A branch employee reaches this read through branch.read; the service then
+  // narrows the branch list to the branches he is assigned to.
+  @AnyPermissions(PERMISSIONS.businessRead, PERMISSIONS.branchRead)
+  @ApiOperation({ summary: 'One business with the branches this account may see' })
   get(@Param('id') id: string, @Req() req: { access: Access }) {
     return this.businesses.get(req.access, id);
   }

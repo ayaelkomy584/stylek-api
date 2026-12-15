@@ -181,6 +181,7 @@ export class DiscoveryService {
             status: true,
             phone: true,
             avatarUpdatedAt: true,
+            photos: { select: { id: true, position: true }, orderBy: { position: 'asc' } },
             socialFacebook: true,
             socialInstagram: true,
             socialTiktok: true,
@@ -201,11 +202,23 @@ export class DiscoveryService {
     if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'This branch is not available' });
     // The business block carries the contact details the profile screen shows as
     // icons. Four keys always, null when the business has not filled one.
-    const { socialFacebook, socialInstagram, socialTiktok, socialWhatsapp, ...business } = branch.business as any;
+    const {
+      socialFacebook,
+      socialInstagram,
+      socialTiktok,
+      socialWhatsapp,
+      photos: photoRows,
+      ...business
+    } = branch.business as any;
     return {
       ...this.shape(branch, origin),
       business: {
         ...business,
+        photos: (photoRows ?? []).map((photo: any) => ({
+          id: photo.id,
+          position: photo.position,
+          url: `/api/businesses/${branch.businessId}/photos/${photo.id}`,
+        })),
         socials: {
           facebook: socialFacebook ?? null,
           instagram: socialInstagram ?? null,

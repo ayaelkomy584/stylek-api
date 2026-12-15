@@ -56,7 +56,7 @@ export class BranchesService {
   }
 
   async listForBusiness(access: Access, businessId: string, q: { limit: number; offset: number }) {
-    this.access.assertBusiness(access, businessId);
+    await this.access.assertBusinessVisible(access, businessId);
     const where: Prisma.BranchWhereInput = { businessId, ...this.access.branchFilter(access) };
     const [data, total] = await Promise.all([
       this.prisma.branch.findMany({

@@ -229,10 +229,18 @@ export class BusinessesService {
       },
     });
     if (!business) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Unknown business' });
-    this.access.assertBusiness(access, business.id);
+    await this.access.assertBusinessVisible(access, business.id);
     const { photos, ...rest } = business;
+    // A branch-scoped employee sees the business he works for, but only his own
+    // branches inside it.
+    const scope = this.access.scope(access);
+    const branches =
+      scope.all || scope.businessIds.includes(business.id)
+        ? business.branches
+        : business.branches.filter((branch) => scope.branchIds.includes(branch.id));
     return {
       ...this.withAvatar(rest),
+      branches,
       categories: categorySet(business),
       photos: (photos ?? []).map((photo) => ({
         id: photo.id,
