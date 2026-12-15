@@ -275,6 +275,21 @@ describe('Phase 4 booking engine', () => {
       .expect(200);
     const walkIn = queue.body.entries.find((e: { ticketNumber: number }) => e.ticketNumber === res.body.queueEntry.ticketNumber);
     expect(walkIn.customerName).toBe('عميل في المحل');
+
+    // A walk-in with no typed name belongs to nobody we can name: the staff
+    // account that keyed it is not the visitor, so the row says null.
+    const nameless = await request(f.app.getHttpServer())
+      .post(`/api/branches/${f.ids.branchA1}/queue/walk-in`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({ serviceId })
+      .expect(201);
+    expect(nameless.body.queueEntry.customerName).toBeNull();
+    const after = await request(f.app.getHttpServer())
+      .get(`/api/branches/${f.ids.branchA1}/queue`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+    const namelessRow = after.body.entries.find((e: { ticketNumber: number }) => e.ticketNumber === nameless.body.queueEntry.ticketNumber);
+    expect(namelessRow.customerName).toBeNull();
   });
 
   it('reassigns an employee and audits it', async () => {

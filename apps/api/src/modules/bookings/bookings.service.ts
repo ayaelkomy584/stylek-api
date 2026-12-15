@@ -552,10 +552,9 @@ export class BookingsService {
         branchId,
         after: { ticketNumber: entry.ticketNumber, serviceId: dto.serviceId },
       });
-      const actor = await tx.user.findUnique({ where: { id: actorId }, select: { fullName: true } });
       return {
         booking,
-        queueEntry: { ...entry, customerName: (dto.name?.trim() || actor?.fullName) ?? null },
+        queueEntry: { ...entry, customerName: dto.name?.trim() || null },
       };
     });
   }
@@ -567,10 +566,13 @@ export class BookingsService {
    */
   private queueName(booking: { notes?: string | null; customer?: { fullName: string | null } | null } | null | undefined): string | null {
     if (!booking) return null;
-    const marker = 'walk-in: ';
-    if (booking.notes?.startsWith(marker)) {
-      const typed = booking.notes.slice(marker.length).trim();
-      if (typed) return typed;
+    // A walk-in is booked against the staff account that keyed it, so that
+    // account's name is not the visitor's and must never be shown: it would read
+    // as the owner queuing himself. The typed name, or nothing at all.
+    const walkIn = 'walk-in';
+    if (booking.notes === walkIn || booking.notes?.startsWith(`${walkIn}: `)) {
+      const typed = booking.notes.slice(walkIn.length + 2).trim();
+      return typed || null;
     }
     return booking.customer?.fullName ?? null;
   }
