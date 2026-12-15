@@ -74,6 +74,12 @@ export class DiscoveryService {
       businessId: branch.businessId,
       businessName: branch.business?.nameAr ?? null,
       avatarUrl: branch.business?.avatarUpdatedAt ? `/api/businesses/${branch.businessId}/avatar` : null,
+      // The shop's own photos, in the order the owner arranged them.
+      photos: ((branch.business as any)?.photos ?? []).map((photo: any) => ({
+        id: photo.id,
+        position: photo.position,
+        url: `/api/businesses/${branch.businessId}/photos/${photo.id}`,
+      })),
       city: branch.city,
       area: branch.area,
       addressLine: branch.addressLine,
@@ -114,6 +120,7 @@ export class DiscoveryService {
         nameAr: true,
         status: true,
         avatarUpdatedAt: true,
+        photos: { select: { id: true, position: true }, orderBy: { position: 'asc' } },
         categories: { include: { category: { select: { id: true, code: true, nameAr: true } } } },
       },
     },

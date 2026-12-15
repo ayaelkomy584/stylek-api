@@ -4,13 +4,15 @@ import { AvatarController } from './avatar.controller';
 import { AvatarService } from './avatar.service';
 import { BusinessesController } from './businesses.controller';
 import { IdCardController } from './id-card.controller';
+import { PhotosController } from './photos.controller';
+import { PhotosService } from './photos.service';
 import { BusinessesService } from './businesses.service';
 import { StaffController } from './staff.controller';
 import { StaffService } from './staff.service';
 
 @Module({
   imports: [SubscriptionsModule],
-  controllers: [BusinessesController, AvatarController, IdCardController, StaffController],
-  providers: [BusinessesService, AvatarService, StaffService],
+  controllers: [BusinessesController, AvatarController, IdCardController, PhotosController, StaffController],
+  providers: [BusinessesService, AvatarService, PhotosService, StaffService],
 })
 export class BusinessesModule {}

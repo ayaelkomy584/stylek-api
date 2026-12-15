@@ -224,12 +224,23 @@ export class BusinessesService {
       where: { id },
       include: {
         branches: { select: { id: true, nameAr: true, status: true, city: true, area: true } },
+        photos: { select: { id: true, position: true, updatedAt: true }, orderBy: { position: 'asc' } },
         ...CATEGORY_INCLUDE,
       },
     });
     if (!business) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Unknown business' });
     this.access.assertBusiness(access, business.id);
-    return { ...this.withAvatar(business), categories: categorySet(business) };
+    const { photos, ...rest } = business;
+    return {
+      ...this.withAvatar(rest),
+      categories: categorySet(business),
+      photos: (photos ?? []).map((photo) => ({
+        id: photo.id,
+        position: photo.position,
+        url: `/api/businesses/${business.id}/photos/${photo.id}`,
+        updatedAt: photo.updatedAt,
+      })),
+    };
   }
 
   /** Never leak the image bytes into JSON; expose a stable URL instead. */

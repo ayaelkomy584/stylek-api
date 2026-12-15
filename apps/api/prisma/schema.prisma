@@ -227,33 +227,52 @@ enum DiscountType {
   @@map("discount_type")
 }
 
+/// One shop photo, uploaded by the business owner. The bytes live in the
+/// database beside the avatar, so a restart or a redeploy cannot lose them.
+model BusinessPhoto {
+  id          String   @id @default(uuid()) @db.Uuid
+  businessId  String   @map("business_id") @db.Uuid
+  /// 0-based slot, 0..7. Fixed, so replacing a photo keeps its place in the row.
+  position    Int
+  imageBytes  Bytes    @map("image_bytes")
+  contentType String   @map("content_type") @db.VarChar(40)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, position])
+  @@index([businessId])
+  @@map("business_photos")
+}
+
 // ---------------------------------------------------------------- identity
 
 model User {
-  devices DeviceToken[]
-  id              String     @id @default(uuid()) @db.Uuid
-  phone           String     @unique @db.VarChar(20)
-  phoneVerifiedAt DateTime?  @map("phone_verified_at") @db.Timestamptz(6)
-  email           String?    @unique @db.VarChar(255)
-  fullName        String     @map("full_name") @db.VarChar(120)
-  firstName       String?    @map("first_name") @db.VarChar(60)
-  lastName        String?    @map("last_name") @db.VarChar(60)
-  gender          Gender?    @default(unspecified)
-  dateOfBirth     DateTime?  @map("date_of_birth") @db.Date
-  accountType     AccountType @default(customer) @map("account_type")
-  inviteCode      String?    @map("invite_code") @db.VarChar(40)
-  status          UserStatus @default(active)
-  avatarBytes       Bytes?   @map("avatar_bytes")
-  avatarContentType String?  @map("avatar_content_type") @db.VarChar(40)
-  avatarUpdatedAt   DateTime? @map("avatar_updated_at") @db.Timestamptz(6)
-  locale          String     @default("ar") @db.VarChar(5)
-  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt       DateTime?  @map("deleted_at") @db.Timestamptz(6)
+  devices           DeviceToken[]
+  id                String        @id @default(uuid()) @db.Uuid
+  phone             String        @unique @db.VarChar(20)
+  phoneVerifiedAt   DateTime?     @map("phone_verified_at") @db.Timestamptz(6)
+  email             String?       @unique @db.VarChar(255)
+  fullName          String        @map("full_name") @db.VarChar(120)
+  firstName         String?       @map("first_name") @db.VarChar(60)
+  lastName          String?       @map("last_name") @db.VarChar(60)
+  gender            Gender?       @default(unspecified)
+  dateOfBirth       DateTime?     @map("date_of_birth") @db.Date
+  accountType       AccountType   @default(customer) @map("account_type")
+  inviteCode        String?       @map("invite_code") @db.VarChar(40)
+  status            UserStatus    @default(active)
+  avatarBytes       Bytes?        @map("avatar_bytes")
+  avatarContentType String?       @map("avatar_content_type") @db.VarChar(40)
+  avatarUpdatedAt   DateTime?     @map("avatar_updated_at") @db.Timestamptz(6)
+  locale            String        @default("ar") @db.VarChar(5)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt         DateTime?     @map("deleted_at") @db.Timestamptz(6)
 
   refreshTokens    RefreshToken[]
-  rolesGranted     UserRole[]        @relation("UserRoleUser")
-  grantsMade       UserRole[]        @relation("UserRoleGrantedBy")
+  rolesGranted     UserRole[]       @relation("UserRoleUser")
+  grantsMade       UserRole[]       @relation("UserRoleGrantedBy")
   ownedBusinesses  Business[]
   bookings         Booking[]
   reviews          Review[]
@@ -289,19 +308,19 @@ model RefreshToken {
 }
 
 model OtpChallenge {
-  id        String     @id @default(uuid()) @db.Uuid
-  phone     String     @db.VarChar(20)
+  id          String      @id @default(uuid()) @db.Uuid
+  phone       String      @db.VarChar(20)
   /// Where the code was actually sent. Codes go to e-mail now; phone stays the login identity.
-  email     String?    @map("email") @db.VarChar(255)
+  email       String?     @map("email") @db.VarChar(255)
   /// What the person said they were signing up as, carried from request to verify.
   accountType AccountType @default(customer) @map("account_type")
-  codeHash  String     @map("code_hash") @db.VarChar(255)
-  purpose   OtpPurpose
-  attempts  Int        @default(0)
-  expiresAt DateTime   @map("expires_at") @db.Timestamptz(6)
-  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(6)
-  ip        String?    @db.VarChar(45)
-  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  codeHash    String      @map("code_hash") @db.VarChar(255)
+  purpose     OtpPurpose
+  attempts    Int         @default(0)
+  expiresAt   DateTime    @map("expires_at") @db.Timestamptz(6)
+  consumedAt  DateTime?   @map("consumed_at") @db.Timestamptz(6)
+  ip          String?     @db.VarChar(45)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([phone, purpose, createdAt(sort: Desc)])
   @@map("otp_challenges")
@@ -310,12 +329,12 @@ model OtpChallenge {
 // ---------------------------------------------------------------- rbac
 
 model Role {
-  id          String    @id @default(uuid()) @db.Uuid
-  code        String    @unique @db.VarChar(40)
-  nameAr      String    @map("name_ar") @db.VarChar(80)
-  scope       RoleScope
-  isSystem    Boolean   @default(true) @map("is_system")
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  id        String    @id @default(uuid()) @db.Uuid
+  code      String    @unique @db.VarChar(40)
+  nameAr    String    @map("name_ar") @db.VarChar(80)
+  scope     RoleScope
+  isSystem  Boolean   @default(true) @map("is_system")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   permissions RolePermission[]
   userRoles   UserRole[]
@@ -324,10 +343,10 @@ model Role {
 }
 
 model Permission {
-  id          String   @id @default(uuid()) @db.Uuid
-  code        String   @unique @db.VarChar(60)
-  nameAr      String   @map("name_ar") @db.VarChar(120)
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique @db.VarChar(60)
+  nameAr    String   @map("name_ar") @db.VarChar(120)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   roles RolePermission[]
 
@@ -355,11 +374,11 @@ model UserRole {
   expiresAt  DateTime? @map("expires_at") @db.Timestamptz(6)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  user       User      @relation("UserRoleUser", fields: [userId], references: [id], onDelete: Cascade)
-  grantedByUser User?  @relation("UserRoleGrantedBy", fields: [grantedBy], references: [id], onDelete: SetNull)
-  role       Role      @relation(fields: [roleId], references: [id], onDelete: Restrict)
-  business   Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  branch     Branch?   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  user          User      @relation("UserRoleUser", fields: [userId], references: [id], onDelete: Cascade)
+  grantedByUser User?     @relation("UserRoleGrantedBy", fields: [grantedBy], references: [id], onDelete: SetNull)
+  role          Role      @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  business      Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  branch        Branch?   @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([businessId, branchId])
@@ -370,47 +389,49 @@ model UserRole {
 // ---------------------------------------------------------------- businesses and branches
 
 model Business {
-  id              String         @id @default(uuid()) @db.Uuid
-  ownerUserId     String         @map("owner_user_id") @db.Uuid
-  nameAr          String         @map("name_ar") @db.VarChar(160)
-  phone           String         @db.VarChar(20)
-  status          BusinessStatus @default(pending_review)
-  submittedAt     DateTime?      @map("submitted_at") @db.Timestamptz(6)
-  reviewedBy      String?        @map("reviewed_by") @db.Uuid
-  reviewedAt      DateTime?      @map("reviewed_at") @db.Timestamptz(6)
-  rejectionReason String?        @map("rejection_reason") @db.Text
-  activityType    ActivityType?  @map("activity_type")
-  ownerName       String?        @map("owner_name") @db.VarChar(120)
-  ownerPhone      String?        @map("owner_phone") @db.VarChar(20)
-  staffCount      Int?           @map("staff_count")
+  id                String             @id @default(uuid()) @db.Uuid
+  ownerUserId       String             @map("owner_user_id") @db.Uuid
+  nameAr            String             @map("name_ar") @db.VarChar(160)
+  phone             String             @db.VarChar(20)
+  status            BusinessStatus     @default(pending_review)
+  submittedAt       DateTime?          @map("submitted_at") @db.Timestamptz(6)
+  reviewedBy        String?            @map("reviewed_by") @db.Uuid
+  reviewedAt        DateTime?          @map("reviewed_at") @db.Timestamptz(6)
+  rejectionReason   String?            @map("rejection_reason") @db.Text
+  activityType      ActivityType?      @map("activity_type")
+  ownerName         String?            @map("owner_name") @db.VarChar(120)
+  ownerPhone        String?            @map("owner_phone") @db.VarChar(20)
+  staffCount        Int?               @map("staff_count")
   /// Private ID card photo. Bytes live here and are only ever served to the
   /// owner and platform admins, never through a public URL.
-  idCardBytes       Bytes?       @map("id_card_bytes")
-  idCardContentType String?      @map("id_card_content_type") @db.VarChar(40)
-  idCardUpdatedAt   DateTime?    @map("id_card_updated_at") @db.Timestamptz(6)
+  idCardBytes       Bytes?             @map("id_card_bytes")
+  idCardContentType String?            @map("id_card_content_type") @db.VarChar(40)
+  idCardUpdatedAt   DateTime?          @map("id_card_updated_at") @db.Timestamptz(6)
   /// The set of categories the business works in. A centre that does hair and
   /// makeup belongs to both, and appears in each one it holds.
   categories        BusinessCategory[]
-  avatarBytes       Bytes?       @map("avatar_bytes")
-  avatarContentType String?      @map("avatar_content_type") @db.VarChar(40)
-  avatarUpdatedAt   DateTime?    @map("avatar_updated_at") @db.Timestamptz(6)
+  avatarBytes       Bytes?             @map("avatar_bytes")
+  avatarContentType String?            @map("avatar_content_type") @db.VarChar(40)
+  avatarUpdatedAt   DateTime?          @map("avatar_updated_at") @db.Timestamptz(6)
   /// Public social pages, shown as icons on the business profile. Stored exactly
   /// as the owner typed them: a full link or a handle, the app normalises at render.
-  socialFacebook  String? @map("social_facebook") @db.VarChar(300)
-  socialInstagram String? @map("social_instagram") @db.VarChar(300)
-  socialTiktok    String? @map("social_tiktok") @db.VarChar(300)
+  socialFacebook    String?            @map("social_facebook") @db.VarChar(300)
+  socialInstagram   String?            @map("social_instagram") @db.VarChar(300)
+  socialTiktok      String?            @map("social_tiktok") @db.VarChar(300)
   /// A phone number, not a link: digits, spaces, plus and dashes.
-  socialWhatsapp  String? @map("social_whatsapp") @db.VarChar(300)
-  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  socialWhatsapp    String?            @map("social_whatsapp") @db.VarChar(300)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  reminders SubscriptionReminder[]
-  owner    User       @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
-  branches Branch[]
-  userRoles UserRole[]
-  auditLogs AuditLog[]
+  reminders     SubscriptionReminder[]
+  owner         User                   @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
+  branches      Branch[]
+  userRoles     UserRole[]
+  auditLogs     AuditLog[]
   subscriptions BusinessSubscription[]
-  ads      Ad[]
+  ads           Ad[]
+
+  photos BusinessPhoto[]
 
   @@index([status])
   @@index([ownerUserId])
@@ -418,51 +439,51 @@ model Business {
 }
 
 model Branch {
-  id                String       @id @default(uuid()) @db.Uuid
-  businessId        String       @map("business_id") @db.Uuid
-  nameAr            String       @map("name_ar") @db.VarChar(160)
-  phone             String       @db.VarChar(20)
-  governorate       String       @db.VarChar(80)
-  city              String       @db.VarChar(80)
-  area              String?      @db.VarChar(120)
-  addressLine       String       @map("address_line") @db.VarChar(255)
-  lat               Decimal?     @db.Decimal(9, 6)
-  lng               Decimal?     @db.Decimal(9, 6)
-  status            BranchStatus @default(draft)
+  id                    String       @id @default(uuid()) @db.Uuid
+  businessId            String       @map("business_id") @db.Uuid
+  nameAr                String       @map("name_ar") @db.VarChar(160)
+  phone                 String       @db.VarChar(20)
+  governorate           String       @db.VarChar(80)
+  city                  String       @db.VarChar(80)
+  area                  String?      @db.VarChar(120)
+  addressLine           String       @map("address_line") @db.VarChar(255)
+  lat                   Decimal?     @db.Decimal(9, 6)
+  lng                   Decimal?     @db.Decimal(9, 6)
+  status                BranchStatus @default(draft)
   /// Soft delete: a removed branch keeps its rows so past bookings still read.
-  deletedAt         DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  deletedAt             DateTime?    @map("deleted_at") @db.Timestamptz(6)
   /// IANA zone the branch lives in. Opening hours are wall-clock times here,
   /// so slot maths must use this zone, never a fixed offset.
-  timezone          String       @default("Africa/Cairo") @db.VarChar(64)
-  acceptingBookings Boolean      @default(false) @map("accepting_bookings")
-  ratingAverage     Decimal?     @map("rating_average") @db.Decimal(3, 2)
-  pendingHoldMinutes   Int      @default(15) @map("pending_hold_minutes")
-  freeCancelHours      Int?     @map("free_cancel_hours")
-  noShowGraceMinutes   Int?     @map("no_show_grace_minutes")
-  maxConcurrentBookings Int?    @map("max_concurrent_bookings")
-  ratingCount       Int          @default(0) @map("rating_count")
-  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  timezone              String       @default("Africa/Cairo") @db.VarChar(64)
+  acceptingBookings     Boolean      @default(false) @map("accepting_bookings")
+  ratingAverage         Decimal?     @map("rating_average") @db.Decimal(3, 2)
+  pendingHoldMinutes    Int          @default(15) @map("pending_hold_minutes")
+  freeCancelHours       Int?         @map("free_cancel_hours")
+  noShowGraceMinutes    Int?         @map("no_show_grace_minutes")
+  maxConcurrentBookings Int?         @map("max_concurrent_bookings")
+  ratingCount           Int          @default(0) @map("rating_count")
+  createdAt             DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  business      Business                @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  workingHours  BranchWorkingHours[]
-  holidays      BranchHoliday[]
-  categories    BranchCategory[]
-  services      Service[]
-  employees     Employee[]
-  bookings      Booking[]
-  slots         AppointmentSlot[]
-  queueEntries  QueueEntry[]
-  offers        Offer[]
-  ads           Ad[]
-  reviews       Review[]
-  payments      Payment[]
+  business       Business              @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  workingHours   BranchWorkingHours[]
+  holidays       BranchHoliday[]
+  categories     BranchCategory[]
+  services       Service[]
+  employees      Employee[]
+  bookings       Booking[]
+  slots          AppointmentSlot[]
+  queueEntries   QueueEntry[]
+  offers         Offer[]
+  ads            Ad[]
+  reviews        Review[]
+  payments       Payment[]
   paymentDetails BranchPaymentDetail[]
-  complaints    Complaint[]
-  subscriptions BranchSubscription[]
-  favorites     Favorite[]
-  userRoles     UserRole[]
-  auditLogs     AuditLog[]
+  complaints     Complaint[]
+  subscriptions  BranchSubscription[]
+  favorites      Favorite[]
+  userRoles      UserRole[]
+  auditLogs      AuditLog[]
 
   @@index([businessId])
   @@index([city, area])
@@ -472,12 +493,12 @@ model Branch {
 }
 
 model BranchWorkingHours {
-  id        String   @id @default(uuid()) @db.Uuid
-  branchId  String   @map("branch_id") @db.Uuid
-  weekday   Int
-  opensAt   String   @map("opens_at") @db.VarChar(5)
-  closesAt  String   @map("closes_at") @db.VarChar(5)
-  isClosed  Boolean  @default(false) @map("is_closed")
+  id       String  @id @default(uuid()) @db.Uuid
+  branchId String  @map("branch_id") @db.Uuid
+  weekday  Int
+  opensAt  String  @map("opens_at") @db.VarChar(5)
+  closesAt String  @map("closes_at") @db.VarChar(5)
+  isClosed Boolean @default(false) @map("is_closed")
 
   branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
@@ -486,10 +507,10 @@ model BranchWorkingHours {
 }
 
 model BranchHoliday {
-  id       String @id @default(uuid()) @db.Uuid
-  branchId String @map("branch_id") @db.Uuid
+  id       String   @id @default(uuid()) @db.Uuid
+  branchId String   @map("branch_id") @db.Uuid
   date     DateTime @db.Date
-  reason   String? @db.VarChar(160)
+  reason   String?  @db.VarChar(160)
 
   branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
@@ -508,10 +529,10 @@ model Category {
   isActive  Boolean  @default(true) @map("is_active")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  parent   Category?        @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
-  children Category[]       @relation("CategoryTree")
-  services Service[]
-  branches BranchCategory[]
+  parent     Category?          @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children   Category[]         @relation("CategoryTree")
+  services   Service[]
+  branches   BranchCategory[]
   businesses BusinessCategory[]
 
   @@index([parentId])
@@ -561,28 +582,28 @@ model Service {
   createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  branch    Branch           @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  category  Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  branch    Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  category  Category?         @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   employees EmployeeService[]
   bookings  Booking[]
   slots     AppointmentSlot[]
+  /// Soft delete: a removed service keeps its rows so past bookings still read.
+  deletedAt DateTime?         @map("deleted_at") @db.Timestamptz(6)
 
   @@index([branchId, isActive])
   @@index([businessId])
   @@map("services")
-  /// Soft delete: a removed service keeps its rows so past bookings still read.
-  deletedAt         DateTime?    @map("deleted_at") @db.Timestamptz(6)
 }
 
 model Employee {
-  id               String   @id @default(uuid()) @db.Uuid
-  businessId       String   @map("business_id") @db.Uuid
-  branchId         String   @map("branch_id") @db.Uuid
-  userId           String?  @map("user_id") @db.Uuid
-  titleAr          String?  @map("title_ar") @db.VarChar(80)
-  isActive         Boolean  @default(true) @map("is_active")
-  acceptsBookings  Boolean  @default(true) @map("accepts_bookings")
-  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id              String   @id @default(uuid()) @db.Uuid
+  businessId      String   @map("business_id") @db.Uuid
+  branchId        String   @map("branch_id") @db.Uuid
+  userId          String?  @map("user_id") @db.Uuid
+  titleAr         String?  @map("title_ar") @db.VarChar(80)
+  isActive        Boolean  @default(true) @map("is_active")
+  acceptsBookings Boolean  @default(true) @map("accepts_bookings")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   branch   Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
   user     User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
@@ -611,42 +632,42 @@ model EmployeeService {
 
 model Booking {
   appointmentReminders AppointmentReminder[]
-  id              String        @id @default(uuid()) @db.Uuid
-  businessId      String        @map("business_id") @db.Uuid
-  branchId        String        @map("branch_id") @db.Uuid
-  customerUserId  String        @map("customer_user_id") @db.Uuid
-  serviceId       String        @map("service_id") @db.Uuid
-  employeeId      String?       @map("employee_id") @db.Uuid
-  type            BookingType
-  status          BookingStatus @default(pending)
-  scheduledAt     DateTime?     @map("scheduled_at") @db.Timestamptz(6)
-  slotId          String?       @map("slot_id") @db.Uuid
-  priceSnapshot   Decimal?      @map("price_snapshot") @db.Decimal(10, 2)
-  depositAmount   Decimal?      @map("deposit_amount") @db.Decimal(10, 2)
-  depositStatus   DepositStatus @default(not_required) @map("deposit_status")
-  depositClaimedAt DateTime?    @map("deposit_claimed_at") @db.Timestamptz(6)
-  depositReceivedAt DateTime?   @map("deposit_received_at") @db.Timestamptz(6)
-  depositReceivedBy String?     @map("deposit_received_by") @db.Uuid
-  policySnapshot  Json?         @map("policy_snapshot")
-  idempotencyKey  String?       @map("idempotency_key") @db.VarChar(80)
-  confirmedAt     DateTime?     @map("confirmed_at") @db.Timestamptz(6)
-  cancelledAt     DateTime?     @map("cancelled_at") @db.Timestamptz(6)
-  cancellationReason String?    @map("cancellation_reason") @db.Text
-  expiresAt       DateTime?     @map("expires_at") @db.Timestamptz(6)
-  notes           String?       @db.Text
-  assignedBy      String?       @map("assigned_by") @db.Uuid
-  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                   String                @id @default(uuid()) @db.Uuid
+  businessId           String                @map("business_id") @db.Uuid
+  branchId             String                @map("branch_id") @db.Uuid
+  customerUserId       String                @map("customer_user_id") @db.Uuid
+  serviceId            String                @map("service_id") @db.Uuid
+  employeeId           String?               @map("employee_id") @db.Uuid
+  type                 BookingType
+  status               BookingStatus         @default(pending)
+  scheduledAt          DateTime?             @map("scheduled_at") @db.Timestamptz(6)
+  slotId               String?               @map("slot_id") @db.Uuid
+  priceSnapshot        Decimal?              @map("price_snapshot") @db.Decimal(10, 2)
+  depositAmount        Decimal?              @map("deposit_amount") @db.Decimal(10, 2)
+  depositStatus        DepositStatus         @default(not_required) @map("deposit_status")
+  depositClaimedAt     DateTime?             @map("deposit_claimed_at") @db.Timestamptz(6)
+  depositReceivedAt    DateTime?             @map("deposit_received_at") @db.Timestamptz(6)
+  depositReceivedBy    String?               @map("deposit_received_by") @db.Uuid
+  policySnapshot       Json?                 @map("policy_snapshot")
+  idempotencyKey       String?               @map("idempotency_key") @db.VarChar(80)
+  confirmedAt          DateTime?             @map("confirmed_at") @db.Timestamptz(6)
+  cancelledAt          DateTime?             @map("cancelled_at") @db.Timestamptz(6)
+  cancellationReason   String?               @map("cancellation_reason") @db.Text
+  expiresAt            DateTime?             @map("expires_at") @db.Timestamptz(6)
+  notes                String?               @db.Text
+  assignedBy           String?               @map("assigned_by") @db.Uuid
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  branch   Branch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  customer User            @relation(fields: [customerUserId], references: [id], onDelete: Restrict)
-  service  Service         @relation(fields: [serviceId], references: [id], onDelete: Restrict)
-  employee Employee?       @relation(fields: [employeeId], references: [id], onDelete: SetNull)
-  slot     AppointmentSlot? @relation(fields: [slotId], references: [id], onDelete: SetNull)
+  branch     Branch           @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  customer   User             @relation(fields: [customerUserId], references: [id], onDelete: Restrict)
+  service    Service          @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  employee   Employee?        @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  slot       AppointmentSlot? @relation(fields: [slotId], references: [id], onDelete: SetNull)
   queueEntry QueueEntry?
-  events   BookingEvent[]
-  payments Payment[]
-  review   Review?
+  events     BookingEvent[]
+  payments   Payment[]
+  review     Review?
 
   @@index([branchId, status, scheduledAt])
   @@index([customerUserId])
@@ -723,13 +744,13 @@ model QueueEntry {
 }
 
 model BookingEvent {
-  id          String        @id @default(uuid()) @db.Uuid
-  bookingId   String        @map("booking_id") @db.Uuid
+  id          String         @id @default(uuid()) @db.Uuid
+  bookingId   String         @map("booking_id") @db.Uuid
   fromStatus  BookingStatus? @map("from_status")
-  toStatus    BookingStatus @map("to_status")
-  actorUserId String?       @map("actor_user_id") @db.Uuid
-  reason      String?       @db.Text
-  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  toStatus    BookingStatus  @map("to_status")
+  actorUserId String?        @map("actor_user_id") @db.Uuid
+  reason      String?        @db.Text
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
 
   booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   actor   User?   @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
@@ -764,21 +785,21 @@ model Payment {
 /// One subscription per business (not per branch): the business is what the
 /// owner pays for. status uses the same vocabulary as branch subscriptions.
 model BusinessSubscription {
-  id                  String             @id @default(uuid()) @db.Uuid
-  businessId          String             @map("business_id") @db.Uuid
-  planId              String             @map("plan_id") @db.Uuid
-  status              SubscriptionStatus @default(trialing)
-  trialEndsAt         DateTime?          @map("trial_ends_at") @db.Timestamptz(6)
-  startedAt           DateTime?          @map("started_at") @db.Timestamptz(6)
-  endsAt              DateTime?          @map("ends_at") @db.Timestamptz(6)
-  priceLockedEgp      Decimal?           @map("price_locked_egp") @db.Decimal(10, 2)
-  activatedAt         DateTime?          @map("activated_at") @db.Timestamptz(6)
-  activatedBy         String?            @map("activated_by") @db.Uuid
-  paymentRoute        PaymentRoute?      @map("payment_route")
-  paymentReference    String?            @map("payment_reference") @db.VarChar(120)
-  note                String?            @db.Text
-  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id               String             @id @default(uuid()) @db.Uuid
+  businessId       String             @map("business_id") @db.Uuid
+  planId           String             @map("plan_id") @db.Uuid
+  status           SubscriptionStatus @default(trialing)
+  trialEndsAt      DateTime?          @map("trial_ends_at") @db.Timestamptz(6)
+  startedAt        DateTime?          @map("started_at") @db.Timestamptz(6)
+  endsAt           DateTime?          @map("ends_at") @db.Timestamptz(6)
+  priceLockedEgp   Decimal?           @map("price_locked_egp") @db.Decimal(10, 2)
+  activatedAt      DateTime?          @map("activated_at") @db.Timestamptz(6)
+  activatedBy      String?            @map("activated_by") @db.Uuid
+  paymentRoute     PaymentRoute?      @map("payment_route")
+  paymentReference String?            @map("payment_reference") @db.VarChar(120)
+  note             String?            @db.Text
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   business Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
   plan     SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
@@ -789,22 +810,22 @@ model BusinessSubscription {
 }
 
 model SubscriptionPlan {
-  id             String   @id @default(uuid()) @db.Uuid
-  code           String   @unique @db.VarChar(40)
-  nameAr         String   @map("name_ar") @db.VarChar(80)
-  durationMonths Int      @map("duration_months")
-  priceEgp       Decimal  @map("price_egp") @db.Decimal(10, 2)
-  isLaunchOffer  Boolean  @default(false) @map("is_launch_offer")
-  launchPriceEgp Decimal? @map("launch_price_egp") @db.Decimal(10, 2)
+  id             String    @id @default(uuid()) @db.Uuid
+  code           String    @unique @db.VarChar(40)
+  nameAr         String    @map("name_ar") @db.VarChar(80)
+  durationMonths Int       @map("duration_months")
+  priceEgp       Decimal   @map("price_egp") @db.Decimal(10, 2)
+  isLaunchOffer  Boolean   @default(false) @map("is_launch_offer")
+  launchPriceEgp Decimal?  @map("launch_price_egp") @db.Decimal(10, 2)
   /// The launch discount is a window: it applies while this is null (open) or in
   /// the future. Once it passes, every surface charges the full price again.
   launchEndsAt   DateTime? @map("launch_ends_at") @db.Timestamptz(6)
-  isActive       Boolean  @default(true) @map("is_active")
+  isActive       Boolean   @default(true) @map("is_active")
   effectiveFrom  DateTime? @map("effective_from") @db.Timestamptz(6)
   effectiveTo    DateTime? @map("effective_to") @db.Timestamptz(6)
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  subscriptions BranchSubscription[]
+  subscriptions         BranchSubscription[]
   businessSubscriptions BusinessSubscription[]
 
   @@map("subscription_plans")
@@ -824,8 +845,8 @@ model BranchSubscription {
   createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  branch       Branch                  @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  plan         SubscriptionPlan        @relation(fields: [planId], references: [id], onDelete: Restrict)
+  branch       Branch                    @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  plan         SubscriptionPlan          @relation(fields: [planId], references: [id], onDelete: Restrict)
   transactions SubscriptionTransaction[]
   redemption   LaunchOfferRedemption?
 

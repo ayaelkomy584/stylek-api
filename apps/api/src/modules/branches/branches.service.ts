@@ -81,7 +81,15 @@ export class BranchesService {
         take: q.limit,
         skip: q.offset,
         include: {
-          business: { select: { id: true, nameAr: true, status: true, avatarUpdatedAt: true } },
+          business: {
+            select: {
+              id: true,
+              nameAr: true,
+              status: true,
+              avatarUpdatedAt: true,
+              photos: { select: { id: true, position: true }, orderBy: { position: 'asc' } },
+            },
+          },
           categories: { include: { category: { select: { code: true, nameAr: true } } } },
         },
       }),
@@ -96,6 +104,11 @@ export class BranchesService {
               nameAr: business.nameAr,
               status: business.status,
               avatarUrl: business.avatarUpdatedAt ? `/api/businesses/${business.id}/avatar` : null,
+              photos: (business.photos ?? []).map((photo) => ({
+                id: photo.id,
+                position: photo.position,
+                url: `/api/businesses/${business.id}/photos/${photo.id}`,
+              })),
             }
           : null,
       })),
