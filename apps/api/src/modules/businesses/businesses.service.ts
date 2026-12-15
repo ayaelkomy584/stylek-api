@@ -115,11 +115,17 @@ export class BusinessesService {
           ? [ACTIVITY_TO_CATEGORY[dto.activityType]].filter(Boolean)
           : [];
       const chosen = await this.resolveCategories(tx, requested);
-      if (chosen.length) {
-        await tx.businessCategory.createMany({
-          data: chosen.map((c) => ({ businessId: business.id, categoryId: c.id })),
+      // A business always works in at least one category: it is how customers
+      // find it, and a business in none would be invisible in every list.
+      if (!chosen.length) {
+        throw new BadRequestException({
+          code: 'CATEGORY_REQUIRED',
+          message: 'Pick at least one category for the business',
         });
       }
+      await tx.businessCategory.createMany({
+        data: chosen.map((c) => ({ businessId: business.id, categoryId: c.id })),
+      });
 
       const ownerRole = await tx.role.findUnique({ where: { code: 'business_owner' } });
       if (!ownerRole) throw new Error('role catalog missing: business_owner');
@@ -271,10 +277,15 @@ export class BusinessesService {
       // A set that is sent replaces the old one; a set that is not sent leaves it alone.
       if (categoryCodes) {
         const chosen = await this.resolveCategories(tx, [...new Set(categoryCodes)]);
-        await tx.businessCategory.deleteMany({ where: { businessId: id } });
-        if (chosen.length) {
-          await tx.businessCategory.createMany({ data: chosen.map((c) => ({ businessId: id, categoryId: c.id })) });
+        // Never leave a business with no category: the set is replaced, not emptied.
+        if (!chosen.length) {
+          throw new BadRequestException({
+            code: 'CATEGORY_REQUIRED',
+            message: 'Pick at least one category for the business',
+          });
         }
+        await tx.businessCategory.deleteMany({ where: { businessId: id } });
+        await tx.businessCategory.createMany({ data: chosen.map((c) => ({ businessId: id, categoryId: c.id })) });
       }
       await this.audit.log(tx, {
         actorUserId: actorId,
