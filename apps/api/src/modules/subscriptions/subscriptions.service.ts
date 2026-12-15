@@ -38,6 +38,18 @@ export const REMINDER_TEXT: Record<string, { subject: string; body: string } | u
 /** The one call to action, used by the mail button and the in-app banner alike. */
 export const REMINDER_ACTION_LABEL = 'جدد الاشتراك';
 
+/** One price rule for the public quote and the business activation that locks it. */
+function payableBusinessPlanPrice(
+  plan: { priceEgp: Prisma.Decimal; launchPriceEgp: Prisma.Decimal | null; launchEndsAt: Date | null },
+  now: Date,
+) {
+  const launch = plan.launchPriceEgp;
+  if (launch !== null && (plan.launchEndsAt === null || plan.launchEndsAt.getTime() > now.getTime())) {
+    return { amount: launch, launchWindowOpen: true };
+  }
+  return { amount: plan.priceEgp, launchWindowOpen: false };
+}
+
 @Injectable()
 export class SubscriptionsService {
   /**
@@ -76,13 +88,8 @@ export class SubscriptionsService {
       const price = Number(plan.priceEgp);
       const months = plan.durationMonths;
       const launch = plan.launchPriceEgp == null ? null : Number(plan.launchPriceEgp);
-      // The launch discount is a window, not a flag: it applies while the plan
-      // has a launch price and the window has no end yet or has not passed.
-      const launchWindowOpen = launch != null && (plan.launchEndsAt == null || plan.launchEndsAt.getTime() > now.getTime());
-      // What a customer pays today is the payable price. Every per-month figure
-      // the app shows is derived from that, never from the full price, so the
-      // two never disagree.
-      const payable = launchWindowOpen && launch != null ? launch : price;
+      const { amount, launchWindowOpen } = payableBusinessPlanPrice(plan, now);
+      const payable = Number(amount);
       return {
         code: plan.code,
         nameAr: plan.nameAr,
@@ -302,6 +309,7 @@ export class SubscriptionsService {
     if (!business) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Unknown business' });
 
     const now = new Date();
+    const { amount: priceLockedEgp } = payableBusinessPlanPrice(plan, now);
     const current = await this.prisma.businessSubscription.findFirst({ where: { businessId }, orderBy: { createdAt: 'desc' } });
     // Paying early extends the period rather than throwing the remaining days away:
     // the new period starts from whichever is later, now or the date already paid to.
@@ -317,7 +325,7 @@ export class SubscriptionsService {
               status: 'active',
               startedAt: now,
               endsAt,
-              priceLockedEgp: plan.priceEgp,
+              priceLockedEgp,
               activatedAt: now,
               activatedBy: actorId,
               paymentRoute: dto.paymentRoute,
@@ -332,7 +340,7 @@ export class SubscriptionsService {
               status: 'active',
               startedAt: now,
               endsAt,
-              priceLockedEgp: plan.priceEgp,
+              priceLockedEgp,
               activatedAt: now,
               activatedBy: actorId,
               paymentRoute: dto.paymentRoute,
@@ -348,6 +356,7 @@ export class SubscriptionsService {
         businessId,
         after: {
           planCode: plan.code,
+          priceLockedEgp: Number(priceLockedEgp),
           status: saved.status,
           endsAt: saved.endsAt,
           paymentRoute: dto.paymentRoute,
@@ -362,6 +371,7 @@ export class SubscriptionsService {
       status: row.status,
       planCode: plan.code,
       startedAt: row.startedAt,
+      priceLockedEgp: Number(priceLockedEgp),
       endsAt: row.endsAt,
       paymentRoute: row.paymentRoute,
       paymentReference: row.paymentReference,

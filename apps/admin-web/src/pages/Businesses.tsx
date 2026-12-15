@@ -183,7 +183,7 @@ export default function BusinessesPage() {
                             <select value={form.planCode} onChange={(e) => setForm({ ...form, planCode: e.target.value })}>
                               {plans.map((p) => (
                                 <option key={p.code} value={p.code}>
-                                  {p.nameAr} · {p.monthlyEquivalentEgp} ج/شهر{p.isBestValue ? ' (الأفضل)' : ''}
+                                  {p.nameAr} · {p.payableMonthlyEquivalentEgp} ج/شهر{p.isBestValue ? ' (الأفضل)' : ''}
                                 </option>
                               ))}
                             </select>

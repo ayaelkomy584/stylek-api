@@ -76,7 +76,12 @@ export default function AdsPage() {
     if (!row) return;
     const startsAt = toIso(row.start, 'start');
     const endsAt = toIso(row.end, 'end');
-    if (startsAt && endsAt && new Date(endsAt).getTime() <= new Date(startsAt).getTime()) {
+    if (!startsAt || !endsAt) {
+      setDone(null);
+      setError(errorText(new Error('VALIDATION_FAILED')));
+      return;
+    }
+    if (new Date(endsAt).getTime() <= new Date(startsAt).getTime()) {
       setError('تاريخ النهاية لازم يكون بعد تاريخ البداية.');
       return;
     }
@@ -84,7 +89,6 @@ export default function AdsPage() {
     setError(null);
     setDone(null);
     try {
-      if (!startsAt || !endsAt) return;
       await api.updateAd(id, {
         titleAr: row.title,
         bodyAr: row.body || null,
@@ -106,7 +110,12 @@ export default function AdsPage() {
   const create = async () => {
     const startsAt = toIso(fresh.start, 'start');
     const endsAt = toIso(fresh.end, 'end');
-    if (startsAt && endsAt && new Date(endsAt).getTime() <= new Date(startsAt).getTime()) {
+    if (!startsAt || !endsAt) {
+      setDone(null);
+      setError(errorText(new Error('VALIDATION_FAILED')));
+      return;
+    }
+    if (new Date(endsAt).getTime() <= new Date(startsAt).getTime()) {
       setError('تاريخ النهاية لازم يكون بعد تاريخ البداية.');
       return;
     }
@@ -114,7 +123,6 @@ export default function AdsPage() {
     setError(null);
     setDone(null);
     try {
-      if (!startsAt || !endsAt) return;
       const created = await api.createAd({
         titleAr: fresh.title,
         bodyAr: fresh.body || null,

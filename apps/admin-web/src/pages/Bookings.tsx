@@ -39,15 +39,21 @@ export default function BookingsPage({ focus, onFocusDone }: { focus: { bookingI
   const [queue, setQueue] = useState<{ entries: QueueRow[]; waiting: number; estimatedWaitMinutes: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const writePending = useRef(false);
+  const queueRead = useRef(0);
 
   const load = async (id: string) => {
     if (!id) return;
+    const read = ++queueRead.current;
+    setQueue(null);
     try {
       const [bookings, q] = await Promise.all([listBookings(id), listQueue(id)]);
+      if (read !== queueRead.current) return;
       setRows(bookings);
       setQueue(q);
     } catch (e) {
-      setError(errorText(e));
+      if (read === queueRead.current) setError(errorText(e));
     }
   };
 
@@ -74,6 +80,9 @@ export default function BookingsPage({ focus, onFocusDone }: { focus: { bookingI
   }, [branchId]);
 
   const act = async (bookingId: string, action: 'confirm' | 'reject' | 'approaching' | 'start' | 'complete' | 'no-show') => {
+    if (writePending.current) return;
+    writePending.current = true;
+    setBusy(true);
     setError(null);
     setNotice(null);
     try {
@@ -82,16 +91,28 @@ export default function BookingsPage({ focus, onFocusDone }: { focus: { bookingI
       await load(branchId);
     } catch (e) {
       setError(errorText(e));
+    } finally {
+      writePending.current = false;
+      setBusy(false);
     }
   };
 
   const next = async () => {
+    if (!branchId || !queue?.waiting || writePending.current) return;
+    writePending.current = true;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
     try {
       const res = (await callNext(branchId)) as { ticketNumber: number };
       setNotice(`تم نداء رقم ${res.ticketNumber}`);
       await load(branchId);
     } catch (e) {
+      await load(branchId);
       setError(errorText(e));
+    } finally {
+      writePending.current = false;
+      setBusy(false);
     }
   };
 
@@ -106,11 +127,18 @@ export default function BookingsPage({ focus, onFocusDone }: { focus: { bookingI
         <div className="row">
           <div>
             <label>الفرع</label>
-            <select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
+            <select value={branchId} disabled={busy} onChange={(e) => {
+              ++queueRead.current;
+              setRows([]);
+              setQueue(null);
+              setError(null);
+              setNotice(null);
+              setBranchId(e.target.value);
+            }}>
               {branches.map((b) => <option key={b.id} value={b.id}>{b.nameAr}</option>)}
             </select>
           </div>
-          <button className="btn ghost" onClick={() => load(branchId)}>تحديث</button>
+          <button className="btn ghost" disabled={busy} onClick={() => load(branchId)}>تحديث</button>
           {queue && <span className="hint">في الانتظار: {queue.waiting} • الوقت المتوقع: {queue.estimatedWaitMinutes} دقيقة (تقدير)</span>}
         </div>
       </div>
@@ -118,7 +146,7 @@ export default function BookingsPage({ focus, onFocusDone }: { focus: { bookingI
       <div className="card">
         <h3 style={{ marginTop: 0, color: '#12305c' }}>قائمة الانتظار اليوم</h3>
         <div className="row" style={{ marginBottom: 10 }}>
-          <button className="btn" onClick={next}>نادِ التالي</button>
+          <button className="btn" disabled={busy || !queue?.waiting} onClick={next}>نادِ التالي</button>
         </div>
         <table>
           <thead><tr><th>الرقم</th><th>الخدمة</th><th>الموظف</th><th>الحالة</th></tr></thead>
@@ -155,7 +183,7 @@ export default function BookingsPage({ focus, onFocusDone }: { focus: { bookingI
                 <td>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     {(ACTIONS[b.status] ?? []).map((a) => (
-                      <button key={a.action} className="badge gold" style={{ border: 0 }} onClick={() => act(b.id, a.action)}>{a.label}</button>
+                      <button key={a.action} className="badge gold" style={{ border: 0 }} disabled={busy || !queue} onClick={() => act(b.id, a.action)}>{a.label}</button>
                     ))}
                   </div>
                 </td>

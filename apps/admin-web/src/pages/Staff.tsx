@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, grantStaff, listStaff, revokeStaff, type Branch, type Business, type StaffRow, errorText } from '../lib/api';
 
 const ROLES = [
@@ -18,12 +18,15 @@ export default function StaffPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const staffRead = useRef(0);
   const loadStaff = async (id: string) => {
     if (!id) return;
+    const read = ++staffRead.current;
     try {
-      setRows(await listStaff(id));
+      const staff = await listStaff(id);
+      if (read === staffRead.current) setRows(staff);
     } catch (e) {
-      setError(errorText(e));
+      if (read === staffRead.current) setError(errorText(e));
     }
   };
 
@@ -42,6 +45,10 @@ export default function StaffPage() {
   const submit = async () => {
     setError(null);
     setNotice(null);
+    if ((roleCode === 'branch_manager' || roleCode === 'employee') && !branchId) {
+      setError(errorText(new Error('BRANCH_REQUIRED')));
+      return;
+    }
     try {
       await grantStaff(businessId, {
         phone,
@@ -80,7 +87,14 @@ export default function StaffPage() {
         <div className="row">
           <div>
             <label>النشاط</label>
-            <select value={businessId} onChange={(e) => setBusinessId(e.target.value)}>
+            <select value={businessId} onChange={(e) => {
+              ++staffRead.current;
+              setBusinessId(e.target.value);
+              setBranchId('');
+              setRows([]);
+              setError(null);
+              setNotice(null);
+            }}>
               {businesses.map((b) => <option key={b.id} value={b.id}>{b.nameAr}</option>)}
             </select>
           </div>
