@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/l10n/ar.dart';
 import '../../shared/branch_tile.dart';
-import '../business/branch_page.dart';
+import '../subscriptions/plans_gate.dart';
+import '../../core/api/api_error.dart';
+import '../../shared/error_view.dart';
+import '../../shared/warming_view.dart';
+import '../../core/theme/app_theme.dart';
 
 class DiscoverPage extends ConsumerStatefulWidget {
   const DiscoverPage({super.key});
@@ -14,7 +19,7 @@ class DiscoverPage extends ConsumerStatefulWidget {
 }
 
 class _DiscoverPageState extends ConsumerState<DiscoverPage> {
-  final _search = TextEditingController();
+  final _query = TextEditingController();
   List<dynamic> _results = const [];
   List<dynamic> _categories = const [];
   String? _category;
@@ -27,12 +32,28 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
   void initState() {
     super.initState();
     _loadCategories();
-    _search();
+    _runSearch();
+  }
+
+  bool _appliedEntryCategory = false;
+
+  /// A category chip on home opens this screen with ?category=code, so the list
+  /// arrives already filtered and the search field still works on top of it.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_appliedEntryCategory) return;
+    _appliedEntryCategory = true;
+    final entry = GoRouterState.of(context).uri.queryParameters['category'];
+    if (entry != null && entry.isNotEmpty) {
+      _category = entry;
+      _runSearch();
+    }
   }
 
   @override
   void dispose() {
-    _search.dispose();
+    _query.dispose();
     super.dispose();
   }
 
@@ -43,14 +64,14 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
     } catch (_) {}
   }
 
-  Future<void> _search() async {
+  Future<void> _runSearch() async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final res = await ref.read(apiClientProvider).publicBranches(
-            q: _search.text.trim(),
+            q: _query.text.trim(),
             category: _category,
             sort: _sort,
             acceptingNow: _availableNow ? true : null,
@@ -58,7 +79,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
           );
       if (mounted) setState(() => _results = (res['data'] as List<dynamic>?) ?? const []);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = arabicError(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -73,45 +94,47 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
             child: TextField(
-              controller: _search,
+              controller: _query,
               textInputAction: TextInputAction.search,
-              onSubmitted: (_) => _search(),
+              onSubmitted: (_) => _runSearch(),
               decoration: InputDecoration(
                 hintText: Ar.searchHint,
                 prefixIcon: const Icon(Icons.search),
-                suffixIcon: IconButton(icon: const Icon(Icons.arrow_back), onPressed: _search),
+                // A back arrow here read as "go forward" in an RTL field; a clear
+                // button says what it does.
+                suffixIcon: IconButton(
+                  tooltip: 'مسح البحث',
+                  icon: const Icon(Icons.close),
+                  onPressed: () {
+                    _query.clear();
+                    _runSearch();
+                  },
+                ),
               ),
             ),
           ),
-          SizedBox(
-            height: 44,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+          // Four equal chips on one row at 390 wide. The old horizontal list
+          // clipped «ميكب أرتيست» at the edge and the selected chip grew wider
+          // than the others; selection is colour only now, and the label scales
+          // down inside its box instead of being cut.
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(
               children: [
-                for (final category in _categories)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: ChoiceChip(
-                      label: Text('${(category as Map<String, dynamic>)['nameAr']}'),
-                      selected: _category == category['code'],
-                      onSelected: (selected) {
-                        setState(() => _category = selected ? category['code'] as String : null);
-                        _search();
+                for (var i = 0; i < _categories.take(4).length; i++) ...[
+                  if (i > 0) const SizedBox(width: 6),
+                  Expanded(
+                    child: _CategoryChip(
+                      label: '${(_categories[i] as Map<String, dynamic>)['nameAr']}',
+                      selected: _category == (_categories[i] as Map<String, dynamic>)['code'],
+                      onTap: () {
+                        final code = (_categories[i] as Map<String, dynamic>)['code'] as String?;
+                        setState(() => _category = _category == code ? null : code);
+                        _runSearch();
                       },
                     ),
                   ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: FilterChip(
-                    label: const Text(Ar.availableNow),
-                    selected: _availableNow,
-                    onSelected: (value) {
-                      setState(() => _availableNow = value);
-                      _search();
-                    },
-                  ),
-                ),
+                ],
               ],
             ),
           ),
@@ -131,35 +154,91 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                   ],
                   onChanged: (value) {
                     setState(() => _sort = value ?? 'nearest');
-                    _search();
+                    _runSearch();
                   },
                 ),
                 const Spacer(),
+                // متاح الآن keeps its job, moved next to the sort so the four
+                // category chips can share one row evenly.
+                FilterChip(
+                  label: const Text(Ar.availableNow, style: TextStyle(fontSize: 11)),
+                  selected: _availableNow,
+                  showCheckmark: false,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (value) {
+                    setState(() => _availableNow = value);
+                    _runSearch();
+                  },
+                ),
+                const SizedBox(width: 8),
                 Text('${_results.length} نتيجة', style: Theme.of(context).textTheme.bodySmall),
               ],
             ),
           ),
-          if (_loading) const LinearProgressIndicator(),
-          if (_error != null) Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(_error!, style: const TextStyle(color: Colors.red)),
-          ),
-          Expanded(
-            child: ListView.separated(
-              itemCount: _results.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
-              itemBuilder: (context, index) {
-                final branch = _results[index] as Map<String, dynamic>;
-                return BranchTile(
-                  branch: branch,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => BranchPage(branchId: '${branch['id']}')),
-                  ),
-                );
-              },
+          if (_loading && _results.isNotEmpty) const LinearProgressIndicator(),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: ErrorView(message: _error!, onRetry: _runSearch),
             ),
+          Expanded(
+            child: _loading && _results.isEmpty
+                ? const WarmingView()
+                : ListView.separated(
+                    itemCount: _results.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (context, index) {
+                      final branch = _results[index] as Map<String, dynamic>;
+                      return BranchTile(
+                        branch: branch,
+                        onTap: () => openBranch(context, '${branch['id']}'),
+                      );
+                    },
+                  ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One filter chip: fixed height, fixed width from its Expanded parent, and the
+/// selected state shown by colour only so the row never reflows.
+class _CategoryChip extends StatelessWidget {
+  const _CategoryChip({required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Container(
+        height: 34,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? kGold : kCard,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: selected ? kGold : kTile),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? kPage : kText,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

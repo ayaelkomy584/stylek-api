@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/api/api_error.dart';
+import '../../core/theme/app_theme.dart';
 
 /// Staff and delegated permissions for one business.
 class StaffPage extends ConsumerStatefulWidget {
@@ -39,7 +41,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
       final rows = await ref.read(apiClientProvider).staff(widget.businessId);
       if (mounted) setState(() => _rows = rows);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = arabicError(e));
     }
   }
 
@@ -58,7 +60,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
       _phone.clear();
       await _load();
     } catch (e) {
-      setState(() => _error = '$e');
+      setState(() => _error = arabicError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -69,7 +71,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
       await ref.read(apiClientProvider).revokeStaff(widget.businessId, grantId);
       await _load();
     } catch (e) {
-      setState(() => _error = '$e');
+      setState(() => _error = arabicError(e));
     }
   }
 
@@ -116,7 +118,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
           ),
           if (_error != null) Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: Text(_error!, style: const TextStyle(color: Colors.red)),
+            child: Text(_error!, style: TextStyle(color: kError)),
           ),
           const SizedBox(height: 16),
           ..._rows.map((row) {

@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="حلاقة شعر">
-  <g fill="none" stroke="#092747" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M11 6 L21 22"/><path d="M21 6 L12 20"/>
-  </g>
-  <circle cx="9" cy="24" r="3.2" fill="none" stroke="#C6A15B" stroke-width="2"/>
-  <circle cx="23" cy="24" r="3.2" fill="none" stroke="#C6A15B" stroke-width="2"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="حلاقة">
+  <g transform="scale(1.3333)" fill="none" stroke="#092747" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3" />
+  <path d="M8.12 8.12 12 12" />
+  <path d="M20 4 8.12 15.88" />
+  <circle cx="6" cy="18" r="3" />
+  <path d="M14.8 14.8 20 20" /></g>
 </svg>

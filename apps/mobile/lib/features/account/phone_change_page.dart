@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/l10n/ar.dart';
+import '../../core/theme/app_theme.dart';
 
 class PhoneChangePage extends ConsumerStatefulWidget {
   const PhoneChangePage({super.key});
@@ -88,7 +89,7 @@ class _PhoneChangePageState extends ConsumerState<PhoneChangePage> {
           ],
           if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.red)),
+            Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: kError)),
           ],
         ],
       ),

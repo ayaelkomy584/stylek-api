@@ -1,0 +1,56 @@
+name: keep-api-awake
+
+# Why this exists: the free Render instance puts the service to sleep after
+# about fifteen idle minutes, and the first request after that takes roughly
+# half a minute to answer, which the app shows as a spinner on the first screen
+# a person opens. Ten minutes stays inside that window, and ten rather than five
+# keeps the runs we spend in half.
+#
+# Why it pings /api/auth/config and never /api/health: the database is Neon Free,
+# whose compute suspends after five idle minutes and whose monthly compute
+# allowance is what keeps it answering at all. /api/health runs SELECT 1 to report
+# whether the database is up, so a ping every ten minutes against it would hold
+# Neon awake five minutes at a time and spend that allowance on nothing.
+# /api/auth/config answers from memory and was measured not to touch the database:
+# after five and a half idle minutes it answered in 0.22s while /api/health's
+# first call right behind it took 0.77s to wake Neon and its second took 0.19s.
+# What needs keeping awake is Render, whose wake costs half a minute; Neon's wake
+# costs a few hundred milliseconds, so Neon is left to sleep.
+#
+# A dedicated GET /api/ping exists in the source (src/modules/ping) and does the
+# same job with no database at all, but it is not deployed yet; switch this URL
+# to it once it is, and nothing else here changes.
+#
+# Two GitHub behaviours to know, both from its docs:
+#   - A scheduled run can be delayed under load, so a ten-minute cron will
+#     occasionally slip past Render's fifteen-minute window and the API sleeps
+#     once. That is acceptable: it only means the first open after a long quiet
+#     spell can be slow.
+#   - In a public repository GitHub disables scheduled workflows after 60 days
+#     with no repository activity, silently. If this repo is public, a commit
+#     every couple of months keeps it alive; if that is not guaranteed, check
+#     the Actions tab for a disabled workflow.
+#
+# Nothing here needs a secret: /api/ping is public and answers without a token.
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: keep-api-awake
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Wake Render without waking the database
+        run: |
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 60 https://stylek-api.onrender.com/api/auth/config)
+          echo "ping answered $code"
+          test "$code" = "200"

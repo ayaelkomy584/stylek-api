@@ -1,11 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160" role="img" aria-label="كوافير حريمي">
-  <g fill="none" stroke="#092747" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M80 34 C 100 34 112 50 112 68 C 112 87 100 100 80 100 C 60 100 48 87 48 68 C 48 50 60 34 80 34 Z"/>
-    <path d="M48 62 C 48 30 112 30 112 62"/>
-    <path d="M48 64 C 34 96 40 122 50 142"/>
-    <path d="M112 64 C 126 96 120 122 110 142"/>
+  <circle cx="76" cy="66" r="44" fill="#1B3A5C"/>
+  <circle cx="76" cy="66" r="40" fill="#C6A15B"/>
+  <circle cx="76" cy="66" r="34" fill="#E8EDF3"/>
+  <path fill="#F7F3EA" d="M56 44 C 66 36 88 36 98 46 C 88 42 66 42 56 44 Z"/>
+  <rect x="70" y="106" width="12" height="16" rx="4" fill="#1B3A5C"/>
+  <path fill="#1B3A5C" d="M58 122 L 94 122 L 94 132 L 58 132 Z"/>
+  <rect x="100" y="96" width="40" height="9" rx="4.5" fill="#092747" transform="rotate(-18 120 100)"/>
+  <g fill="#092747">
+    <rect x="104" y="104" width="5" height="18" rx="2.5" transform="rotate(-18 106 113)"/>
+    <rect x="113" y="104" width="5" height="18" rx="2.5" transform="rotate(-18 115 113)"/>
+    <rect x="122" y="104" width="5" height="18" rx="2.5" transform="rotate(-18 124 113)"/>
   </g>
-  <path d="M54 78 C 46 100 48 120 55 136" fill="none" stroke="#C6A15B" stroke-width="3" stroke-linecap="round"/>
-  <path d="M106 78 C 114 100 112 120 105 136" fill="none" stroke="#C6A15B" stroke-width="2.2" stroke-linecap="round"/>
-  <g fill="#092747"><circle cx="68" cy="64" r="2.8"/><circle cx="92" cy="64" r="2.8"/></g>
+  <path fill="#C6A15B" d="M112 130 L 140 130 L 140 140 L 112 140 Z"/>
+  <path fill="#E3CBA0" d="M112 136 L 140 136 L 140 142 L 112 142 Z"/>
 </svg>

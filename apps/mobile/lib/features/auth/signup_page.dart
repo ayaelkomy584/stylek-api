@@ -1,12 +1,26 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/l10n/ar.dart';
+import '../../shared/dates.dart';
+import '../../shared/map_picker.dart';
+import '../../shared/working_hours_editor.dart';
+import '../../core/theme/app_theme.dart';
 
-/// Signup: a phone number, a code on the free channel, and a name.
+/// Signup in one screen: the account type first, then the person's fields in
+/// the order the owner asked for, then the centre's own fields and its first
+/// branch when the account is a business.
+///
+/// The business and its branch go up in one request, because that is how the
+/// API writes them: one transaction, and the address lives on the branch, never
+/// on the business. The ID card is the one thing that cannot ride in that JSON,
+/// so it goes up right after the business exists.
 class SignupPage extends ConsumerStatefulWidget {
   const SignupPage({super.key});
 
@@ -15,93 +29,538 @@ class SignupPage extends ConsumerStatefulWidget {
 }
 
 class _SignupPageState extends ConsumerState<SignupPage> {
+  /// The activity enum the business endpoint accepts, with the same four names
+  /// the customer sees on the home tiles. These codes are not the category
+  /// codes the home uses (makeup vs makeup_artist), so they are written here
+  /// against the endpoint's own list, verified on the running API.
+  static const _activities = {
+    'barber': 'حلاق رجالي',
+    'women_salon': 'كوافير حريمي',
+    'makeup_artist': 'ميكب أرتيست',
+    'care_beauty': 'العناية والتجميل',
+  };
+
+  String _accountType = 'customer'; // customer | business
+  String _gender = 'male'; // male | female
+
+  final _fullName = TextEditingController();
+  final _email = TextEditingController();
   final _phone = TextEditingController();
   final _code = TextEditingController();
-  final _name = TextEditingController();
-  final _email = TextEditingController();
+  final _invite = TextEditingController();
+  DateTime? _birthDate;
+
+  String _activityTypeCode = 'barber';
+
+  final _businessName = TextEditingController();
+  /// The business's own phone, not the owner's: the owner's name and number
+  /// are already the account at the top of this form.
+  final _businessPhone = TextEditingController();
+  final _ownerName = TextEditingController();
+  final _ownerPhone = TextEditingController();
+  final _staffCount = TextEditingController();
+
+  // The first branch: where the customer actually goes, and when it opens.
+  final _branchName = TextEditingController();
+  final _branchPhone = TextEditingController();
+  final _governorate = TextEditingController(text: 'الدقهلية');
+  final _city = TextEditingController(text: 'بلقاس');
+  final _area = TextEditingController();
+  final _branchAddress = TextEditingController();
+  final _hours = WorkingHoursController();
+  double? _businessLat;
+  double? _businessLng;
+
+  XFile? _idCard;
   String? _devCode;
   String? _error;
+  String? _note;
   bool _busy = false;
 
+  /// When the last code request went out. The resend control stays away for a
+  /// minute after it, so a second tap cannot land on top of the first.
+  DateTime? _codeSentAt;
+  Timer? _resendTimer;
+  bool _resending = false;
+
+  @override
+  void dispose() {
+    _resendTimer?.cancel();
+    for (final c in [
+      _fullName,
+      _email,
+      _phone,
+      _code,
+      _invite,
+      _businessName,
+      _businessPhone,
+      _ownerName,
+      _ownerPhone,
+      _staffCount,
+      _branchName,
+      _branchPhone,
+      _governorate,
+      _city,
+      _area,
+      _branchAddress,
+    ]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  String get _phoneE164 {
+    final digits = _phone.text.replaceAll(RegExp(r'[^0-9+]'), '');
+    return digits;
+  }
+
+  String get _businessPhoneE164 {
+    final typed = _businessPhone.text.replaceAll(RegExp(r'[^0-9+]'), '');
+    return typed.isEmpty ? _phoneE164 : typed;
+  }
+
   Future<void> _request() async {
+    if (_email.text.trim().isEmpty) {
+      setState(() => _error = 'الإيميل مطلوب عشان يوصلك كود التحقق.');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
+      _note = null;
     });
     try {
-      final res = await ref.read(apiClientProvider).registerRequest(_phone.text.trim());
-      setState(() => _devCode = res['devCode'] as String?);
+      final res = await ref.read(apiClientProvider).registerRequest(
+            phone: _phoneE164,
+            email: _email.text.trim(),
+            accountType: _accountType,
+          );
+      _startResendWindow();
+      final devCode = res['devCode'] as String?;
+      setState(() {
+        _devCode = devCode;
+        if (devCode != null && devCode.isNotEmpty) {
+          // DEMO_LOGIN build: nothing is sent, so the code comes back and the
+          // field is filled for him. The line below only exists in that case.
+          _code.text = devCode;
+          _note = 'الرمز اتكتب في الخانة تحت.';
+        }
+      });
     } on DioException catch (e) {
-      setState(() => _error = e.error is ApiError ? (e.error as ApiError).message : 'تعذر إرسال الرمز');
+      setState(() => _error = _message(e, 'تعذر إرسال الرمز'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
+  /// Sixty seconds from now the resend control appears. A one-shot timer is
+  /// enough: it only has to wake the screen once to draw the button.
+  void _startResendWindow() {
+    _resendTimer?.cancel();
+    _codeSentAt = DateTime.now();
+    _resendTimer = Timer(const Duration(seconds: 60), () {
+      if (mounted) setState(() {});
+    });
+  }
+
+  bool get _resendAvailable {
+    final sentAt = _codeSentAt;
+    if (sentAt == null) return false;
+    return DateTime.now().difference(sentAt).inSeconds >= 60;
+  }
+
+  /// The same request again for the same phone and email. It never reads the
+  /// answer for a code and never prints one: all he learns is whether it went.
+  Future<void> _resend() async {
+    setState(() => _resending = true);
+    try {
+      await ref.read(apiClientProvider).registerRequest(
+            phone: _phoneE164,
+            email: _email.text.trim(),
+            accountType: _accountType,
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم الإرسال.')));
+      _startResendWindow();
+    } on DioException {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('مش قدرنا نبعت. جرب تاني.')),
+      );
+    } finally {
+      if (mounted) setState(() => _resending = false);
+    }
+  }
+
+  static String _message(DioException e, String fallback) {
+    final code = e.error is ApiError ? (e.error as ApiError).code : '';
+    switch (code) {
+      case 'PHONE_TAKEN':
+        return 'الرقم ده متسجل قبل كده.';
+      case 'EMAIL_TAKEN':
+        return 'الإيميل ده متسجل قبل كده.';
+      case 'OTP_RATE_LIMITED':
+        return 'طلبت رموز كتير في وقت قصير. استنى شوية وجرب تاني.';
+    }
+    return e.error is ApiError ? (e.error as ApiError).message : fallback;
+  }
+
+  /// Everything the business request needs, checked before the account is
+  /// created: a business that fails validation after the account exists would
+  /// leave him signed in with no centre and a form to fill again.
+  String? _businessProblem() {
+    if (_businessName.text.trim().length < 2) return 'اكتب اسم النشاط.';
+    if (_businessPhoneE164.replaceAll('+', '').length < 7) return 'اكتب رقم النشاط.';
+    if (_branchName.text.trim().length < 2) return 'اكتب اسم الفرع.';
+    final branchPhone = _branchPhone.text.trim().isEmpty ? _businessPhoneE164 : _branchPhone.text.trim();
+    if (branchPhone.replaceAll('+', '').length < 7) return 'اكتب رقم الفرع.';
+    if (_branchAddress.text.trim().length < 5) return 'اكتب عنوان الفرع.';
+    if (_city.text.trim().isEmpty) return 'اكتب المدينة.';
+    final badDay = _hours.firstBadDay();
+    if (badDay != null) return 'مواعيد يوم $badDay مش مظبوطة.';
+    return null;
+  }
+
   Future<void> _verify() async {
+    if (_birthDate == null) {
+      setState(() => _error = 'اختار تاريخ الميلاد.');
+      return;
+    }
+    if (_accountType == 'business') {
+      final problem = _businessProblem();
+      if (problem != null) {
+        setState(() => _error = problem);
+        return;
+      }
+    }
+    final parts = _fullName.text.trim().split(RegExp(r'\s+'));
+    final firstName = parts.isNotEmpty ? parts.first : '';
+    final lastName = parts.length > 1 ? parts.sublist(1).join(' ') : '';
+    if (firstName.isEmpty) {
+      setState(() => _error = 'اكتب الاسم واللقب.');
+      return;
+    }
+    final birth = '${_birthDate!.year.toString().padLeft(4, '0')}-'
+        '${_birthDate!.month.toString().padLeft(2, '0')}-'
+        '${_birthDate!.day.toString().padLeft(2, '0')}';
     setState(() {
       _busy = true;
       _error = null;
+      _note = null;
     });
     try {
       await ref.read(apiClientProvider).registerVerify(
-            phone: _phone.text.trim(),
+            phone: _phoneE164,
             code: _code.text.trim(),
-            fullName: _name.text.trim(),
-            email: _email.text.trim(),
+            firstName: firstName,
+            lastName: lastName,
+            gender: _gender,
+            dateOfBirth: birth,
+            inviteCode: _invite.text.trim(),
           );
+      if (_accountType == 'business') {
+        await _createBusiness();
+      }
       if (mounted) context.go('/');
     } on DioException catch (e) {
-      setState(() => _error = e.error is ApiError ? (e.error as ApiError).message : 'تعذر إنشاء الحساب');
+      setState(() => _error = _message(e, 'تعذر إنشاء الحساب'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Runs right after the account exists: the business and its first branch go
+  /// up in one request, then the ID card, which cannot travel in that JSON.
+  Future<void> _createBusiness() async {
+    final api = ref.read(apiClientProvider);
+    final staff = int.tryParse(_staffCount.text.replaceAll(RegExp(r'[^0-9]'), ''));
+    final ownerName = _ownerName.text.trim().isEmpty ? _fullName.text.trim() : _ownerName.text.trim();
+    final ownerPhone = _ownerPhone.text.trim().isEmpty ? _phoneE164 : _ownerPhone.text.trim();
+    final branchPhone = _branchPhone.text.trim().isEmpty ? _businessPhoneE164 : _branchPhone.text.trim();
+    final business = await api.createBusiness(
+      nameAr: _businessName.text.trim(),
+      phone: _businessPhoneE164,
+      activityType: _activityTypeCode,
+      ownerName: ownerName,
+      ownerPhone: ownerPhone,
+      staffCount: staff,
+      branches: [
+        {
+          'nameAr': _branchName.text.trim(),
+          'phone': branchPhone,
+          'governorate': _governorate.text.trim(),
+          'city': _city.text.trim(),
+          'area': _area.text.trim(),
+          'addressLine': _branchAddress.text.trim(),
+          if (_businessLat != null && _businessLng != null) 'lat': _businessLat,
+          if (_businessLat != null && _businessLng != null) 'lng': _businessLng,
+          'workingHours': _hours.toJson(),
+        },
+      ],
+    );
+    final businessId = '${business['id']}';
+    if (_idCard != null && businessId.isNotEmpty) {
+      final bytes = await _idCard!.readAsBytes();
+      final mime = _idCard!.mimeType ?? _mimeFromName(_idCard!.name);
+      await api.uploadIdCard(businessId, bytes, mime);
+    }
+  }
+
+  static String _mimeFromName(String name) {
+    final lower = name.toLowerCase();
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    return 'image/jpeg';
+  }
+
+  Future<void> _pickBusinessOnMap() async {
+    final point = await Navigator.of(context).push<({double lat, double lng})>(
+      MaterialPageRoute(builder: (_) => MapPickerPage(initialLat: _businessLat, initialLng: _businessLng)),
+    );
+    if (point == null || !mounted) return;
+    setState(() {
+      _businessLat = point.lat;
+      _businessLng = point.lng;
+    });
+  }
+
+  Future<void> _pickIdCard() async {
+    final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 2400);
+    if (picked == null) return;
+    final bytes = await picked.readAsBytes();
+    if (bytes.length > 5 * 1024 * 1024) {
+      setState(() => _error = 'الصورة أكبر من 5 ميجا. اختار صورة أصغر.');
+      return;
+    }
+    setState(() {
+      _idCard = picked;
+      _error = null;
+    });
+  }
+
+  Future<void> _pickBirthDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _birthDate ?? DateTime(now.year - 20, now.month, now.day),
+      firstDate: DateTime(1940),
+      lastDate: DateTime(now.year - 6, now.month, now.day),
+    );
+    if (picked != null) setState(() => _birthDate = picked);
+  }
+
+  Widget _label(String text, {bool optional = false}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6, top: 14),
+      child: Row(
+        children: [
+          Text(text, style: TextStyle(fontSize: 13, color: kMuted)),
+          if (optional) ...[
+            const SizedBox(width: 6),
+            Text('اختياري', style: TextStyle(fontSize: 11, color: kMutedFaint)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _field(TextEditingController controller, String label,
+      {TextInputType? keyboard, bool ltr = false, bool optional = false, int lines = 1}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _label(label, optional: optional),
+        TextField(
+          controller: controller,
+          keyboardType: keyboard,
+          maxLines: lines,
+          textDirection: ltr ? TextDirection.ltr : null,
+          decoration: const InputDecoration(),
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final isBusiness = _accountType == 'business';
     return Scaffold(
       appBar: AppBar(title: const Text('حساب جديد')),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
         children: [
-          TextField(
-            controller: _phone,
-            keyboardType: TextInputType.phone,
-            textDirection: TextDirection.ltr,
-            decoration: const InputDecoration(labelText: Ar.phone),
+          // Account type first: everything below depends on it.
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'customer', label: Text('عميل')),
+              ButtonSegment(value: 'business', label: Text('مركز')),
+            ],
+            selected: {_accountType},
+            onSelectionChanged: (value) => setState(() => _accountType = value.first),
           ),
+          _field(_fullName, 'الاسم واللقب'),
+          _label('النوع'),
+          Row(
+            children: [
+              Expanded(
+                child: ChoiceChip(
+                  label: const Text('رجل'),
+                  selected: _gender == 'male',
+                  onSelected: (_) => setState(() => _gender = 'male'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ChoiceChip(
+                  label: const Text('امرأة'),
+                  selected: _gender == 'female',
+                  onSelected: (_) => setState(() => _gender = 'female'),
+                ),
+              ),
+            ],
+          ),
+          _label('تاريخ الميلاد'),
+          // The icon and the placeholder sit together against the field's start
+          // edge, the way a placeholder sits inside a text field. Centring them
+          // left the calendar at one side of an empty field and the words at the
+          // other, which read as two unrelated things.
+          OutlinedButton(
+            onPressed: _pickBirthDate,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.calendar_today_outlined, size: 18, color: _birthDate == null ? kMuted : kGold),
+                const SizedBox(width: 8),
+                Text(
+                  _birthDate == null
+                      ? 'يوم/شهر/سنة'
+                      : ddMmYyyy('${_birthDate!.year.toString().padLeft(4, '0')}-'
+                          '${_birthDate!.month.toString().padLeft(2, '0')}-'
+                          '${_birthDate!.day.toString().padLeft(2, '0')}'),
+                  style: TextStyle(color: _birthDate == null ? kMutedFaint : kText),
+                ),
+              ],
+            ),
+          ),
+          _field(_email, 'الإيميل', keyboard: TextInputType.emailAddress, ltr: true),
+          _field(_phone, 'رقم التليفون', keyboard: TextInputType.phone, ltr: true),
           const SizedBox(height: 10),
-          FilledButton(onPressed: _busy ? null : _request, child: const Text(Ar.sendCode)),
+          // Outlined, never filled: the one filled button on this form is the
+          // one that creates the account, at the bottom.
+          OutlinedButton(
+            onPressed: _busy ? null : _request,
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+            child: const Text(Ar.sendCode),
+          ),
           if (_devCode != null) ...[
             const SizedBox(height: 8),
             Text('${Ar.devCode}: $_devCode', textAlign: TextAlign.center),
           ],
-          const SizedBox(height: 16),
-          TextField(
-            controller: _code,
-            keyboardType: TextInputType.number,
-            textDirection: TextDirection.ltr,
-            decoration: const InputDecoration(labelText: Ar.code),
-          ),
-          const SizedBox(height: 10),
-          TextField(controller: _name, decoration: const InputDecoration(labelText: 'الاسم')),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _email,
-            keyboardType: TextInputType.emailAddress,
-            textDirection: TextDirection.ltr,
-            decoration: const InputDecoration(labelText: 'البريد الإلكتروني (اختياري)'),
-          ),
-          const SizedBox(height: 14),
-          OutlinedButton(
+          _field(_code, 'كود التحقق', keyboard: TextInputType.number, ltr: true),
+          if (_resendAvailable)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: TextButton(
+                onPressed: _resending ? null : _resend,
+                child: Text(_resending ? 'جاري الإرسال...' : 'ابعته تاني'),
+              ),
+            ),
+          _field(_invite, 'كود الدعوة', optional: true, ltr: true),
+          if (isBusiness) ...[
+            const Divider(height: 34),
+            _label('نوع النشاط'),
+            DropdownButtonFormField<String>(
+              initialValue: _activityTypeCode,
+              items: [
+                for (final entry in _activities.entries)
+                  DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+              ],
+              onChanged: (value) => setState(() => _activityTypeCode = value ?? 'barber'),
+            ),
+            _field(_businessName, 'اسم النشاط'),
+            _field(_businessPhone, 'رقم النشاط', keyboard: TextInputType.phone, ltr: true),
+            _field(_ownerName, 'اسم صاحب النشاط', optional: true),
+            _field(_ownerPhone, 'رقم صاحب النشاط', keyboard: TextInputType.phone, ltr: true, optional: true),
+            _field(_staffCount, 'عدد الموظفين', keyboard: TextInputType.number, optional: true),
+            const Divider(height: 34),
+            // The address is the branch's, never the business's: this is the
+            // place the customer goes to.
+            _label('الفرع الأول'),
+            _field(_branchName, 'اسم الفرع'),
+            _field(_branchPhone, 'رقم الفرع', keyboard: TextInputType.phone, ltr: true),
+            _field(_governorate, 'المحافظة'),
+            _field(_city, 'المدينة'),
+            _field(_area, 'المنطقة', optional: true),
+            _field(_branchAddress, 'العنوان', lines: 2),
+            _label('الموقع على الخريطة'),
+            OutlinedButton.icon(
+              onPressed: _pickBusinessOnMap,
+              icon: const Icon(Icons.place_outlined, size: 18),
+              label: const Text('اختار من الخريطة'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            ),
+            if (_businessLat != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'الموقع اتحدد: ${_businessLat!.toStringAsFixed(5)}, ${_businessLng!.toStringAsFixed(5)}',
+                  style: TextStyle(fontSize: 12, color: kGold),
+                ),
+              ),
+            const Divider(height: 32),
+            const Text('ساعات العمل', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            WorkingHoursEditor(controller: _hours),
+            _label('صورة البطاقة'),
+            InkWell(
+              onTap: _pickIdCard,
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                height: 96,
+                decoration: BoxDecoration(
+                  color: kTile,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: kTile),
+                ),
+                child: Center(
+                  child: _idCard == null
+                      ? Icon(Icons.badge_outlined, size: 30, color: kGold)
+                      : Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.check_circle_outline, size: 20, color: kGold),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                _idCard!.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textDirection: TextDirection.ltr,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            ),
+                          ],
+                        ),
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 18),
+          FilledButton(
             onPressed: _busy ? null : _verify,
-            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
             child: const Text('إنشاء الحساب'),
           ),
+          if (_note != null) ...[
+            const SizedBox(height: 12),
+            Text(_note!, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: kGold)),
+          ],
           if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.red)),
+            Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: kError)),
           ],
         ],
       ),

@@ -17,10 +17,14 @@ class Ar {
   static const nearby = 'قريب منك';
   static const availableNow = 'متاح الآن';
   static const offers = 'عروض';
+  static const adsOffers = 'إعلانات وعروض';
+  static const bestRated = 'الأفضل تقييمًا';
+  static const newest = 'أضيف حديثًا';
   static const featured = 'محلات مميزة';
   static const noBookings = 'لا توجد حجوزات بعد';
   static const noFavorites = 'لم تضف أي محل للمفضلة';
   static const businessDashboard = 'لوحة النشاط';
   static const comingSoon = 'هذه الشاشة تُستكمل في المرحلة التالية';
   static const devCode = 'رمز التطوير';
+  static const demoUnavailable = 'الحساب التجريبي ده مش متاح.';
 }

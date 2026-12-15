@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../push/push_service.dart';
 import '../storage/token_store.dart';
 
 /// Base URL of the API. There is no secret key in the app: the phone number and
@@ -16,13 +19,23 @@ String absoluteMediaUrl(String path) {
   return path.startsWith('http') ? path : '$origin$path';
 }
 
+/// The running API accepts a cancellation window on a branch: PATCH
+/// /branches/:id takes freeCancelHours (0 to 168 whole hours, empty or null for
+/// no limit), and a cancel inside the closed window answers 409
+/// CANCELLATION_WINDOW_CLOSED.
+const bool kCancelWindowSupported = true;
+
 class ApiClient {
   ApiClient(this._tokens)
       : _dio = Dio(
           BaseOptions(
             baseUrl: kApiBaseUrl,
-            connectTimeout: const Duration(seconds: 15),
-            receiveTimeout: const Duration(seconds: 20),
+            // The free host sleeps when idle and the first request after that
+            // measured 22.9s from outside. Anything shorter fails while it is
+            // still waking up, which is what a customer reads as "no internet".
+            connectTimeout: const Duration(seconds: 45),
+            receiveTimeout: const Duration(seconds: 45),
+            sendTimeout: const Duration(seconds: 45),
             headers: {'content-type': 'application/json'},
           ),
         ) {
@@ -39,7 +52,10 @@ class ApiClient {
           final data = error.response?.data;
           if (data is Map && data['error'] is Map) {
             final code = data['error']['code'];
-            final message = data['error']['message'];
+            // The server's own text is English. Every screen that knows the
+            // code shows its own Arabic reason; anything it does not recognise
+            // lands on this one line instead of English reaching the screen.
+            const message = 'اتأكد من البيانات اللي كتبتها وجرب تاني.';
             return handler.reject(
               DioException(
                 requestOptions: error.requestOptions,
@@ -58,6 +74,73 @@ class ApiClient {
   final TokenStore _tokens;
   final Dio _dio;
 
+  /// The phone's address for push notifications. Registering it is best
+  /// effort: the app works the same if this fails, and nothing is shown.
+  Future<void> registerDevice(String token, String platform) async {
+    await _dio.post<void>('/devices', data: {'token': token, 'platform': platform});
+  }
+
+  /// Called when the session ends, so a phone that signed out stops receiving
+  /// the notifications of the person who left.
+  Future<void> unregisterDevice(String token) async {
+    await _dio.delete<void>('/devices', data: {'token': token});
+  }
+
+  /// The caller's own notifications, newest first. Each row is a type plus the
+  /// facts behind it; the Arabic is written in the app, never sent by the API.
+  Future<Map<String, dynamic>> notifications({int limit = 30, String? before}) async {
+    final res = await _dio.get<Map<String, dynamic>>('/notifications', queryParameters: {
+      'limit': limit,
+      if (before != null && before.isNotEmpty) 'before': before,
+    });
+    return res.data ?? <String, dynamic>{};
+  }
+
+  /// How many are unread, for the number on the bell. When the count endpoint
+  /// is not there the first page answers instead, so the bell is never wrong.
+  Future<int> unreadNotifications() async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>('/notifications/unread-count');
+      final data = res.data ?? const <String, dynamic>{};
+      final raw = data['count'] ?? data['unread'] ?? data['unreadCount'];
+      final count = raw is num ? raw.toInt() : int.tryParse('$raw');
+      if (count != null) return count;
+    } catch (_) {
+      // Falls through to counting the page below.
+    }
+    final page = await notifications(limit: 30);
+    final rows = (page['data'] as List<dynamic>?) ?? const [];
+    return rows.where((row) => row is Map && row['readAt'] == null).length;
+  }
+
+  Future<void> markNotificationRead(String id) async {
+    await _dio.post<void>('/notifications/$id/read');
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    await _dio.post<void>('/notifications/read-all');
+  }
+
+  /// The owner's own branches, with the phone of each one: this endpoint carries
+  /// it, the public one does not.
+  Future<List<Map<String, dynamic>>> ownerBranches(String businessId) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '/businesses/$businessId/branches',
+      queryParameters: {'limit': 50},
+    );
+    final rows = (res.data?['data'] as List<dynamic>?) ?? const [];
+    return [
+      for (final row in rows)
+        if (row is Map) Map<String, dynamic>.from(row),
+    ];
+  }
+
+  /// Change one branch. Only the fields given are sent, so the working hours
+  /// stay as they are unless the screen sends them too.
+  Future<void> updateBranch(String branchId, Map<String, dynamic> fields) async {
+    await _dio.patch<Map<String, dynamic>>('/branches/$branchId', data: fields);
+  }
+
   Future<Map<String, dynamic>> requestLoginCode(String phone) async {
     final res = await _dio.post<Map<String, dynamic>>('/auth/otp/request', data: {'phone': phone});
     return res.data ?? <String, dynamic>{};
@@ -71,19 +154,38 @@ class ApiClient {
       throw const ApiError(code: 'AUTH_INVALID_RESPONSE', message: 'استجابة غير مكتملة من الخادم');
     }
     await _tokens.save(accessToken: access, refreshToken: refresh);
+    unawaited(PushService.instance.sessionChanged());
   }
 
-  Future<Map<String, dynamic>> registerRequest(String phone) async {
-    final res = await _dio.post<Map<String, dynamic>>('/auth/register/request', data: {'phone': phone});
+  Future<Map<String, dynamic>> registerRequest({
+    required String phone,
+    required String email,
+    required String accountType,
+  }) async {
+    final res = await _dio.post<Map<String, dynamic>>(
+      '/auth/register/request',
+      data: {'phone': phone, 'email': email, 'accountType': accountType},
+    );
     return res.data ?? <String, dynamic>{};
   }
 
-  Future<void> registerVerify({required String phone, required String code, required String fullName, String? email}) async {
+  Future<void> registerVerify({
+    required String phone,
+    required String code,
+    required String firstName,
+    required String lastName,
+    required String gender,
+    required String dateOfBirth,
+    String? inviteCode,
+  }) async {
     final res = await _dio.post<Map<String, dynamic>>('/auth/register/verify', data: {
       'phone': phone,
       'code': code,
-      'fullName': fullName,
-      if (email != null && email.isNotEmpty) 'email': email,
+      'firstName': firstName,
+      'lastName': lastName,
+      'gender': gender,
+      'dateOfBirth': dateOfBirth,
+      if (inviteCode != null && inviteCode.isNotEmpty) 'inviteCode': inviteCode,
     });
     final access = res.data?['accessToken'] as String?;
     final refresh = res.data?['refreshToken'] as String?;
@@ -91,6 +193,175 @@ class ApiClient {
       throw const ApiError(code: 'AUTH_INVALID_RESPONSE', message: 'استجابة غير مكتملة من الخادم');
     }
     await _tokens.save(accessToken: access, refreshToken: refresh);
+    unawaited(PushService.instance.sessionChanged());
+  }
+
+  /// A centre signs up as an account first, then creates its business. The
+  /// branches go in the same request: the API writes the business and its
+  /// branches in one transaction, and a branch is the only place an address
+  /// exists. Verified against the running endpoint: branches takes up to ten
+  /// rows of nameAr, phone and addressLine, with workingHours as weekday 0-6
+  /// plus opensAt/closesAt "HH:MM".
+  Future<Map<String, dynamic>> createBusiness({
+    required String nameAr,
+    required String phone,
+    String? activityType,
+    String? ownerName,
+    String? ownerPhone,
+    int? staffCount,
+    List<Map<String, dynamic>> branches = const [],
+  }) async {
+    final res = await _dio.post<Map<String, dynamic>>('/businesses', data: {
+      'nameAr': nameAr,
+      'phone': phone,
+      if (activityType != null && activityType.isNotEmpty) 'activityType': activityType,
+      if (ownerName != null && ownerName.isNotEmpty) 'ownerName': ownerName,
+      if (ownerPhone != null && ownerPhone.isNotEmpty) 'ownerPhone': ownerPhone,
+      if (staffCount != null) 'staffCount': staffCount,
+      if (branches.isNotEmpty) 'branches': branches,
+    });
+    return res.data ?? <String, dynamic>{};
+  }
+
+  /// The business's subscription: status trialing or active or expired, how
+  /// many days are left, the plan it is on, and whether it can be reactivated.
+  /// A business with no row yet answers with a trial row, so this never guesses.
+  Future<Map<String, dynamic>?> businessSubscription(String businessId) async {
+    final res = await _dio.get<dynamic>('/businesses/$businessId/subscription');
+    final data = res.data;
+    return data is Map ? data.cast<String, dynamic>() : null;
+  }
+
+  /// The ID card goes up as the raw image body, not as a multipart form.
+  /// The centre's own record, the row the owner edits. The public branch
+  /// payload carries a trimmed copy; this one has the social links on it.
+  Future<Map<String, dynamic>> business(String businessId) async {
+    final res = await _dio.get<Map<String, dynamic>>('/businesses/$businessId');
+    return res.data ?? <String, dynamic>{};
+  }
+
+  /// What the owner may change on his own record. A field left out is left as
+  /// it was; an empty social clears that one, which is how the server reads it.
+  Future<void> updateBusiness(
+    String businessId, {
+    String? nameAr,
+    String? phone,
+    Map<String, String>? socials,
+  }) async {
+    await _dio.patch<Map<String, dynamic>>('/businesses/$businessId', data: {
+      if (nameAr != null) 'nameAr': nameAr,
+      if (phone != null) 'phone': phone,
+      if (socials != null) 'socials': socials,
+    });
+  }
+
+  Future<void> uploadIdCard(String businessId, List<int> bytes, String mimeType) async {
+    await _dio.post<void>(
+      '/businesses/$businessId/id-card',
+      data: bytes,
+      options: Options(headers: {'content-type': mimeType}),
+    );
+  }
+
+  /// The live endpoint requires nameAr, phone and governorate as well as the
+  /// position: a request with only lat/lng/address/city/area comes back 400
+  /// VALIDATION_FAILED naming those three.
+  Future<Map<String, dynamic>> createBranch(
+    String businessId, {
+    required String nameAr,
+    required String phone,
+    required String governorate,
+    required double lat,
+    required double lng,
+    required String addressLine,
+    required String city,
+    String? area,
+  }) async {
+    final res = await _dio.post<Map<String, dynamic>>('/businesses/$businessId/branches', data: {
+      'nameAr': nameAr,
+      'phone': phone,
+      'governorate': governorate,
+      'lat': lat,
+      'lng': lng,
+      'addressLine': addressLine,
+      'city': city,
+      if (area != null && area.isNotEmpty) 'area': area,
+    });
+    return res.data ?? <String, dynamic>{};
+  }
+
+  /// The branch's services as the owner sees them: active and stopped alike.
+  /// Verified against the running API: GET /branches/:id/services answers
+  /// {data: [...]} with priceEgp as a string and durationMinutes as an int.
+  Future<List<dynamic>> ownerServices(String branchId) async {
+    final res = await _dio.get<Map<String, dynamic>>('/branches/$branchId/services');
+    return (res.data?['data'] as List<dynamic>?) ?? <dynamic>[];
+  }
+
+  Future<void> createService(
+    String branchId, {
+    required String nameAr,
+    required double priceEgp,
+    required int durationMinutes,
+  }) async {
+    await _dio.post('/branches/$branchId/services', data: {
+      'nameAr': nameAr,
+      'priceEgp': priceEgp,
+      'durationMinutes': durationMinutes,
+    });
+  }
+
+  Future<void> updateService(
+    String serviceId, {
+    String? nameAr,
+    double? priceEgp,
+    int? durationMinutes,
+    bool? isActive,
+  }) async {
+    await _dio.patch('/services/$serviceId', data: {
+      if (nameAr != null) 'nameAr': nameAr,
+      if (priceEgp != null) 'priceEgp': priceEgp,
+      if (durationMinutes != null) 'durationMinutes': durationMinutes,
+      if (isActive != null) 'isActive': isActive,
+    });
+  }
+
+  /// Soft delete: hidden from every list and from customers, past bookings kept.
+  /// 409 SERVICE_HAS_FUTURE_BOOKINGS comes back when the service still has
+  /// appointments ahead of it.
+  Future<void> deleteService(String serviceId) async {
+    await _dio.delete('/services/$serviceId');
+  }
+
+  /// Soft delete for a branch. 409 BRANCH_HAS_FUTURE_BOOKINGS when it still has
+  /// bookings ahead.
+  Future<void> deleteBranch(String branchId) async {
+    await _dio.delete('/branches/$branchId');
+  }
+
+  /// How many hours before the appointment a customer may still cancel.
+  /// Null means no window: he can cancel at any time.
+  Future<void> setCancelWindowHours(String branchId, int? hours) async {
+    await _dio.patch('/branches/$branchId', data: {'freeCancelHours': hours});
+  }
+
+  /// Stop or resume taking bookings at a branch. Verified live: PATCH
+  /// /branches/:id accepts acceptingBookings as a boolean.
+  Future<void> setBranchAccepting(String branchId, bool accepting) async {
+    await _dio.patch('/branches/$branchId', data: {'acceptingBookings': accepting});
+  }
+
+  /// hours: [{weekday: 0-6, opensAt: "HH:mm", closesAt: "HH:mm", isClosed: bool}]
+  Future<void> setWorkingHours(String branchId, List<Map<String, dynamic>> hours) async {
+    await _dio.put<void>('/branches/$branchId/working-hours', data: {'hours': hours});
+  }
+
+  /// The branch's current subscription, or null when the branch has none yet.
+  /// The route is /branches/:branchId/subscription and returns a single row.
+  Future<Map<String, dynamic>?> branchSubscription(String branchId) async {
+    final res = await _dio.get<dynamic>('/branches/$branchId/subscription');
+    final data = res.data;
+    return data is Map ? data.cast<String, dynamic>() : null;
   }
 
   Future<Map<String, dynamic>> requestPhoneChange(String phone) async {
@@ -116,14 +387,17 @@ class ApiClient {
     return res.data ?? <String, dynamic>{};
   }
 
+  /// The public branch page. The paths under /branches are admin paths that
+  /// need branch.read, which a customer never holds, so the app must not use
+  /// them here. The public payload already carries the branch's services.
   Future<Map<String, dynamic>> branch(String branchId) async {
-    final res = await _dio.get<Map<String, dynamic>>('/branches/$branchId');
+    final res = await _dio.get<Map<String, dynamic>>('/public/branches/$branchId');
     return res.data ?? <String, dynamic>{};
   }
 
   Future<List<dynamic>> branchServices(String branchId) async {
-    final res = await _dio.get<Map<String, dynamic>>('/branches/$branchId/services');
-    return (res.data?['data'] as List<dynamic>?) ?? <dynamic>[];
+    final res = await _dio.get<Map<String, dynamic>>('/public/branches/$branchId');
+    return (res.data?['services'] as List<dynamic>?) ?? <dynamic>[];
   }
 
   Future<List<dynamic>> branches() async {
@@ -204,14 +478,86 @@ class ApiClient {
     return res.data ?? <String, dynamic>{};
   }
 
+  /// What the running server lets the login screen draw. GET /auth/config
+  /// answers {demoLogin, appDemoLogin}: the first is the platform panel's old
+  /// path, the second is this app's demo entry. Only the second one is ours.
+  Future<bool> appDemoLoginAvailable() async {
+    final res = await _dio.get<Map<String, dynamic>>('/auth/config');
+    return res.data?['appDemoLogin'] == true;
+  }
+
+  /// Demo only. The server mints a session for the three seeded demo phones and
+  /// nothing else, and only while its app demo path is on; any other phone, or
+  /// an account holding a platform role, is refused with 403.
+  Future<void> demoLogin(String role) async {
+    final res = await _dio.post<Map<String, dynamic>>('/auth/app-demo-login', data: {'phone': role == 'owner' ? '+201000000003' : '+201000000002'});
+    final token = res.data?['accessToken'] as String?;
+    final refresh = res.data?['refreshToken'] as String? ?? '';
+    if (token == null) throw StateError('no token');
+    await _tokens.save(accessToken: token, refreshToken: refresh);
+    unawaited(PushService.instance.sessionChanged());
+  }
+
+  Future<Map<String, dynamic>> depositInfo(String bookingId) async {
+    final res = await _dio.get<Map<String, dynamic>>('/bookings/$bookingId/deposit');
+    return res.data ?? <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> claimDeposit(String bookingId) async {
+    final res = await _dio.post<Map<String, dynamic>>('/bookings/$bookingId/deposit-sent', data: const {});
+    return res.data ?? <String, dynamic>{};
+  }
+
   Future<List<dynamic>> myBookings() async {
     final res = await _dio.get<List<dynamic>>('/bookings/mine');
     return res.data ?? <dynamic>[];
   }
 
+  /// The signed-in account with its roles and the permissions it actually
+  /// holds. Verified live: GET /auth/me answers {user, roles, permissions}.
+  Future<Map<String, dynamic>> session() async {
+    final res = await _dio.get<Map<String, dynamic>>('/auth/me');
+    return res.data ?? <String, dynamic>{};
+  }
+
+  /// Every booking of one branch, for its owner. The row carries the customer's
+  /// name, the service, the branch-local date and time, and the status.
+  Future<List<dynamic>> branchBookings(String branchId) async {
+    final res = await _dio.get<List<dynamic>>('/branches/$branchId/bookings');
+    return res.data ?? <dynamic>[];
+  }
+
+  /// Owner actions on a booking: confirm, reject, start, complete, no-show.
+  /// Verified live: all five routes exist on the running API.
+  Future<void> bookingAction(String bookingId, String action, {String? reason}) async {
+    await _dio.post('/bookings/$bookingId/$action', data: {
+      if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+    });
+  }
+
+  /// One review per completed booking. Verified live: the route exists and
+  /// takes {rating 1..5, comment?}.
+  Future<Map<String, dynamic>> reviewBooking(
+    String bookingId, {
+    required int rating,
+    String? comment,
+  }) async {
+    final res = await _dio.post<Map<String, dynamic>>('/bookings/$bookingId/review', data: {
+      'rating': rating,
+      if (comment != null && comment.trim().isNotEmpty) 'comment': comment.trim(),
+    });
+    return res.data ?? <String, dynamic>{};
+  }
+
   Future<Map<String, dynamic>> cancelBooking(String bookingId, {String? reason}) async {
     final res = await _dio.post<Map<String, dynamic>>('/bookings/$bookingId/cancel', data: {if (reason != null) 'reason': reason});
     return res.data ?? <String, dynamic>{};
+  }
+
+  /// Active subscription plans with their launch prices.
+  Future<List<dynamic>> subscriptionPlans() async {
+    final res = await _dio.get<List<dynamic>>('/subscription-plans');
+    return res.data ?? const [];
   }
 
   Future<List<dynamic>> favorites() async {
@@ -243,8 +589,15 @@ class ApiClient {
   Future<void> saveWorkingHours(String branchId, List<Map<String, dynamic>> hours) =>
       _dio.put('/branches/$branchId/working-hours', data: {'hours': hours});
 
+  /// Live ads for the home strip. Public: answers without a token, already
+  /// filtered and ordered by the server, so the client neither sorts nor filters.
+  Future<List<dynamic>> publicAds() async {
+    final res = await _dio.get<Map<String, dynamic>>('/public/ads');
+    return (res.data?['data'] as List<dynamic>?) ?? <dynamic>[];
+  }
+
   Future<List<dynamic>> categories() async {
-    final res = await _dio.get<List<dynamic>>('/categories');
+    final res = await _dio.get<List<dynamic>>('/public/categories');
     return res.data ?? <dynamic>[];
   }
 }

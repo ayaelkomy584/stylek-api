@@ -1,8 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../core/l10n/ar.dart';
+import '../../core/storage/location_flag.dart';
+import '../../core/storage/token_store.dart';
+import '../../shared/warming_view.dart';
+import '../account/account_page.dart';
+import '../bookings/bookings_page.dart';
+import '../favorites/favorites_page.dart';
+import '../subscriptions/plans_gate.dart';
 import 'home_page.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/ui/stylek_icons.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -14,57 +23,112 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
 
-  static const _paths = ['/', '/discover', '/bookings', '/favorites', '/account'];
+  /// حجوزاتي has to reload every time he comes back to it: a booking made a
+  /// minute ago must be there without a pull. The tab lives in an IndexedStack,
+  /// so its state survives; a new key rebuilds it from scratch.
+  int _bookingsVisit = 0;
+
+  /// null until the keychain answers, so a signed-in customer never flashes the
+  /// guest tabs.
+  bool? _signedIn;
+
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: IndexedStack(
-        index: _index,
-        children: const [
-          HomePage(),
-          PlaceholderTab(title: Ar.discover, icon: Icons.explore_outlined),
-          PlaceholderTab(title: Ar.bookings, icon: Icons.event_note_outlined),
-          PlaceholderTab(title: Ar.favorites, icon: Icons.favorite_border),
-          PlaceholderTab(title: Ar.account, icon: Icons.person_outline),
-        ],
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (value) {
-          setState(() => _index = value);
-          context.go(_paths[value]);
-        },
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: Ar.home),
-          NavigationDestination(icon: Icon(Icons.explore_outlined), label: Ar.discover),
-          NavigationDestination(icon: Icon(Icons.event_note_outlined), label: Ar.bookings),
-          NavigationDestination(icon: Icon(Icons.favorite_border), label: Ar.favorites),
-          NavigationDestination(icon: Icon(Icons.person_outline), label: Ar.account),
-        ],
-      ),
-    );
+  void initState() {
+    super.initState();
+    _boot();
   }
-}
 
-class PlaceholderTab extends StatelessWidget {
-  const PlaceholderTab({super.key, required this.title, required this.icon});
+  Future<void> _boot() async {
+    final token = await TokenStore().readAccessToken();
+    if (!mounted) return;
+    setState(() => _signedIn = token != null);
+    // First open, one thing at a time: the announcement sheet is the only thing
+    // on screen. The location permission is asked only after it is gone, and
+    // only once in the app's life, whether it was granted or denied.
+    if (token == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        await showPlansGate(context, renew: false);
+        await _askLocationOnce();
+      });
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _askLocationOnce());
+    }
+  }
 
-  final String title;
-  final IconData icon;
+  Future<void> _askLocationOnce() async {
+    final flag = LocationFlag();
+    if (await flag.asked()) return;
+    await flag.markAsked();
+    if (!mounted) return;
+    locationPromptRequest.value = true;
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 56, color: const Color(0xFF12305C)),
-            const SizedBox(height: 12),
-            Text(Ar.comingSoon, style: Theme.of(context).textTheme.bodyMedium),
-          ],
+    if (_signedIn == null) return const Scaffold(body: WarmingView());
+    final guest = _signedIn == false;
+    // All four tabs stay on the bar for a guest: hiding two of them made the
+    // app look like it had no bookings and no favourites at all. The two he
+    // cannot open yet answer with the sign-up gate instead of switching.
+    final children = guest
+        ? const <Widget>[HomePage(), SizedBox.shrink(), SizedBox.shrink(), AccountPage()]
+        : <Widget>[
+            const HomePage(),
+            BookingsPage(key: ValueKey('bookings-$_bookingsVisit')),
+            const FavoritesPage(),
+            const AccountPage(),
+          ];
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    // The gold baseline dash is stripped from these copies only, so the tab bar
+    // stays espresso and ivory. Active is the full file, inactive is the same
+    // file at 45%: no colour is applied to the drawing.
+    Widget tabIcon(String name, int index) => Opacity(
+          opacity: _index == index ? 1 : 0.45,
+          child: SvgPicture.asset(Ik.tab(name, dark: dark),
+              width: Ik.inlineSize, height: Ik.inlineSize),
+        );
+    final destinations = [
+      NavigationDestination(icon: tabIcon('home', 0), label: Ar.home),
+      NavigationDestination(icon: tabIcon('ticket', 1), label: Ar.bookings),
+      NavigationDestination(icon: tabIcon('favorite', 2), label: Ar.favorites),
+      NavigationDestination(icon: tabIcon('profile', 3), label: Ar.account),
+    ];
+
+    return PopScope(
+      canPop: _index == 0,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _index != 0) {
+          setState(() => _index = 0);
+        }
+      },
+      child: Scaffold(
+        body: IndexedStack(index: _index, children: children),
+        bottomNavigationBar: DecoratedBox(
+          decoration: BoxDecoration(
+            color: kCard,
+            border: Border(top: BorderSide(color: kLine)),
+            boxShadow: kNavShadow,
+          ),
+          child: NavigationBar(
+            selectedIndex: _index,
+            // A tab is a tab: switching only changes the IndexedStack index, so
+            // the bottom bar never disappears and one back leaves the tab. It
+            // used to also go() to a nested route, which stacked a second full
+            // page over the shell and needed two backs to get out.
+            onDestinationSelected: (value) {
+              if (guest && (value == 1 || value == 2)) {
+                showGuestLock(context);
+                return;
+              }
+              setState(() {
+                if (value == 1) _bookingsVisit++;
+                _index = value;
+              });
+            },
+            destinations: destinations,
+          ),
         ),
       ),
     );

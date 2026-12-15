@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/api/api_error.dart';
+import '../../shared/warming_view.dart';
+import '../../core/theme/app_theme.dart';
 
 /// Weekly working hours for one branch. The server refuses a day whose close
 /// time is not after its open time.
@@ -44,7 +47,7 @@ class _WorkingHoursPageState extends ConsumerState<WorkingHoursPage> {
         if (row['isClosed'] == true) _closed.add(day);
       }
     } catch (e) {
-      _error = '$e';
+      _error = arabicError(e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -74,7 +77,7 @@ class _WorkingHoursPageState extends ConsumerState<WorkingHoursPage> {
       await ref.read(apiClientProvider).saveWorkingHours(widget.branchId, payload);
       setState(() => _saved = true);
     } catch (e) {
-      setState(() => _error = '$e');
+      setState(() => _error = arabicError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -85,7 +88,7 @@ class _WorkingHoursPageState extends ConsumerState<WorkingHoursPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('مواعيد العمل')),
       body: _busy && _opens.isEmpty
-          ? const Center(child: CircularProgressIndicator())
+          ? const WarmingView()
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -122,7 +125,7 @@ class _WorkingHoursPageState extends ConsumerState<WorkingHoursPage> {
                   ),
                 if (_error != null) Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(_error!, style: const TextStyle(color: Colors.red)),
+                  child: Text(_error!, style: TextStyle(color: kError)),
                 ),
                 if (_saved) const Padding(
                   padding: EdgeInsets.only(top: 8),

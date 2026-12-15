@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
+import '../../shared/empty_view.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/l10n/ar.dart';
 import '../../shared/branch_tile.dart';
-import '../business/branch_page.dart';
+import '../../shared/error_view.dart';
+import '../../shared/warming_view.dart';
+import '../subscriptions/plans_gate.dart';
+import '../../core/api/api_error.dart';
+import '../../core/theme/app_theme.dart';
 
 class FavoritesPage extends ConsumerStatefulWidget {
   const FavoritesPage({super.key});
@@ -16,6 +21,7 @@ class FavoritesPage extends ConsumerStatefulWidget {
 class _FavoritesPageState extends ConsumerState<FavoritesPage> {
   List<dynamic> _rows = const [];
   String? _error;
+  bool _loading = true;
 
   @override
   void initState() {
@@ -28,7 +34,9 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
       final rows = await ref.read(apiClientProvider).favorites();
       if (mounted) setState(() => _rows = rows);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = arabicError(e));
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -40,11 +48,13 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text(Ar.favorites)),
+      appBar: AppBar(title: const Text(Ar.favorites), automaticallyImplyLeading: false),
       body: _error != null
-          ? Center(child: Text(_error!))
-          : _rows.isEmpty
-              ? const Center(child: Text(Ar.noFavorites))
+          ? ErrorView(message: _error!, onRetry: _load)
+          : _loading
+              ? const WarmingView()
+              : _rows.isEmpty
+              ? const EmptyView(icon: Icons.favorite_border, message: Ar.noFavorites)
               : ListView.separated(
                   itemCount: _rows.length,
                   separatorBuilder: (_, __) => const Divider(height: 1),
@@ -52,11 +62,9 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                     final branch = _rows[index] as Map<String, dynamic>;
                     return BranchTile(
                       branch: branch,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => BranchPage(branchId: '${branch['id']}')),
-                      ),
+                      onTap: () => openBranch(context, '${branch['id']}'),
                       trailing: IconButton(
-                        icon: const Icon(Icons.favorite, color: Color(0xFFB68B2E)),
+                        icon: Icon(Icons.favorite, color: kGold),
                         onPressed: () => _remove('${branch['id']}'),
                       ),
                     );

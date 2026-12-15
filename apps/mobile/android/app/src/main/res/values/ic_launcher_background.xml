@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Espresso from the brand palette. The launcher background is a flat
+         colour; the adaptive foreground and the monochrome layer are bitmaps
+         generated from the masters in branding/icon/. -->
+    <color name="ic_launcher_background">#4B3024</color>
+</resources>

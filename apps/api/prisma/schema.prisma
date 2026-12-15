@@ -388,6 +388,9 @@ model Business {
   idCardBytes       Bytes?       @map("id_card_bytes")
   idCardContentType String?      @map("id_card_content_type") @db.VarChar(40)
   idCardUpdatedAt   DateTime?    @map("id_card_updated_at") @db.Timestamptz(6)
+  /// The set of categories the business works in. A centre that does hair and
+  /// makeup belongs to both, and appears in each one it holds.
+  categories        BusinessCategory[]
   avatarBytes       Bytes?       @map("avatar_bytes")
   avatarContentType String?      @map("avatar_content_type") @db.VarChar(40)
   avatarUpdatedAt   DateTime?    @map("avatar_updated_at") @db.Timestamptz(6)
@@ -509,9 +512,24 @@ model Category {
   children Category[]       @relation("CategoryTree")
   services Service[]
   branches BranchCategory[]
+  businesses BusinessCategory[]
 
   @@index([parentId])
   @@map("categories")
+}
+
+/// Which categories a business works in, as a set. Branch categories stay as they
+/// are: the branch's own label, the business's set is what search filters on.
+model BusinessCategory {
+  businessId String   @map("business_id") @db.Uuid
+  categoryId String   @map("category_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([businessId, categoryId])
+  @@map("business_categories")
 }
 
 model BranchCategory {

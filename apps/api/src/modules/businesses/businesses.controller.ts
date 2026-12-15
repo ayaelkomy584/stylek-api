@@ -155,6 +155,14 @@ class UpdateBusinessDto {
   @IsIn(['barber', 'women_salon', 'makeup_artist', 'care_beauty'])
   activityType?: 'barber' | 'women_salon' | 'makeup_artist' | 'care_beauty';
 
+  /// The categories the business works in, by code. Sending it replaces the set.
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @Length(2, 40, { each: true })
+  categoryCodes?: string[];
+
   @IsOptional()
   @IsString()
   @Length(2, 120)
@@ -195,6 +203,11 @@ class BusinessesQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsEnum(BusinessStatus)
   status?: BusinessStatus;
+
+  /// Category code. Returns every business that holds it, not only one branch.
+  @IsOptional()
+  @IsString()
+  category?: string;
 }
 
 @ApiTags('businesses')
@@ -229,6 +242,7 @@ export class BusinessesController {
     const { data, total } = await this.businesses.list(req.access, {
       search: q.search,
       status: q.status,
+      category: q.category,
       limit: q.limit ?? 20,
       offset: q.offset ?? 0,
     });

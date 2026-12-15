@@ -45,7 +45,14 @@ export class DiscoveryService {
     if (query.acceptingNow) where.acceptingBookings = true;
     if (query.city) where.city = query.city;
     if (query.area) where.area = query.area;
-    if (query.category) where.categories = { some: { category: { code: query.category } } };
+    if (query.category) {
+      // A business that works in the category belongs in it even when the branch
+      // the customer is looking at carries a different label.
+      where.OR = [
+        { categories: { some: { category: { code: query.category } } } },
+        { business: { categories: { some: { category: { code: query.category } } } } },
+      ];
+    }
     if (query.q) {
       where.OR = [
         { nameAr: { contains: query.q, mode: 'insensitive' } },
@@ -83,6 +90,12 @@ export class DiscoveryService {
       rating: branch.ratingAverage != null ? Number(branch.ratingAverage) : null,
       ratingCount: branch.ratingCount,
       categories: (branch.categories ?? []).map((c: any) => ({ code: c.category.code, nameAr: c.category.nameAr })),
+      // The whole set the business works in, so a card can say "حلاق وكوافير"
+      // while the branch keeps its own single label above.
+      businessCategories: ((branch.business as any)?.categories ?? []).map((c: any) => ({
+        code: c.category.code,
+        nameAr: c.category.nameAr,
+      })),
       servicesCount: services.length,
       minPriceEgp: prices.length > 0 ? Math.min(...prices) : null,
       distanceKm: distance,
@@ -95,7 +108,15 @@ export class DiscoveryService {
   }
 
   private include = {
-    business: { select: { id: true, nameAr: true, status: true, avatarUpdatedAt: true } },
+    business: {
+      select: {
+        id: true,
+        nameAr: true,
+        status: true,
+        avatarUpdatedAt: true,
+        categories: { include: { category: { select: { id: true, code: true, nameAr: true } } } },
+      },
+    },
     categories: { include: { category: { select: { code: true, nameAr: true } } } },
     services: { select: { nameAr: true, priceEgp: true, isActive: true } },
   } as const;

@@ -1,10 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160" role="img" aria-label="حلاقة رجالي">
-  <g fill="none" stroke="#092747" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M80 32 C 103 32 116 49 116 68 C 116 89 102 106 80 106 C 58 106 44 89 44 68 C 44 49 57 32 80 32 Z"/>
-    <path d="M44 62 C 44 34 116 34 116 62"/>
-    <path d="M38 148 C 50 124 110 124 122 148"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160" role="img" aria-label="حلاق رجالي">
+  <defs><clipPath id="pole"><rect x="48" y="30" width="30" height="86" rx="15"/></clipPath></defs>
+  <rect x="44" y="24" width="38" height="10" rx="5" fill="#1B3A5C"/>
+  <rect x="44" y="112" width="38" height="10" rx="5" fill="#1B3A5C"/>
+  <rect x="48" y="30" width="30" height="86" rx="15" fill="#E8EDF3"/>
+  <g clip-path="url(#pole)" fill="#092747">
+    <path d="M40 34 L 88 70 L 88 84 L 40 48 Z"/>
+    <path d="M40 60 L 88 96 L 88 110 L 40 74 Z"/>
+    <path d="M40 86 L 88 122 L 88 136 L 40 100 Z"/>
   </g>
-  <path d="M56 84 C 58 104 102 104 104 84 C 98 96 62 96 56 84 Z" fill="#C6A15B" fill-opacity="0.22" stroke="#C6A15B" stroke-width="3" stroke-linejoin="round"/>
-  <path d="M70 78 C 74 76 86 76 90 78" fill="none" stroke="#C6A15B" stroke-width="2.6" stroke-linecap="round"/>
-  <g fill="#092747"><circle cx="68" cy="64" r="2.8"/><circle cx="92" cy="64" r="2.8"/></g>
+  <g clip-path="url(#pole)" fill="#C6A15B">
+    <path d="M40 47 L 88 83 L 88 89 L 40 53 Z"/>
+    <path d="M40 73 L 88 109 L 88 115 L 40 79 Z"/>
+  </g>
+  <rect x="44" y="26" width="38" height="4" rx="2" fill="#C6A15B"/>
+  <path fill="#092747" d="M92 44 L 118 62 L 112 72 L 86 54 Z"/>
+  <path fill="#C6A15B" d="M94 40 L 120 58 L 118 62 L 92 44 Z"/>
+  <rect x="86" y="66" width="26" height="9" rx="4.5" fill="#1B3A5C" transform="rotate(34 99 70)"/>
+  <path fill="#E8EDF3" d="M84 122 L 140 122 L 140 134 L 84 134 Z"/>
+  <path fill="#F7F3EA" d="M84 112 L 140 112 L 140 122 L 84 122 Z"/>
+  <path fill="#C6A15B" d="M88 112 L 136 112 L 136 115 L 88 115 Z"/>
+  <path fill="#092747" d="M20 134 L 140 134 L 140 142 L 20 142 Z"/>
 </svg>

@@ -1,0 +1,45 @@
+/// One date format for the whole customer app: dd-mm-yyyy.
+///
+/// The API speaks ISO (yyyy-mm-dd) and localDate/localTime are already the
+/// branch's own clock, so nothing here converts a time zone. It only changes
+/// how the day is written, because the book page used to print 13-12-2026 and
+/// the bookings list 2026-12-13 for the same booking.
+/// Arabic UI is right-to-left, and a run like 13-12-2026 sits after Arabic text
+/// in the same line: without an isolate the segments come out as 2026-12-13,
+/// which is the same digits in a different order. LRI/PDI keeps the run as one
+/// left-to-right unit wherever it is placed.
+const String _lri = '\u2066';
+const String _pdi = '\u2069';
+
+/// dd-mm-yyyy with no isolate, for callers that wrap a bigger run themselves.
+String _dateOnly(String value) {
+  final datePart = value.length >= 10 ? value.substring(0, 10) : value;
+  final parts = datePart.split('-');
+  if (parts.length != 3) return datePart;
+  if (parts[0].length == 4) return '${parts[2]}-${parts[1]}-${parts[0]}';
+  return datePart;
+}
+
+String ddMmYyyy(String value) => '$_lri${_dateOnly(value)}$_pdi';
+
+/// dd-mm-yyyy HH:mm with no bidi controls at all.
+///
+/// An inline isolate inside an Arabic paragraph still let one row mirror: the
+/// same list printed 13-12-2026 16:00 on one row and 10:00 15-12-2026 on the
+/// next. The pair is handed back plain, and the caller shows it in a widget
+/// with an explicit left-to-right direction, so nothing around it can reorder
+/// it. Never join this into an Arabic string.
+String? bookingPair(String? localDate, String? localTime, String? scheduledAt) {
+  if (localDate != null && localTime != null) {
+    final time = localTime.length >= 5 ? localTime.substring(0, 5) : localTime;
+    return '${_dateOnly(localDate)} $time';
+  }
+  if (scheduledAt != null) {
+    final parsed = DateTime.tryParse(scheduledAt)?.toLocal();
+    if (parsed != null) {
+      String two(int v) => v.toString().padLeft(2, '0');
+      return '${two(parsed.day)}-${two(parsed.month)}-${parsed.year} ${two(parsed.hour)}:${two(parsed.minute)}';
+    }
+  }
+  return null;
+}

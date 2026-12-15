@@ -40,6 +40,21 @@ export const withSocials = (row: Record<string, any>) => {
   };
 };
 
+/** The old single value still maps onto the category catalog. */
+const ACTIVITY_TO_CATEGORY: Record<string, string> = {
+  barber: 'barber',
+  women_salon: 'women_salon',
+  makeup_artist: 'makeup',
+  care_beauty: 'care',
+};
+
+const categorySet = (row: { categories?: { category: { id: string; code: string; nameAr: string } }[] }) =>
+  (row.categories ?? []).map((c) => ({ id: c.category.id, code: c.category.code, nameAr: c.category.nameAr }));
+
+const CATEGORY_INCLUDE = {
+  categories: { include: { category: { select: { id: true, code: true, nameAr: true } } } },
+} as const;
+
 @Injectable()
 export class BusinessesService {
   constructor(
@@ -55,6 +70,7 @@ export class BusinessesService {
       nameAr: string;
       phone: string;
       activityType?: 'barber' | 'women_salon' | 'makeup_artist' | 'care_beauty';
+      categoryCodes?: string[];
       ownerName?: string;
       ownerPhone?: string;
       staffCount?: number;
@@ -91,6 +107,20 @@ export class BusinessesService {
           submittedAt: new Date(),
         },
       });
+      // The set of categories the business works in. An older client that sends
+      // only activityType still lands on the matching category.
+      const requested = dto.categoryCodes?.length
+        ? [...new Set(dto.categoryCodes)]
+        : dto.activityType
+          ? [ACTIVITY_TO_CATEGORY[dto.activityType]].filter(Boolean)
+          : [];
+      const chosen = await this.resolveCategories(tx, requested);
+      if (chosen.length) {
+        await tx.businessCategory.createMany({
+          data: chosen.map((c) => ({ businessId: business.id, categoryId: c.id })),
+        });
+      }
+
       const ownerRole = await tx.role.findUnique({ where: { code: 'business_owner' } });
       if (!ownerRole) throw new Error('role catalog missing: business_owner');
       await tx.userRole.create({
@@ -158,31 +188,42 @@ export class BusinessesService {
     });
   }
 
-  async list(access: Access, params: { search?: string; status?: BusinessStatus; limit: number; offset: number }) {
+  async list(
+    access: Access,
+    params: { search?: string; status?: BusinessStatus; category?: string; limit: number; offset: number },
+  ) {
     const where: Prisma.BusinessWhereInput = { ...this.access.businessFilter(access) };
     if (params.search) where.nameAr = { contains: params.search, mode: 'insensitive' };
     if (params.status) where.status = params.status;
+    // Every business that holds the category, whichever of its branches carries it.
+    if (params.category) where.categories = { some: { category: { code: params.category } } };
     const [rows, total] = await Promise.all([
       this.prisma.business.findMany({
         where,
         orderBy: { createdAt: 'desc' },
         take: params.limit,
         skip: params.offset,
-        include: { _count: { select: { branches: true } } },
+        include: { _count: { select: { branches: true } }, ...CATEGORY_INCLUDE },
       }),
       this.prisma.business.count({ where }),
     ]);
-    return { data: rows.map((row) => this.withAvatar(row)), total };
+    return {
+      data: rows.map((row) => ({ ...this.withAvatar(row), categories: categorySet(row) })),
+      total,
+    };
   }
 
   async get(access: Access, id: string) {
     const business = await this.prisma.business.findUnique({
       where: { id },
-      include: { branches: { select: { id: true, nameAr: true, status: true, city: true, area: true } } },
+      include: {
+        branches: { select: { id: true, nameAr: true, status: true, city: true, area: true } },
+        ...CATEGORY_INCLUDE,
+      },
     });
     if (!business) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Unknown business' });
     this.access.assertBusiness(access, business.id);
-    return this.withAvatar(business);
+    return { ...this.withAvatar(business), categories: categorySet(business) };
   }
 
   /** Never leak the image bytes into JSON; expose a stable URL instead. */
@@ -202,6 +243,7 @@ export class BusinessesService {
       nameAr?: string;
       phone?: string;
       activityType?: 'barber' | 'women_salon' | 'makeup_artist' | 'care_beauty';
+      categoryCodes?: string[];
       ownerName?: string;
       ownerPhone?: string;
       staffCount?: number;
@@ -219,24 +261,54 @@ export class BusinessesService {
       }[];
     },
   ) {
-    const before = await this.prisma.business.findUnique({ where: { id } });
+    const before = await this.prisma.business.findUnique({ where: { id }, include: CATEGORY_INCLUDE });
     if (!before) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Unknown business' });
     this.access.assertBusiness(access, id);
     return this.prisma.$transaction(async (tx) => {
       // Branches are part of signup only; an update changes the profile fields.
-      const { branches: _branches, socials, ...profile } = dto as typeof dto & { socials?: SocialsInput };
+      const { branches: _branches, socials, categoryCodes, ...profile } = dto as typeof dto & { socials?: SocialsInput };
       const after = await tx.business.update({ where: { id }, data: { ...profile, ...socialsToColumns(socials) } });
+      // A set that is sent replaces the old one; a set that is not sent leaves it alone.
+      if (categoryCodes) {
+        const chosen = await this.resolveCategories(tx, [...new Set(categoryCodes)]);
+        await tx.businessCategory.deleteMany({ where: { businessId: id } });
+        if (chosen.length) {
+          await tx.businessCategory.createMany({ data: chosen.map((c) => ({ businessId: id, categoryId: c.id })) });
+        }
+      }
       await this.audit.log(tx, {
         actorUserId: actorId,
         action: 'business.update',
         entityType: 'business',
         entityId: id,
         businessId: id,
-        before: { nameAr: before.nameAr, phone: before.phone, activityType: before.activityType },
-        after: { nameAr: after.nameAr, phone: after.phone, activityType: after.activityType },
+        before: { nameAr: before.nameAr, phone: before.phone, activityType: before.activityType, categories: categorySet(before) },
+        after: { nameAr: after.nameAr, phone: after.phone, activityType: after.activityType, categories: categoryCodes ?? categorySet(before) },
       });
-      return after;
+      const fresh = await tx.business.findUnique({ where: { id }, include: CATEGORY_INCLUDE });
+      return this.withAvatar(fresh ?? after);
     });
+  }
+
+  /** Codes to rows, refusing an unknown or inactive one instead of silently dropping it. */
+  private async resolveCategories(
+    tx: { category: { findMany: (args: unknown) => Promise<{ id: string; code: string }[]> } },
+    codes: string[],
+  ): Promise<{ id: string; code: string }[]> {
+    if (!codes.length) return [];
+    const found = await tx.category.findMany({
+      where: { code: { in: codes }, isActive: true },
+      select: { id: true, code: true },
+    });
+    const missing = codes.filter((code) => !found.some((c) => c.code === code));
+    if (missing.length) {
+      throw new BadRequestException({
+        code: 'UNKNOWN_CATEGORY',
+        message: 'One of these categories does not exist or is not active',
+        details: { missing },
+      });
+    }
+    return found;
   }
 
   async submit(actorId: string, access: Access, id: string) {

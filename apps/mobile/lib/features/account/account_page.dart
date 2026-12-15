@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/l10n/ar.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/theme/theme_mode.dart';
 
 class AccountPage extends ConsumerStatefulWidget {
   const AccountPage({super.key});
@@ -15,6 +17,10 @@ class AccountPage extends ConsumerStatefulWidget {
 class _AccountPageState extends ConsumerState<AccountPage> {
   Map<String, dynamic>? _me;
 
+  /// Set only for someone who owns a centre: the row that opens his record is
+  /// not drawn for a customer, who has nothing behind it.
+  String? _businessId;
+
   @override
   void initState() {
     super.initState();
@@ -24,20 +30,62 @@ class _AccountPageState extends ConsumerState<AccountPage> {
   Future<void> _load() async {
     try {
       final me = await ref.read(apiClientProvider).me();
-      if (mounted) setState(() => _me = me);
+      final roles = (me['roles'] as List<dynamic>? ?? const []);
+      final owned = roles.firstWhere(
+        (r) => (r as Map<String, dynamic>)['businessId'] != null,
+        orElse: () => null,
+      ) as Map<String, dynamic>?;
+      if (mounted) {
+        setState(() {
+          _me = me;
+          _businessId = owned?['businessId'] as String?;
+        });
+      }
     } catch (_) {
       // Not signed in yet: the screen still renders, with a neutral placeholder.
     }
   }
 
+  Future<void> _pickTheme(BuildContext context, WidgetRef ref) async {
+    final current = ref.read(themeModeProvider);
+    final picked = await showDialog<ThemeMode>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('العرض'),
+        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final entry in const [
+              (ThemeMode.light, 'فاتح'),
+              (ThemeMode.dark, 'غامق'),
+              (ThemeMode.system, 'زي إعدادات الموبايل'),
+            ])
+              ListTile(
+                title: Text(entry.$2),
+                trailing: current == entry.$1 ? const Icon(Icons.check) : null,
+                onTap: () => Navigator.of(context).pop(entry.$1),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('إلغاء')),
+        ],
+      ),
+    );
+    if (picked != null) await ref.read(themeModeProvider.notifier).set(picked);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final mode = ref.watch(themeModeProvider);
     final user = _me?['user'] as Map<String, dynamic>?;
     final avatarUrl = user?['avatarUrl'] as String?;
     final name = (user?['fullName'] as String?) ?? 'زائر';
     final initials = name.replaceAll('[بيانات تجريبية]', '').trim();
     return Scaffold(
-      appBar: AppBar(title: const Text(Ar.account)),
+      // A tab, not a pushed page: no back arrow.
+      appBar: AppBar(title: const Text(Ar.account), automaticallyImplyLeading: false),
       body: ListView(
         children: [
           const SizedBox(height: 16),
@@ -45,10 +93,10 @@ class _AccountPageState extends ConsumerState<AccountPage> {
             child: avatarUrl == null
                 ? CircleAvatar(
                     radius: 44,
-                    backgroundColor: const Color(0xFFE8EEF7),
+                    backgroundColor: kTile,
                     child: Text(
                       initials.isEmpty ? '؟' : initials.substring(0, 1),
-                      style: const TextStyle(fontSize: 30, color: Color(0xFF092747)),
+                      style: TextStyle(fontSize: 30, color: kText),
                     ),
                   )
                 : CircleAvatar(
@@ -59,28 +107,71 @@ class _AccountPageState extends ConsumerState<AccountPage> {
           const SizedBox(height: 8),
           Center(child: Text(name, style: Theme.of(context).textTheme.titleMedium)),
           const SizedBox(height: 16),
-          const ListTile(leading: Icon(Icons.person), title: Text('بيانات الحساب'), subtitle: Text('تظهر بعد تسجيل الدخول')),
+          // بيانات الحساب opens the centre's record for its owner, and for a
+          // customer it shows the account he signed in with instead of claiming
+          // his data is not there yet.
+          if (_businessId != null)
+            ListTile(
+              leading: const Icon(Icons.person),
+              title: const Text('بيانات الحساب'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => context.push('/account/business'),
+            )
+          else if (_me != null)
+            ListTile(
+              leading: const Icon(Icons.person),
+              title: const Text('بيانات الحساب'),
+              subtitle: Text(
+                '${(user?['email'] as String?) ?? (user?['phone'] as String?) ?? ''}',
+              ),
+            )
+          else
+            const ListTile(
+              leading: Icon(Icons.person),
+              title: Text('بيانات الحساب'),
+              subtitle: Text('تظهر بعد تسجيل الدخول'),
+            ),
+          // The dashboard belongs to a centre's owner: a customer pressing it
+          // would land on an empty screen with nothing of his on it.
+          if (_businessId != null)
+            ListTile(
+              leading: const Icon(Icons.storefront),
+              title: const Text(Ar.businessDashboard),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => context.push('/business'),
+            ),
           ListTile(
-            leading: const Icon(Icons.storefront),
-            title: const Text(Ar.businessDashboard),
+            leading: const Icon(Icons.workspace_premium_outlined),
+            title: const Text('الباقات'),
             trailing: const Icon(Icons.chevron_left),
-            onTap: () => context.go('/business'),
+            onTap: () => context.push('/plans'),
           ),
           ListTile(
             leading: const Icon(Icons.phone_iphone),
             title: const Text('تغيير رقم الهاتف'),
             trailing: const Icon(Icons.chevron_left),
-            onTap: () => context.go('/account/phone'),
+            onTap: () => context.push('/account/phone'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.brightness_6_outlined),
+            title: const Text('العرض'),
+            subtitle: Text(switch (mode) {
+              ThemeMode.light => 'فاتح',
+              ThemeMode.dark => 'غامق',
+              ThemeMode.system => 'زي إعدادات الموبايل',
+            }),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => _pickTheme(context, ref),
           ),
           ListTile(
             leading: const Icon(Icons.login),
             title: const Text(Ar.login),
-            onTap: () => context.go('/login'),
+            onTap: () => context.push('/login'),
           ),
           ListTile(
             leading: const Icon(Icons.person_add_alt),
             title: const Text('حساب جديد'),
-            onTap: () => context.go('/signup'),
+            onTap: () => context.push('/signup'),
           ),
         ],
       ),

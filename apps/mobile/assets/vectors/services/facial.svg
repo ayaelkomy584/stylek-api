@@ -1,4 +1,3 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="تنظيف بشرة">
-  <path d="M16 5 C 16 5, 24 14, 24 19 A 8 8 0 0 1 8 19 C 8 14, 16 5, 16 5 Z" fill="none" stroke="#092747" stroke-width="2" stroke-linejoin="round"/>
-  <path d="M12 20 C 13.5 17, 18.5 17, 20 20" fill="none" stroke="#C6A15B" stroke-width="2" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="فيشل">
+  <g transform="scale(1.3333)" fill="none" stroke="#092747" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7" /></g>
 </svg>

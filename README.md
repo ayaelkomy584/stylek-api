@@ -74,6 +74,21 @@ cd apps/mobile && flutter pub get && flutter run
 - قائمة الانتظار: `GET /api/branches/:id/queue` و`POST .../queue/next` و`POST .../queue/walk-in`.
 - حجوزات الفرع: `GET /api/branches/:id/bookings`.
 
+## المرحلة الخامسة: العربون
+
+- بيانات تحصيل الفرع: `GET|POST /api/branches/:id/payment-details`، `PATCH|DELETE /api/payment-details/:id`، وقراءة عامة `GET /api/public/branches/:id/payment-details`.
+- تفاصيل العربون والروابط: `GET /api/bookings/:id/deposit` (المبلغ، بيانات التحصيل، لينك واتساب واتصال، نص إخلاء المسؤولية).
+- العميل يقول إنه أرسل: `POST /api/bookings/:id/deposit-sent`.
+- المحل يؤكد: `POST /api/bookings/:id/deposit-received` أو `POST /api/bookings/:id/deposit-not-received`.
+- التطبيق لا يحرّك أموالاً ولا يجمع بيانات كروت؛ النص يوضح ذلك في الشاشة والإدارة.
+
+## الدخول التجريبي (مرحلة العرض فقط)
+
+- `POST /api/auth/demo-login` بجسم `{ "role": "customer" | "owner" }` يرجّع توكن لحساب تجريبي جاهز من غير رمز.
+- مش موجود إلا لو `DEMO_LOGIN=true`، وبيرفض أي حساب مش على نطاق `@fixture.invalid` (404).
+- **لازم يتشال قبل أي إطلاق حقيقي**: هو المتغير الوحيد اللي بيفتح الدخول من غير تحقق.
+- التطبيق: شاشة الدخول فيها قسم واضح «دخول تجريبي (بيانات تجريبية)» بزرارين.
+
 ## الاختبارات
 
 ```bash

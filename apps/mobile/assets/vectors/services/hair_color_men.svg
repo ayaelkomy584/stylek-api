@@ -1,7 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="صبغة رجالي">
-  <g stroke="#092747" stroke-width="2" stroke-linecap="round">
-    <path d="M8 22 L8 15"/><path d="M12 22 L12 10"/><path d="M16 22 L16 12"/><path d="M20 22 L20 15"/>
-    <path d="M6 22 L22 22"/>
-  </g>
-  <path d="M24 5 C 27 9 27 12 24 13.5 C 21 12 21 9 24 5 Z" fill="#C6A15B"/>
+  <g transform="scale(1.3333)" fill="none" stroke="#092747" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m11 10 3 3" />
+  <path d="M6.5 21A3.5 3.5 0 1 0 3 17.5a2.62 2.62 0 0 1-.708 1.792A1 1 0 0 0 3 21z" />
+  <path d="M9.969 17.031 21.378 5.624a1 1 0 0 0-3.002-3.002L6.967 14.031" /></g>
+  <path fill="#C6A15B" d="M27 19 C 27 19 31 24 31 26.6 A 4 4 0 0 1 23 26.6 C 23 24 27 19 27 19 Z"/>
 </svg>

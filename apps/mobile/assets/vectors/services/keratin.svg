@@ -1,9 +1,3 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="كيراتين">
-  <g fill="none" stroke="#092747" stroke-width="2" stroke-linejoin="round">
-    <path d="M8 6 L14 6 L14 25 Q14 27 12 27 L10 27 Q8 27 8 25 Z"/>
-    <path d="M18 6 L24 6 L24 25 Q24 27 22 27 L20 27 Q18 27 18 25 Z"/>
-  </g>
-  <g stroke="#C6A15B" stroke-width="1.8" stroke-linecap="round">
-    <path d="M8 20 L14 20"/><path d="M18 20 L24 20"/>
-  </g>
+  <path d="M8 4 C 3 10 13 14 8 20 C 5 24 9 27 8 29" fill="none" stroke="#092747" stroke-width="4.4" stroke-linecap="round"/><path d="M22 4 L 22 29" fill="none" stroke="#C6A15B" stroke-width="4.4" stroke-linecap="round"/>
 </svg>

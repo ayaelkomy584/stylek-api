@@ -1,13 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160" role="img" aria-label="عناية وتجميل">
-  <path d="M80 38 C 80 38, 110 76, 110 94 A 30 30 0 0 1 50 94 C 50 76, 80 38, 80 38 Z"
-        fill="none" stroke="#092747" stroke-width="3.4" stroke-linejoin="round"/>
-  <path d="M68 96 C 72 86, 88 86, 92 96" fill="none" stroke="#092747" stroke-width="3" stroke-linecap="round"/>
-  <g stroke="#C6A15B" stroke-width="3.2" stroke-linecap="round">
-    <path d="M122 44 L122 66"/>
-    <path d="M111 55 L133 55"/>
-  </g>
-  <g stroke="#C6A15B" stroke-width="2.4" stroke-linecap="round">
-    <path d="M38 62 L38 74"/>
-    <path d="M32 68 L44 68"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160" role="img" aria-label="عناية">
+  <rect x="44" y="52" width="46" height="80" rx="8" fill="#092747"/>
+  <rect x="50" y="38" width="34" height="16" rx="6" fill="#1B3A5C"/>
+  <rect x="52" y="72" width="30" height="34" rx="4" fill="#F7F3EA"/>
+  <path fill="#C6A15B" d="M67 78 C 67 78 77 90 77 96 A 10 10 0 0 1 57 96 C 57 90 67 78 67 78 Z"/>
+  <path fill="#C6A15B" d="M44 60 L 90 60 L 90 66 L 44 66 Z"/>
+  <path fill="#E8EDF3" d="M96 116 L 142 116 L 142 128 L 96 128 Z"/>
+  <path fill="#F7F3EA" d="M96 106 L 142 106 L 142 116 L 96 116 Z"/>
+  <path fill="#E3CBA0" d="M100 106 L 138 106 L 138 109 L 100 109 Z"/>
 </svg>

@@ -1,5 +1,7 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../push/push_service.dart';
+
 /// Tokens live in the platform keychain, never in shared preferences and never
 /// in the source tree.
 class TokenStore {
@@ -17,6 +19,9 @@ class TokenStore {
   Future<String?> readRefreshToken() => _storage.read(key: _refreshKey);
 
   Future<void> clear() async {
+    // The device token belongs to the session that is ending, so it goes with
+    // it. Push is off unless Firebase is configured, and this is a no-op then.
+    await PushService.instance.unregister();
     await _storage.delete(key: _accessKey);
     await _storage.delete(key: _refreshKey);
   }
