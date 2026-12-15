@@ -155,12 +155,22 @@ describe('Phase 5 deposit instructions', () => {
     await f.prisma.appointmentSlot.updateMany({ where: { branchId: f.ids.branchA1 }, data: { bookedCount: 0 } });
     const slot = await firstSlot();
     const created = await book(slot.startsAt, 'deposit-case-5');
+    // This test is about capacity, so it must first know the booking exists and
+    // which employee holds the slot. Without these two lines a rejected booking
+    // reads as a freed slot, which is the opposite of what it means.
+    expect(created.status).toBe(201);
+    expect(created.body.id).toBeTruthy();
+    expect(created.body.employeeId).toBeTruthy();
     const id = created.body.id;
+    const holder = created.body.employeeId;
 
     const after = await request(f.app.getHttpServer())
       .get(`/api/public/branches/${f.ids.branchA1}/availability?serviceId=${serviceId}&date=${date}`)
       .expect(200);
-    expect(after.body.slots.find((s: { startsAt: string }) => s.startsAt === slot.startsAt).available).toBe(false);
+    expect(
+      after.body.slots.find((s: { startsAt: string; employeeId: string }) => s.startsAt === slot.startsAt && s.employeeId === holder)
+        .available,
+    ).toBe(false);
 
     const lapsed = await request(f.app.getHttpServer())
       .post(`/api/bookings/${id}/deposit-not-received`)
@@ -173,6 +183,9 @@ describe('Phase 5 deposit instructions', () => {
     const freed = await request(f.app.getHttpServer())
       .get(`/api/public/branches/${f.ids.branchA1}/availability?serviceId=${serviceId}&date=${date}`)
       .expect(200);
-    expect(freed.body.slots.find((s: { startsAt: string }) => s.startsAt === slot.startsAt).available).toBe(true);
+    expect(
+      freed.body.slots.find((s: { startsAt: string; employeeId: string }) => s.startsAt === slot.startsAt && s.employeeId === holder)
+        .available,
+    ).toBe(true);
   });
 });
