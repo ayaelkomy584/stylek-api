@@ -626,6 +626,12 @@ export class BookingsService {
         where: { id: next.id },
         data: { status: 'called', calledAt: new Date() },
       });
+      // The called row keeps the name the list already showed it with.
+      const named = await tx.queueEntry.findUnique({
+        where: { id: updated.id },
+        select: { booking: { select: { notes: true, customer: { select: { fullName: true } } } } },
+      });
+      const customerName = this.queueName(named?.booking);
       await this.audit.log(tx, {
         actorUserId: actorId,
         action: 'queue.call',
@@ -635,7 +641,7 @@ export class BookingsService {
         branchId,
         after: { ticketNumber: next.ticketNumber },
       });
-      return updated;
+      return { ...updated, customerName };
     });
   }
 

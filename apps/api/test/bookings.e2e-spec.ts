@@ -254,6 +254,8 @@ describe('Phase 4 booking engine', () => {
       .expect(201);
     expect(called.body.ticketNumber).toBe(1);
     expect(called.body.status).toBe('called');
+    // The row does not lose its name when it is called.
+    expect(called.body.customerName).toBe(customer.fullName);
   });
 
   it('adds a walk-in with the next ticket', async () => {
