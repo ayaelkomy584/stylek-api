@@ -1,0 +1,27 @@
+name: booking expiry
+
+# A request the branch never answered must lapse on its own clock, not when
+# somebody happens to open the app. The API also sweeps lazily before any read or
+# write that depends on capacity, so this job is what makes the customer hear it
+# promptly; the lazy sweep is the safety net for the minutes in between.
+on:
+  schedule:
+    # Every ten minutes, off the hour and off the fives: GitHub delays or drops
+    # runs scheduled on the hour when load is high. The scan is idempotent.
+    - cron: '3,13,23,33,43,53 * * * *'
+  workflow_dispatch: {}
+
+jobs:
+  expire:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Expire unanswered requests
+        run: |
+          code=$(curl -s -o /tmp/expiry.json -w '%{http_code}' \
+            -X POST 'https://stylek-api.onrender.com/api/internal/jobs/booking-expiry' \
+            -H "x-jobs-token: ${{ secrets.JOBS_TOKEN }}")
+          cat /tmp/expiry.json
+          if [ "$code" != "201" ] && [ "$code" != "200" ]; then
+            echo "expiry scan answered $code"
+            exit 1
+          fi

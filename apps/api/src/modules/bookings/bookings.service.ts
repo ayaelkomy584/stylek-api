@@ -5,6 +5,7 @@ import { AccessService } from '../rbac/access.service';
 import { AuditService } from '../audit/audit.service';
 import type { Access } from '../../common/types/access.types';
 import { AvailabilityService } from './availability.service';
+import { requestExpiresAt } from './request-window';
 import { ACTIVE_STATUSES, canTransition } from './booking-status';
 import { localDate, localDayRange, localTime } from '../../common/tz';
 import { canMoveDeposit, depositFor, statusForDeposit, DEPOSIT_NOTICE_AR } from './deposit';
@@ -202,7 +203,7 @@ export class BookingsService {
             scheduledAt: startsAt,
             slotId: slot.id,
             priceSnapshot: service.priceEgp,
-            expiresAt: new Date(Date.now() + branch.pendingHoldMinutes * 60000),
+            expiresAt: requestExpiresAt(startsAt),
             idempotencyKey: dto.idempotencyKey ?? null,
             notes: dto.notes ?? null,
             policySnapshot: {
@@ -268,6 +269,8 @@ export class BookingsService {
           type: BookingType.queue,
           status: BookingStatus.pending,
           priceSnapshot: service.priceEgp,
+          // A queue ticket has no appointment time, so the appointment window
+          // does not apply to it: it keeps the branch's own hold.
           expiresAt: new Date(Date.now() + branch.pendingHoldMinutes * 60000),
           notes: dto.notes ?? null,
           policySnapshot: {

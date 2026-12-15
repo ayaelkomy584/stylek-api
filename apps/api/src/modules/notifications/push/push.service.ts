@@ -112,6 +112,12 @@ export class PushService {
     const owner = await this.ownerOf(booking.businessId);
     const actorIsCustomer = actorUserId != null && actorUserId === booking.customerUserId;
 
+    // A request the branch never answered lapses on its own; the customer is the
+    // one who needs to hear it, and the row carries the same data as the rest.
+    if (booking.status === 'expired') {
+      await this.emit(booking.customerUserId, 'booking_expired', data);
+      return;
+    }
     if (booking.status === 'confirmed' || booking.status === 'rejected') {
       await this.emit(booking.customerUserId, booking.status === 'confirmed' ? 'booking_confirmed' : 'booking_rejected', data);
       return;

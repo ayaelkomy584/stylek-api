@@ -4,6 +4,15 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { ACTIVE_STATUSES } from './booking-status';
 import { clockFromMinutes, localDayRange, localDate, minutesFromClock, weekdayOf, zonedToUtc } from '../../common/tz';
 import { publiclyVisibleBusinessWhere } from '../../common/subscription-gate';
+import { PushService } from '../notifications/push/push.service';
+
+/** Everything a lapse notice needs, in the same shape the other booking notices use. */
+const EXPIRY_INCLUDE = {
+  branch: { select: { nameAr: true, timezone: true, business: { select: { nameAr: true } } } },
+  service: { select: { nameAr: true } },
+  employee: { select: { user: { select: { fullName: true } } } },
+  customer: { select: { fullName: true } },
+} as const;
 
 export type AvailabilityReason = 'HOLIDAY' | 'NO_WORKING_HOURS' | 'NO_EMPLOYEE_FOR_SERVICE' | 'FULLY_BOOKED' | null;
 
@@ -29,7 +38,10 @@ export type SlotOffer = {
 
 @Injectable()
 export class AvailabilityService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly push: PushService,
+  ) {}
 
   /** Frees slots held by pending requests that ran out of time. Called before every read or write that depends on capacity. */
   async expireStale(now = new Date()): Promise<number> {
@@ -50,6 +62,10 @@ export class AvailabilityService {
           });
         }
       });
+      // After the row is committed, so a notice never describes a lapse that
+      // rolled back. The customer is the one who needs to hear it.
+      const lapsed = await this.prisma.booking.findUnique({ where: { id: booking.id }, include: EXPIRY_INCLUDE });
+      if (lapsed) await this.push.bookingChanged(lapsed, null);
     }
     return stale.length;
   }

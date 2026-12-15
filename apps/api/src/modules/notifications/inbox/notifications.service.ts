@@ -13,6 +13,7 @@ export type NotificationType =
   | 'booking_confirmed'
   | 'booking_rejected'
   | 'booking_cancelled'
+  | 'booking_expired'
   | 'appointment_reminder'
   | 'subscription_reminder';
 
