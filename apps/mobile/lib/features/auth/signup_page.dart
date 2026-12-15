@@ -289,6 +289,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
       nameAr: _businessName.text.trim(),
       phone: _businessPhoneE164,
       activityType: _categoryCodes.isEmpty ? null : _categoryCodes.first,
+      categoryCodes: _categoryCodes.toList(),
       ownerName: ownerName,
       ownerPhone: ownerPhone,
       staffCount: staff,

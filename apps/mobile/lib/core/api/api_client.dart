@@ -206,6 +206,7 @@ class ApiClient {
     required String nameAr,
     required String phone,
     String? activityType,
+    List<String> categoryCodes = const [],
     String? ownerName,
     String? ownerPhone,
     int? staffCount,
@@ -215,6 +216,7 @@ class ApiClient {
       'nameAr': nameAr,
       'phone': phone,
       if (activityType != null && activityType.isNotEmpty) 'activityType': activityType,
+      if (categoryCodes.isNotEmpty) 'categoryCodes': categoryCodes,
       if (ownerName != null && ownerName.isNotEmpty) 'ownerName': ownerName,
       if (ownerPhone != null && ownerPhone.isNotEmpty) 'ownerPhone': ownerPhone,
       if (staffCount != null) 'staffCount': staffCount,
@@ -242,16 +244,21 @@ class ApiClient {
 
   /// What the owner may change on his own record. A field left out is left as
   /// it was; an empty social clears that one, which is how the server reads it.
+  /// A centre works in more than one category. `categoryCodes` is the whole set:
+  /// the server replaces what it holds with what is sent, and a set that is not
+  /// sent leaves it alone, so an empty list must never be sent by accident.
   Future<void> updateBusiness(
     String businessId, {
     String? nameAr,
     String? phone,
     Map<String, String>? socials,
+    List<String>? categoryCodes,
   }) async {
     await _dio.patch<Map<String, dynamic>>('/businesses/$businessId', data: {
       if (nameAr != null) 'nameAr': nameAr,
       if (phone != null) 'phone': phone,
       if (socials != null) 'socials': socials,
+      if (categoryCodes != null && categoryCodes.isNotEmpty) 'categoryCodes': categoryCodes,
     });
   }
 

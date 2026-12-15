@@ -27,6 +27,7 @@ class _BusinessAccountPageState extends ConsumerState<BusinessAccountPage> {
   final _whatsapp = TextEditingController();
 
   String? _businessId;
+  String? _categoriesError;
   /// The four categories from GET /public/categories, with the offline spelling
   /// as a fallback so the picker is never empty.
   List<Map<String, dynamic>> _categoryRows = const [];
@@ -110,6 +111,12 @@ class _BusinessAccountPageState extends ConsumerState<BusinessAccountPage> {
       value.isEmpty || RegExp(r'^\+?[0-9]+$').hasMatch(value);
 
   Future<void> _save() async {
+    // A centre with no category cannot be found by anyone, and the server would
+    // drop the whole set: the request must not leave the phone at all.
+    if (_selectedCategories.isEmpty) {
+      setState(() => _categoriesError = kCategoriesEmpty);
+      return;
+    }
     final whatsapp = _whatsapp.text.trim();
     if (!_whatsappLooksLikeNumber(whatsapp)) {
       setState(() => _whatsappError = 'رقم الواتساب أرقام بس، وبالكود الدولي.');
@@ -119,6 +126,7 @@ class _BusinessAccountPageState extends ConsumerState<BusinessAccountPage> {
     if (id == null) return;
     setState(() {
       _whatsappError = null;
+      _categoriesError = null;
       _busy = true;
     });
     try {
@@ -132,6 +140,7 @@ class _BusinessAccountPageState extends ConsumerState<BusinessAccountPage> {
               'tiktok': _tiktok.text.trim(),
               'whatsapp': whatsapp,
             },
+            categoryCodes: _selectedCategories.toList(),
           );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم الحفظ.')));
@@ -192,10 +201,12 @@ class _BusinessAccountPageState extends ConsumerState<BusinessAccountPage> {
                 CategoryPicker(
                   categories: _categoryRows,
                   selected: _selectedCategories,
+                  error: _categoriesError,
                   onChanged: (next) => setState(() {
                     _selectedCategories
                       ..clear()
                       ..addAll(next);
+                    if (next.isNotEmpty) _categoriesError = null;
                   }),
                 ),
                 const SizedBox(height: s18),

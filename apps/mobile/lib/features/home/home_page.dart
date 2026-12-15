@@ -13,6 +13,7 @@ import '../../core/l10n/ar.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../../shared/error_view.dart';
 import '../../shared/unique_rows.dart';
+import '../../shared/branch_category.dart';
 import '../../shared/warming_view.dart';
 import '../../core/api/api_error.dart';
 import '../../core/theme/app_theme.dart';
@@ -755,9 +756,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
                       String? previous;
                       if (index > 0) {
                         final prev = (rows[index - 1] as Map).cast<String, dynamic>();
-                        previous = ((prev['categories'] as List<dynamic>?)?.isNotEmpty ?? false)
-                            ? '${(prev['categories'] as List<dynamic>).first['code']}'
-                            : '';
+                        previous = businessCategoryCode(prev) ?? '';
                       }
                       return _storeCard(row,
                           width: cardWidth,
@@ -817,9 +816,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
     final name = '${branch['nameAr'] ?? ''}'.replaceAll('[بيانات تجريبية]', '').trim();
     final business = '${branch['businessName'] ?? ''}'.replaceAll('[بيانات تجريبية]', '').trim();
     final rating = branch['rating'] ?? branch['ratingAverage'];
-    final category = ((branch['categories'] as List<dynamic>?)?.isNotEmpty ?? false)
-        ? '${(branch['categories'] as List<dynamic>).first['code']}'
-        : '';
+    final category = businessCategoryCode(branch) ?? '';
     // The category decides the drawing, always. A second card of the same trade
     // next to the first gets the plain front instead, which claims no trade and
     // so cannot be wrong.

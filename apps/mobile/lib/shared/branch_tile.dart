@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'branch_category.dart';
+
 import '../core/api/api_client.dart';
 import 'category_art.dart';
 import '../core/theme/app_theme.dart';
@@ -35,8 +37,7 @@ class BranchTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final categories = (branch['categories'] as List<dynamic>? ?? const []);
-    final code = categories.isNotEmpty ? (categories.first as Map<String, dynamic>)['code'] as String? : null;
+    final code = businessCategoryCode(branch);
     final avatarUrl = branch['avatarUrl'] as String?;
     final rating = branch['ratingAverage'];
     final distance = branch['distanceKm'];
