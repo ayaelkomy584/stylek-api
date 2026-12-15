@@ -12,6 +12,7 @@ import '../subscriptions/plans_gate.dart';
 import '../../core/l10n/ar.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../../shared/error_view.dart';
+import '../../shared/unique_rows.dart';
 import '../../shared/warming_view.dart';
 import '../../core/api/api_error.dart';
 import '../../core/theme/app_theme.dart';
@@ -727,6 +728,9 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
   }
 
   Widget _storeSection(String title, List<dynamic> rows, {Set<String> badgeIds = const {}}) {
+    // A centre that works in two categories can come back twice in a list built
+    // per category. Inside one section that is a duplicate, so it is drawn once.
+    rows = uniqueBranches(rows);
     return _pad(
       Padding(
         padding: const EdgeInsets.only(bottom: kSectionGap),

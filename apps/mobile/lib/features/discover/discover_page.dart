@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/api/api_client.dart';
 import '../../core/l10n/ar.dart';
 import '../../shared/branch_tile.dart';
+import '../../shared/unique_rows.dart';
 import '../subscriptions/plans_gate.dart';
 import '../../core/api/api_error.dart';
 import '../../shared/error_view.dart';
@@ -77,7 +78,10 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
             acceptingNow: _availableNow ? true : null,
             limit: 30,
           );
-      if (mounted) setState(() => _results = (res['data'] as List<dynamic>?) ?? const []);
+      // Listed by category, the same centre can arrive once per category it
+      // holds; in one result list it is drawn once.
+      final rows = uniqueBranches((res['data'] as List<dynamic>?) ?? const []);
+      if (mounted) setState(() => _results = rows);
     } catch (e) {
       if (mounted) setState(() => _error = arabicError(e));
     } finally {

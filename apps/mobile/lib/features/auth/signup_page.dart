@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/l10n/ar.dart';
+import '../../shared/category_picker.dart';
 import '../../shared/dates.dart';
 import '../../shared/map_picker.dart';
 import '../../shared/working_hours_editor.dart';
@@ -50,7 +51,10 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   final _invite = TextEditingController();
   DateTime? _birthDate;
 
-  String _activityTypeCode = 'barber';
+  /// A centre works in more than one category: hair and makeup together is a
+  /// real centre, and it must be created in both rather than corrected later.
+  final Set<String> _categoryCodes = {'barber'};
+  String? _categoriesError;
 
   final _businessName = TextEditingController();
   /// The business's own phone, not the owner's: the owner's name and number
@@ -277,10 +281,14 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     final ownerName = _ownerName.text.trim().isEmpty ? _fullName.text.trim() : _ownerName.text.trim();
     final ownerPhone = _ownerPhone.text.trim().isEmpty ? _phoneE164 : _ownerPhone.text.trim();
     final branchPhone = _branchPhone.text.trim().isEmpty ? _businessPhoneE164 : _branchPhone.text.trim();
+    if (_categoryCodes.isEmpty) {
+      setState(() => _categoriesError = kCategoriesEmpty);
+      return;
+    }
     final business = await api.createBusiness(
       nameAr: _businessName.text.trim(),
       phone: _businessPhoneE164,
-      activityType: _activityTypeCode,
+      activityType: _categoryCodes.isEmpty ? null : _categoryCodes.first,
       ownerName: ownerName,
       ownerPhone: ownerPhone,
       staffCount: staff,
@@ -471,14 +479,18 @@ class _SignupPageState extends ConsumerState<SignupPage> {
           _field(_invite, 'كود الدعوة', optional: true, ltr: true),
           if (isBusiness) ...[
             const Divider(height: 34),
-            _label('نوع النشاط'),
-            DropdownButtonFormField<String>(
-              initialValue: _activityTypeCode,
-              items: [
-                for (final entry in _activities.entries)
-                  DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+            CategoryPicker(
+              categories: [
+                for (final entry in _activities.entries) {'code': entry.key, 'nameAr': entry.value},
               ],
-              onChanged: (value) => setState(() => _activityTypeCode = value ?? 'barber'),
+              selected: _categoryCodes,
+              error: _categoriesError,
+              onChanged: (next) => setState(() {
+                _categoryCodes
+                  ..clear()
+                  ..addAll(next);
+                if (next.isNotEmpty) _categoriesError = null;
+              }),
             ),
             _field(_businessName, 'اسم النشاط'),
             _field(_businessPhone, 'رقم النشاط', keyboard: TextInputType.phone, ltr: true),

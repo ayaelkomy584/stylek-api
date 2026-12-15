@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/api/api_error.dart';
+import '../../core/l10n/categories.dart';
 import '../../core/theme/app_theme.dart';
+import '../../shared/category_picker.dart';
 
 /// بيانات الحساب: the centre's own record, reached from the row that already
 /// sits in حسابي. The social links are the last section of this screen because
@@ -25,6 +27,12 @@ class _BusinessAccountPageState extends ConsumerState<BusinessAccountPage> {
   final _whatsapp = TextEditingController();
 
   String? _businessId;
+  /// The four categories from GET /public/categories, with the offline spelling
+  /// as a fallback so the picker is never empty.
+  List<Map<String, dynamic>> _categoryRows = const [];
+  /// What this centre works in. More than one is normal: hair and makeup are
+  /// often the same centre.
+  final Set<String> _selectedCategories = {};
   bool _loading = true;
   bool _busy = false;
   String? _whatsappError;
@@ -51,9 +59,38 @@ class _BusinessAccountPageState extends ConsumerState<BusinessAccountPage> {
       }
       final row = await api.business(id);
       final socials = (row['socials'] as Map<String, dynamic>?) ?? const <String, dynamic>{};
+      var categories = <Map<String, dynamic>>[];
+      try {
+        final raw = await api.categories();
+        categories = raw.map((e) => (e as Map).cast<String, dynamic>()).toList();
+      } catch (_) {
+        categories = [
+          for (final entry in kActivityFallback.entries) {'code': entry.key, 'nameAr': entry.value},
+        ];
+      }
+      // The business answers with the categories it holds; an older row that
+      // carries only activityType still selects the one it maps to.
+      final held = <String>{
+        for (final c in (row['categories'] as List<dynamic>?) ?? const [])
+          if (c is Map && '${c['code'] ?? ''}'.isNotEmpty) '${c['code']}',
+      };
+      if (held.isEmpty) {
+        final legacy = '${row['activityType'] ?? ''}';
+        const legacyToCode = {
+          'barber': 'barber',
+          'women_salon': 'women_salon',
+          'makeup_artist': 'makeup',
+          'care_beauty': 'care',
+        };
+        if (legacyToCode[legacy] != null) held.add(legacyToCode[legacy]!);
+      }
       if (!mounted) return;
       setState(() {
         _businessId = id;
+        _categoryRows = categories;
+        _selectedCategories
+          ..clear()
+          ..addAll(held);
         _name.text = '${row['nameAr'] ?? ''}';
         _phone.text = '${row['phone'] ?? ''}';
         _facebook.text = '${socials['facebook'] ?? ''}';
@@ -152,6 +189,16 @@ class _BusinessAccountPageState extends ConsumerState<BusinessAccountPage> {
                 _field('اسم النشاط', '', _name),
                 _field('رقم النشاط', '', _phone, keyboard: TextInputType.phone, latin: true),
                 const SizedBox(height: s11),
+                CategoryPicker(
+                  categories: _categoryRows,
+                  selected: _selectedCategories,
+                  onChanged: (next) => setState(() {
+                    _selectedCategories
+                      ..clear()
+                      ..addAll(next);
+                  }),
+                ),
+                const SizedBox(height: s18),
                 Text('لينكات التواصل', style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: s4),
                 Text(
