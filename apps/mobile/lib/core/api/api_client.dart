@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../push/push_service.dart';
 import '../storage/token_store.dart';
+import 'api_diagnostics.dart';
 import 'network_probe.dart';
 
 /// Base URL of the API. There is no secret key in the app: the phone number and
@@ -46,6 +47,9 @@ class ApiClient {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
+          // The clock starts once, at the first attempt, so a retried read
+          // reports the whole wait the person actually sat through.
+          options.extra['t0'] ??= DateTime.now().millisecondsSinceEpoch;
           final token = await _tokens.readAccessToken();
           if (token != null) {
             options.headers['authorization'] = 'Bearer $token';
@@ -68,6 +72,7 @@ class ApiClient {
               // Keeps the original failure, which is the honest one.
             }
           }
+          recordFailure(failure);
           final data = failure.response?.data;
           if (data is Map && data['error'] is Map) {
             final code = data['error']['code'];
