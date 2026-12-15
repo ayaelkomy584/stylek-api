@@ -20,6 +20,9 @@ void main() {
   // so the header sits under the status bar and the tab bar above the gesture
   // bar, on whatever device it runs.
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  // The server is woken here, at the first frame, not by whichever screen
+  // happens to load first.
+  warmUpServer();
   runApp(const ProviderScope(child: PushBootstrap(child: StylekApp())));
 }
 

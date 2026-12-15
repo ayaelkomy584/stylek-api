@@ -1,8 +1,21 @@
 import 'package:dio/dio.dart';
 
+import 'api_client.dart';
+
+/// Said when the server refuses a category code it does not know or has
+/// switched off. Approved by the product owner; do not reword.
+const String kUnknownCategoryLine =
+    'في نوع من الأنواع اللي اخترتها مش متاح دلوقتي. جرب تاني أو اختار نوع تاني.';
+
 /// Every screen shows Arabic only. Raw exception text never reaches a customer.
 String arabicError(Object error) {
   if (error is DioException) {
+    // A code the server refused for a reason of its own gets that reason, not
+    // the generic line: it is the only way the person can fix what he typed.
+    final inner = error.error;
+    if (inner is ApiError && inner.code == 'UNKNOWN_CATEGORY') {
+      return kUnknownCategoryLine;
+    }
     switch (error.type) {
       case DioExceptionType.connectionTimeout:
       case DioExceptionType.receiveTimeout:
@@ -12,8 +25,13 @@ String arabicError(Object error) {
         // check his internet sends him to fix something that is fine.
         return 'السيرفر واخد وقت أطول من المعتاد. جرب تاني بعد لحظة.';
       case DioExceptionType.connectionError:
-        // No answer at all, not a slow one: here the phone is the likely cause.
-        return 'مش قادرين نوصل بالسيرفر دلوقتي. اتأكد من الإنترنت وجرب تاني.';
+        // No answer at all. Our host is asleep far more often than the phone is
+        // offline, so the wait line stands unless the device itself was checked
+        // and had no way out.
+        if (error.error is OfflineFailure) {
+          return 'مش قادرين نوصل بالسيرفر دلوقتي. اتأكد من الإنترنت وجرب تاني.';
+        }
+        return 'السيرفر واخد وقت أطول من المعتاد. جرب تاني بعد لحظة.';
       case DioExceptionType.badResponse:
         final code = error.response?.statusCode ?? 0;
         if (code == 401) return 'محتاج تسجل الدخول تاني.';

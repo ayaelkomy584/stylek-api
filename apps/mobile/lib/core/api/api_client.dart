@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../push/push_service.dart';
 import '../storage/token_store.dart';
+import 'network_probe.dart';
 
 /// Base URL of the API. There is no secret key in the app: the phone number and
 /// the login code are the only credentials it ever holds.
@@ -34,7 +35,10 @@ class ApiClient {
             // measured 22.9s from outside. Anything shorter fails while it is
             // still waking up, which is what a customer reads as "no internet".
             connectTimeout: const Duration(seconds: 45),
-            receiveTimeout: const Duration(seconds: 45),
+            // A cold start on the free host can spend a minute before it
+            // answers at all. A read that gives up sooner fails while the
+            // server is still waking, which reads to a customer as a dead app.
+            receiveTimeout: const Duration(seconds: 90),
             sendTimeout: const Duration(seconds: 45),
             headers: {'content-type': 'application/json'},
           ),
@@ -48,8 +52,23 @@ class ApiClient {
           }
           handler.next(options);
         },
-        onError: (error, handler) {
-          final data = error.response?.data;
+        onError: (error, handler) async {
+          var failure = error;
+          if (_isNetworkFailure(error) && _mayRetry(error.requestOptions) &&
+              error.requestOptions.extra['retried'] != true) {
+            // One silent second attempt, only for a read: a booking sent twice
+            // would be two bookings.
+            error.requestOptions.extra['retried'] = true;
+            try {
+              final again = await _dio.fetch<dynamic>(error.requestOptions);
+              return handler.resolve(again);
+            } on DioException catch (second) {
+              failure = second;
+            } catch (_) {
+              // Keeps the original failure, which is the honest one.
+            }
+          }
+          final data = failure.response?.data;
           if (data is Map && data['error'] is Map) {
             final code = data['error']['code'];
             // The server's own text is English. Every screen that knows the
@@ -58,17 +77,44 @@ class ApiClient {
             const message = 'اتأكد من البيانات اللي كتبتها وجرب تاني.';
             return handler.reject(
               DioException(
-                requestOptions: error.requestOptions,
-                response: error.response,
-                type: error.type,
+                requestOptions: failure.requestOptions,
+                response: failure.response,
+                type: failure.type,
                 error: ApiError(code: '$code', message: '$message'),
               ),
             );
           }
-          handler.next(error);
+          // A failure with no answer at all is our host refusing to pick up,
+          // unless the phone itself is off the network: that is the one case
+          // where the customer is told to look at his connection.
+          if (_isNetworkFailure(failure) && await isOffline()) {
+            return handler.reject(
+              DioException(
+                requestOptions: failure.requestOptions,
+                response: failure.response,
+                type: failure.type,
+                error: const OfflineFailure(),
+              ),
+            );
+          }
+          handler.next(failure);
         },
       ),
     );
+  }
+
+  /// One silent retry for a read that failed without an answer. Writes are
+  /// never retried: a booking sent twice is two bookings, and a customer who
+  /// waits out a timeout can decide for himself what to do next.
+  static bool _isNetworkFailure(DioException e) =>
+      e.type == DioExceptionType.connectionTimeout ||
+      e.type == DioExceptionType.receiveTimeout ||
+      e.type == DioExceptionType.sendTimeout ||
+      e.type == DioExceptionType.connectionError;
+
+  static bool _mayRetry(RequestOptions options) {
+    final method = options.method.toUpperCase();
+    return method == 'GET' || method == 'HEAD';
   }
 
   final TokenStore _tokens;
@@ -609,6 +655,12 @@ class ApiClient {
   }
 }
 
+/// Marks a failure that happened while the phone itself had no connectivity,
+/// so the one line that mentions the internet is used only when it is true.
+class OfflineFailure {
+  const OfflineFailure();
+}
+
 class ApiError implements Exception {
   const ApiError({required this.code, required this.message});
   final String code;
@@ -616,6 +668,22 @@ class ApiError implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// A fire-and-forget knock on the API the moment the process starts, before
+/// any screen makes its own call. On the free host the first request is what
+/// wakes the server, so starting it here buys the whole splash screen of time.
+/// Nothing waits on it and no failure is shown: the screen's own call reports.
+void warmUpServer() {
+  final dio = Dio(BaseOptions(
+    baseUrl: kApiBaseUrl,
+    connectTimeout: const Duration(seconds: 45),
+    receiveTimeout: const Duration(seconds: 90),
+  ));
+  unawaited(dio
+      .get<dynamic>('/auth/config')
+      .then((_) {}, onError: (Object _) {})
+      .whenComplete(dio.close));
 }
 
 final apiClientProvider = Provider<ApiClient>((ref) => ApiClient(TokenStore()));
