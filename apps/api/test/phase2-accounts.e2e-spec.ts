@@ -22,7 +22,7 @@ describe('Phase 2 accounts', () => {
   it('refuses signup on a phone that already has an account', async () => {
     const res = await request(f.app.getHttpServer())
       .post('/api/auth/register/request')
-      .send({ phone: '+201000000002' })
+      .send({ phone: '+201000000002', email: 'taken.phone@fixture.invalid' })
       .expect(409);
     expect(res.body.error.code).toBe('PHONE_TAKEN');
   });
@@ -30,7 +30,7 @@ describe('Phase 2 accounts', () => {
   it('signs a new person up with a code and gives them the customer role', async () => {
     const issued = await request(f.app.getHttpServer())
       .post('/api/auth/register/request')
-      .send({ phone })
+      .send({ phone, email: 'new.signup@fixture.invalid', accountType: 'customer' })
       .expect(201);
     expect(issued.body.devCode).toMatch(/^\d{6}$/);
 
@@ -42,7 +42,13 @@ describe('Phase 2 accounts', () => {
 
     const created = await request(f.app.getHttpServer())
       .post('/api/auth/register/verify')
-      .send({ phone, code: issued.body.devCode, fullName: '[بيانات تجريبية] مستخدم جديد', email: 'new.signup@fixture.invalid' })
+      .send({
+        phone,
+        code: issued.body.devCode,
+        firstName: '[بيانات تجريبية]',
+        lastName: 'مستخدم جديد',
+        gender: 'unspecified',
+      })
       .expect(201);
     expect(created.body.accessToken).toBeTruthy();
 

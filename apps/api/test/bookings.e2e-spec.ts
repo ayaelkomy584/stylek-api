@@ -57,9 +57,15 @@ describe('Phase 4 booking engine', () => {
     expect(body.slots.length).toBeGreaterThan(0);
     const first = body.slots[0];
     expect(first.available).toBe(true);
-    // 10:00 is the branch's own clock; the instant behind it is UTC and its
-    // offset depends on the season, so the test asserts the wall clock.
-    expect(first.localTime).toBe('10:00');
+    // The branch opens at 10:00 on most days and at 14:00 on Friday, so the test
+    // reads the opening time of the day it actually asked about instead of
+    // assuming one. The instant behind it is UTC; this asserts the wall clock.
+    const weekday = new Date(`${date}T00:00:00.000Z`).getUTCDay();
+    const opening = await f.prisma.branchWorkingHours.findFirstOrThrow({
+      where: { branchId: f.ids.branchA1, weekday, isClosed: false },
+      orderBy: { opensAt: 'asc' },
+    });
+    expect(first.localTime).toBe(opening.opensAt);
     expect(first.localDate).toBe(date);
   });
 
