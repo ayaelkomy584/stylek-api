@@ -36,7 +36,7 @@ describe('Phase 2 accounts', () => {
 
     const wrong = await request(f.app.getHttpServer())
       .post('/api/auth/register/verify')
-      .send({ phone, code: '000000', fullName: '[بيانات تجريبية] مستخدم جديد' })
+      .send({ phone, code: '000000', firstName: '[بيانات تجريبية]', lastName: 'مستخدم جديد' })
       .expect(400);
     expect(wrong.body.error.code).toBe('OTP_INVALID');
 

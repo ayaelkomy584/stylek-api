@@ -87,7 +87,9 @@ describe('A request the branch never answered', () => {
       const lapsed = await f.prisma.booking.findUniqueOrThrow({ where: { id: bookingId } });
       expect(lapsed.status).toBe('expired');
 
-      const notices = await f.prisma.notification.findMany({ where: { userId: customerId, type: 'booking_expired' } });
+      const notices = await f.prisma.notification.findMany({
+        where: { userId: customerId, type: 'booking_expired', data: { path: ['bookingId'], equals: bookingId } },
+      });
       expect(notices.length).toBe(1);
       const data = notices[0].data as Record<string, unknown>;
       expect(data.bookingId).toBe(bookingId);
