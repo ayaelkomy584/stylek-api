@@ -156,9 +156,9 @@ class UpdateBusinessDto {
   activityType?: 'barber' | 'women_salon' | 'makeup_artist' | 'care_beauty';
 
   /// The categories the business works in, by code. Sending it replaces the set.
+  /// No cap: the catalog itself is the limit, and each code is checked against it.
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(10)
   @IsString({ each: true })
   @Length(2, 40, { each: true })
   categoryCodes?: string[];
