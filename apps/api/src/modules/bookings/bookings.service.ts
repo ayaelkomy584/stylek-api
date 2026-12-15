@@ -552,8 +552,27 @@ export class BookingsService {
         branchId,
         after: { ticketNumber: entry.ticketNumber, serviceId: dto.serviceId },
       });
-      return { booking, queueEntry: entry };
+      const actor = await tx.user.findUnique({ where: { id: actorId }, select: { fullName: true } });
+      return {
+        booking,
+        queueEntry: { ...entry, customerName: (dto.name?.trim() || actor?.fullName) ?? null },
+      };
     });
+  }
+
+  /**
+   * Who a queue row belongs to. A walk-in carries the name typed at the counter
+   * in its notes; everything else carries the account's name. Null when the
+   * account has none, so the caller can fall back to the ticket number.
+   */
+  private queueName(booking: { notes?: string | null; customer?: { fullName: string | null } | null } | null | undefined): string | null {
+    if (!booking) return null;
+    const marker = 'walk-in: ';
+    if (booking.notes?.startsWith(marker)) {
+      const typed = booking.notes.slice(marker.length).trim();
+      if (typed) return typed;
+    }
+    return booking.customer?.fullName ?? null;
   }
 
   async queue(access: Access, branchId: string) {
@@ -565,12 +584,24 @@ export class BookingsService {
       where: { branchId, serviceDate },
       orderBy: { ticketNumber: 'asc' },
       include: {
-        booking: { include: { service: { select: { nameAr: true, durationMinutes: true } } } },
+        booking: {
+          include: {
+            service: { select: { nameAr: true, durationMinutes: true } },
+            customer: { select: { fullName: true } },
+          },
+        },
         employee: { select: { id: true, user: { select: { fullName: true } } } },
       },
     });
     // Project old completed bookings correctly without rewriting historical rows.
-    const entries = rows.map((row) => row.booking?.status === BookingStatus.completed ? { ...row, status: 'done' as const } : row);
+    const entries = rows.map((row) => ({
+      ...row,
+      // A barber calls a name, not a number. A walk-in's name is the one typed at
+      // the counter; otherwise it is the account's own name. Null when neither
+      // exists, and the app falls back to the ticket alone.
+      customerName: this.queueName(row.booking),
+      ...(row.booking?.status === BookingStatus.completed ? { status: 'done' as const } : {}),
+    }));
     const waiting = entries.filter((e) => e.status === 'waiting');
     const estimatedWaitMinutes = waiting.reduce((sum, e) => sum + (e.booking?.service.durationMinutes ?? 0), 0);
     return { entries, waiting: waiting.length, estimatedWaitMinutes, estimate: true };

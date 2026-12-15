@@ -241,6 +241,12 @@ describe('Phase 4 booking engine', () => {
       .expect(200);
     expect(queue.body.waiting).toBeGreaterThanOrEqual(2);
     expect(queue.body.estimate).toBe(true);
+    // The counter calls a name, not a number: every row carries the person.
+    const customer = await f.prisma.user.findFirstOrThrow({ where: { email: 'customer@fixture.invalid' } });
+    for (const entry of queue.body.entries) {
+      expect(entry).toHaveProperty('customerName');
+    }
+    expect(queue.body.entries[0].customerName).toBe(customer.fullName);
 
     const called = await request(f.app.getHttpServer())
       .post(`/api/branches/${f.ids.branchA1}/queue/next`)
@@ -258,6 +264,15 @@ describe('Phase 4 booking engine', () => {
       .expect(201);
     expect(res.body.queueEntry.ticketNumber).toBeGreaterThan(2);
     expect(res.body.booking.status).toBe('confirmed');
+    // A walk-in is named by what the counter typed, not by the staff account.
+    expect(res.body.queueEntry.customerName).toBe('عميل في المحل');
+
+    const queue = await request(f.app.getHttpServer())
+      .get(`/api/branches/${f.ids.branchA1}/queue`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+    const walkIn = queue.body.entries.find((e: { ticketNumber: number }) => e.ticketNumber === res.body.queueEntry.ticketNumber);
+    expect(walkIn.customerName).toBe('عميل في المحل');
   });
 
   it('reassigns an employee and audits it', async () => {
