@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/api/api_error.dart';
 import '../../core/l10n/categories.dart';
 import '../../core/theme/app_theme.dart';
+import '../../shared/category_art.dart';
 import '../../shared/category_picker.dart';
 
 /// بيانات الحساب: the centre's own record, reached from the row that already
@@ -37,6 +40,16 @@ class _BusinessAccountPageState extends ConsumerState<BusinessAccountPage> {
   bool _loading = true;
   bool _busy = false;
   String? _whatsappError;
+  /// The centre's own logo, and the one bit of state that only lives here.
+  String? _avatarUrl;
+  bool _avatarBusy = false;
+  String? _avatarError;
+  /// The shop photos, as the server returns them: the grid draws them in that
+  /// order and the last one is the newest.
+  List<Map<String, dynamic>> _photos = const [];
+  bool _photosLoading = true;
+  bool _photoBusy = false;
+  String? _photoError;
 
   @override
   void initState() {
@@ -59,6 +72,14 @@ class _BusinessAccountPageState extends ConsumerState<BusinessAccountPage> {
         return;
       }
       final row = await api.business(id);
+      var photos = <Map<String, dynamic>>[];
+      try {
+        photos = await api.businessPhotos(id);
+      } catch (_) {
+        // A centre with no photos and a read that failed look the same on this
+        // screen: either way there is nothing to draw, and the add button stays.
+        photos = [];
+      }
       final socials = (row['socials'] as Map<String, dynamic>?) ?? const <String, dynamic>{};
       var categories = <Map<String, dynamic>>[];
       try {
@@ -87,6 +108,9 @@ class _BusinessAccountPageState extends ConsumerState<BusinessAccountPage> {
       }
       if (!mounted) return;
       setState(() {
+        _avatarUrl = (row['avatarUrl'] as String?) ?? _avatarUrl;
+        _photos = photos;
+        _photosLoading = false;
         _businessId = id;
         _categoryRows = categories;
         _selectedCategories
@@ -186,6 +210,194 @@ class _BusinessAccountPageState extends ConsumerState<BusinessAccountPage> {
     );
   }
 
+  /// The logo as it stands: the picture when there is one, the same drawing the
+  /// cards use when there is not, so the row never looks empty.
+  Widget _avatarPreview() {
+    final url = _avatarUrl;
+    return Container(
+      width: 76,
+      height: 76,
+      decoration: BoxDecoration(
+        color: kTile,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: kGoldLine),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: url == null
+          ? SvgPicture.asset(
+              CategoryArt.category(_selectedCategories.isEmpty
+                  ? null
+                  : _selectedCategories.first),
+              fit: BoxFit.cover,
+            )
+          : Image.network(absoluteMediaUrl(url), fit: BoxFit.cover),
+    );
+  }
+
+  Future<void> _pickLogo() async {
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1600,
+      maxHeight: 1600,
+      imageQuality: 85,
+    );
+    if (picked == null) return;
+    final id = _businessId;
+    if (id == null) return;
+    setState(() {
+      _avatarBusy = true;
+      _avatarError = null;
+    });
+    try {
+      final bytes = await picked.readAsBytes();
+      final row = await ref
+          .read(apiClientProvider)
+          .uploadBusinessAvatar(id, bytes, picked.mimeType ?? 'image/jpeg');
+      if (mounted) setState(() => _avatarUrl = (row['avatarUrl'] as String?) ?? _avatarUrl);
+    } catch (e) {
+      if (mounted) setState(() => _avatarError = arabicError(e));
+    } finally {
+      if (mounted) setState(() => _avatarBusy = false);
+    }
+  }
+
+  Future<void> _removeLogo() async {
+    final id = _businessId;
+    if (id == null) return;
+    setState(() {
+      _avatarBusy = true;
+      _avatarError = null;
+    });
+    try {
+      await ref.read(apiClientProvider).deleteBusinessAvatar(id);
+      if (mounted) setState(() => _avatarUrl = null);
+    } catch (e) {
+      if (mounted) setState(() => _avatarError = arabicError(e));
+    } finally {
+      if (mounted) setState(() => _avatarBusy = false);
+    }
+  }
+
+  /// A shop photo can come from the camera as well as the gallery, so the
+  /// source is asked for rather than assumed.
+  Future<ImageSource?> _askSource() {
+    return showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('الكاميرا'),
+              onTap: () => Navigator.of(sheet).pop(ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('من المعرض'),
+              onTap: () => Navigator.of(sheet).pop(ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _addPhoto() async {
+    final id = _businessId;
+    if (id == null) return;
+    final source = await _askSource();
+    if (source == null) return;
+    final picked = await ImagePicker().pickImage(
+      source: source,
+      maxWidth: 2000,
+      maxHeight: 2000,
+      imageQuality: 88,
+    );
+    if (picked == null) return;
+    setState(() {
+      _photoBusy = true;
+      _photoError = null;
+    });
+    try {
+      final bytes = await picked.readAsBytes();
+      final row = await ref
+          .read(apiClientProvider)
+          .uploadBusinessPhoto(id, bytes, picked.mimeType ?? 'image/jpeg');
+      if (!mounted) return;
+      setState(() {
+        _photos = [..._photos, row];
+        _photoError = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _photoError = photoError(e));
+    } finally {
+      if (mounted) setState(() => _photoBusy = false);
+    }
+  }
+
+  Future<void> _removePhoto(Map<String, dynamic> photo) async {
+    final id = _businessId;
+    final photoId = '${photo['id'] ?? ''}';
+    if (id == null || photoId.isEmpty) return;
+    setState(() {
+      _photoBusy = true;
+      _photoError = null;
+    });
+    try {
+      final remaining = await ref.read(apiClientProvider).deleteBusinessPhoto(id, photoId);
+      if (mounted) setState(() => _photos = remaining);
+    } catch (e) {
+      if (mounted) setState(() => _photoError = photoError(e));
+    } finally {
+      if (mounted) setState(() => _photoBusy = false);
+    }
+  }
+
+  /// One cell of the grid. The frame arrives after the bytes, so the cell holds
+  /// its colour until then instead of flashing the page background.
+  Widget _photoTile(Map<String, dynamic> photo) {
+    final url = '${photo['url'] ?? ''}';
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: url.isEmpty
+              ? Container(color: kTile)
+              : Image.network(
+                  absoluteMediaUrl(url),
+                  fit: BoxFit.cover,
+                  frameBuilder: (context, child, frame, wasSync) =>
+                      frame == null && !wasSync ? Container(color: kTile) : child,
+                  errorBuilder: (context, _, __) => Container(color: kTile),
+                ),
+        ),
+        Positioned(
+          top: 4,
+          left: 4,
+          child: Material(
+            color: Colors.black54,
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: _photoBusy ? null : () => _removePhoto(photo),
+              child: const Padding(
+                padding: EdgeInsets.all(4),
+                child: Icon(
+                  Icons.close,
+                  size: 16,
+                  color: Colors.white,
+                  semanticLabel: 'امسح الصورة',
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -209,6 +421,84 @@ class _BusinessAccountPageState extends ConsumerState<BusinessAccountPage> {
                     if (next.isNotEmpty) _categoriesError = null;
                   }),
                 ),
+                const SizedBox(height: s18),
+                Text('لوجو المركز', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: s4),
+                Text(
+                  'اللوجو بيظهر مكان الرسمة على كارت المركز في الرئيسية.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: s12),
+                Row(
+                  children: [
+                    _avatarPreview(),
+                    const SizedBox(width: s14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          OutlinedButton(
+                            onPressed: _avatarBusy ? null : _pickLogo,
+                            child: const Text('اختار اللوجو'),
+                          ),
+                          if (_avatarUrl != null) ...[
+                            const SizedBox(height: s8),
+                            TextButton(
+                              onPressed: _avatarBusy ? null : _removeLogo,
+                              child: const Text('امسح اللوجو'),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                if (_avatarBusy) ...[
+                  const SizedBox(height: s9),
+                  const LinearProgressIndicator(minHeight: 3),
+                  const SizedBox(height: s8),
+                  Text('بنرفع الصورة…', style: Theme.of(context).textTheme.bodySmall),
+                ],
+                if (_avatarError != null) ...[
+                  const SizedBox(height: s8),
+                  Text(_avatarError!, style: TextStyle(color: kError, fontSize: 12.5)),
+                ],
+                const SizedBox(height: s18),
+                Text('صور المركز', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: s4),
+                Text(
+                  'تقدر تضيف 8 صور بالكتير.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: s12),
+                if (_photosLoading)
+                  const LinearProgressIndicator(minHeight: 3)
+                else if (_photos.isEmpty)
+                  Text('لسه مفيش صور للمركز.', style: Theme.of(context).textTheme.bodySmall)
+                else
+                  GridView.count(
+                    crossAxisCount: 3,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: s8,
+                    crossAxisSpacing: s8,
+                    children: [for (final p in _photos) _photoTile(p)],
+                  ),
+                const SizedBox(height: s12),
+                OutlinedButton(
+                  onPressed: _photoBusy || _photos.length >= 8 ? null : _addPhoto,
+                  child: const Text('ضيف صور'),
+                ),
+                if (_photoBusy) ...[
+                  const SizedBox(height: s9),
+                  const LinearProgressIndicator(minHeight: 3),
+                  const SizedBox(height: s8),
+                  Text('بنرفع الصورة…', style: Theme.of(context).textTheme.bodySmall),
+                ],
+                if (_photoError != null) ...[
+                  const SizedBox(height: s8),
+                  Text(_photoError!, style: TextStyle(color: kError, fontSize: 12.5)),
+                ],
                 const SizedBox(height: s18),
                 Text('لينكات التواصل', style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: s4),

@@ -192,13 +192,29 @@ class _BusinessHomePageState extends ConsumerState<BusinessHomePage> {
               onTap: () => context.push('/business/hours', extra: {'branchId': _branches.isNotEmpty ? _branches.first['id'] : ''}),
             ),
           ),
+          if (_perms.contains('queue.manage'))
+          Raised(
+            padding: EdgeInsets.zero,
+            child: ListTile(
+              // The ticket mark, not the two people the staff tile already uses:
+              // two tiles that look alike are two tiles a person taps wrong.
+              leading: const Icon(Icons.confirmation_number_outlined),
+              title: const Text('الدور'),
+              subtitle: const Text('الطلبات المستنية والدور الحالي.'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => context.push('/business/queue', extra: {
+                'branchId': _branches.isNotEmpty ? '${_branches.first['id']}' : '',
+                'branchName': _branches.isNotEmpty ? '${_branches.first['nameAr']}' : '',
+              }),
+            ),
+          ),
           if (_perms.contains('booking.read'))
           Raised(
             padding: EdgeInsets.zero,
             child: ListTile(
               leading: const Icon(Icons.event_available),
               title: const Text('الحجوزات'),
-              subtitle: const Text('الموافقة على الطلبات وقائمة الانتظار'),
+              subtitle: const Text('حجوزات اليوم والطلبات الجديدة.'),
               trailing: const Icon(Icons.chevron_left),
               onTap: () => context.push('/business/bookings', extra: {
                 'branchId': _branches.isNotEmpty ? '${_branches.first['id']}' : '',

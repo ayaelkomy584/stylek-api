@@ -29,6 +29,7 @@ class _BranchesPageState extends ConsumerState<BranchesPage> {
   List<Map<String, dynamic>> _rows = const [];
   String? _error;
   bool _loading = true;
+  String? _resolvedId;
 
   @override
   void initState() {
@@ -36,9 +37,24 @@ class _BranchesPageState extends ConsumerState<BranchesPage> {
     _load();
   }
 
+  String get _businessId => _resolvedId ?? widget.businessId;
+
   Future<void> _load() async {
+    if (_businessId.isEmpty) {
+      // Opened without the argument (a link, or a rebuild that lost it): ask
+      // the server which business this account belongs to.
+      _resolvedId = await ref.read(apiClientProvider).myBusinessId() ?? '';
+      if (!mounted) return;
+      if (_businessId.isEmpty) {
+        setState(() {
+          _rows = const [];
+          _loading = false;
+        });
+        return;
+      }
+    }
     try {
-      final rows = await ref.read(apiClientProvider).ownerBranches(widget.businessId);
+      final rows = await ref.read(apiClientProvider).ownerBranches(_businessId);
       if (mounted) {
         setState(() {
           _rows = rows;
@@ -58,7 +74,7 @@ class _BranchesPageState extends ConsumerState<BranchesPage> {
 
   Future<void> _open(Map<String, dynamic>? branch) async {
     final changed = await context.push<bool>('/business/branch', extra: {
-      'businessId': widget.businessId,
+      'businessId': _businessId,
       if (branch != null) 'branch': branch,
       'popOnSave': true,
     });

@@ -41,7 +41,9 @@ const _statusLabels = <String, String>{
   'completed': 'انتهى',
   'cancelled': 'ملغي',
   'no_show': 'لم يحضر',
-  'expired': 'ملغي',
+  // A request that ran out of time is not a cancellation: the centre never
+  // answered it, and telling the owner it was cancelled hides that.
+  'expired': 'مدة الطلب انتهت',
 };
 
 class _BranchBookingsPageState extends ConsumerState<BranchBookingsPage> {
@@ -123,7 +125,13 @@ class _BranchBookingsPageState extends ConsumerState<BranchBookingsPage> {
   List<Map<String, dynamic>> get _visible {
     final today = _today;
     if (_tab == 0) {
-      return _rows.where((r) => '${r['localDate']}' == today).toList();
+      // A queue request carries no day of its own, so a plain day filter dropped
+      // it and the bell had nowhere to land. It waits for the shop today.
+      return _rows
+          .where((r) =>
+              '${r['localDate']}' == today ||
+              ('${r['type']}' == 'queue' && '${r['status']}' == 'pending'))
+          .toList();
     }
     final ahead = _rows.where((r) => '${r['localDate']}'.compareTo(today) > 0).toList();
     // The next appointment first: this tab is what the owner works through.
@@ -312,12 +320,15 @@ class _BranchBookingsPageState extends ConsumerState<BranchBookingsPage> {
                 style: TextStyle(fontSize: 13, color: kMuted)),
             const SizedBox(height: 2),
             // One left-to-right unit: an Arabic string would mirror the digits.
-            Directionality(
-              textDirection: TextDirection.ltr,
-              child: Text('${ddMmYyyy(date)}  $time',
-                  textDirection: TextDirection.ltr,
-                  style: TextStyle(fontSize: 13, color: kMuted)),
-            ),
+            // The same line the rest of the app prints, so the branch list and
+            // the customer's own row never disagree about a booking's hour.
+            if (date.isNotEmpty)
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: Text(bookingLine(date, time),
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(fontSize: 13, color: kMuted)),
+              ),
             if (_actions(row, status).isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 6),

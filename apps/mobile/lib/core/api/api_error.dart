@@ -7,6 +7,33 @@ import 'api_client.dart';
 const String kUnknownCategoryLine =
     'في نوع من الأنواع اللي اخترتها مش متاح دلوقتي. جرب تاني أو اختار نوع تاني.';
 
+/// A refused photo upload says which rule it broke, because each one has a
+/// different fix: a smaller picture, a free slot, or just try again.
+String photoError(Object error) {
+  if (error is DioException) {
+    final inner = error.error;
+    final code = inner is ApiError ? inner.code : '';
+    final status = error.response?.statusCode ?? 0;
+    if (code == 'PHOTO_TOO_LARGE' || status == 413) {
+      return 'الصورة كبيرة أوي. جرب صورة تانية.';
+    }
+    if (code == 'PHOTO_LIMIT_REACHED' || status == 409) {
+      return 'تقدر تضيف 8 صور بالكتير.';
+    }
+    if (code == 'PERMISSION_DENIED' || status == 403) {
+      return 'الشاشة دي مش متاحة لحسابك.';
+    }
+    if (code == 'PHOTO_INVALID_IMAGE' ||
+        code == 'PHOTO_EMPTY' ||
+        code == 'PHOTO_NOT_FOUND' ||
+        status == 400 ||
+        status == 404) {
+      return 'مقدرناش نرفع الصورة. جرب تاني.';
+    }
+  }
+  return 'مقدرناش نرفع الصورة. جرب تاني.';
+}
+
 /// Every screen shows Arabic only. Raw exception text never reaches a customer.
 String arabicError(Object error) {
   if (error is DioException) {
@@ -37,7 +64,9 @@ String arabicError(Object error) {
         if (code == 401) return 'محتاج تسجل الدخول تاني.';
         // A signed-in person who lacks a right must not be told to sign in
         // again: that sends him to do something that cannot help.
-        if (code == 403) return 'الحاجة دي مش من صلاحياتك.';
+        // A refused screen is not a slow one: it says so and stops, and the
+        // wording is about the screen rather than about a single action.
+        if (code == 403) return 'الشاشة دي مش متاحة لحسابك.';
         if (code == 404) return 'الحاجة دي مش موجودة دلوقتي.';
         if (code >= 500) return 'فيه مشكلة عندنا دلوقتي. جرب تاني بعد شوية.';
         return 'الطلب ماتمّش. جرب تاني.';

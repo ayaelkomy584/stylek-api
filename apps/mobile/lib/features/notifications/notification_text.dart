@@ -48,8 +48,15 @@ class NotificationText {
     final branch = _pick(data, const ['branchName', 'branch']);
     final date = _date(data);
     final time = _time(data);
-    final when = date.isEmpty ? '' : '$date الساعة $time';
-    final at = date.isEmpty ? time : 'الساعة $time';
+    // A booking's time reads the same in a sentence as on a card: the day, the
+    // hour and whether it is صباحاً or مساءً.
+    // The hour decides صباحاً or مساءً, and it must be read before the bidi
+    // isolates go on, or the digits arrive wrapped and parse as nothing.
+    final rawTime = _pick(data, const ['localTime', 'time']);
+    final clock = rawTime.length >= 5 ? rawTime.substring(0, 5) : rawTime;
+    final part = clock.isEmpty ? '' : ' ${partOfDay(clock)}';
+    final when = date.isEmpty ? '' : '$date الساعة $time$part';
+    final at = date.isEmpty ? '$time$part' : 'الساعة $time$part';
 
     switch (type) {
       case 'booking_new':
@@ -69,6 +76,17 @@ class NotificationText {
         return byCustomer
             ? NotificationText('العميل لغى حجزه', '$customer لغى حجز $service، $when')
             : NotificationText('الحجز اتلغى', '$business لغى حجزك، $when');
+      case 'booking_expired':
+        // The request ran out of time because the centre never answered it. The
+        // sentence names the branch, the day and the hour it was for, so he can
+        // pick another one without hunting for the old row.
+        final where = branch.isEmpty ? '' : ' في $branch';
+        final day = date.isEmpty ? '' : ' يوم $date';
+        final clock = time.isEmpty ? '' : ' الساعة $time';
+        return NotificationText(
+          'طلب الحجز اتلغى',
+          'المحل مردش على طلبك$where$day$clock، فالطلب اتلغى. جرّب تحجز ميعاد تاني.',
+        );
       case 'appointment_reminder':
         final two = '${data['moment'] ?? ''}'.trim() == 'h2';
         return two

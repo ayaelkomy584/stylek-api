@@ -22,7 +22,7 @@ void main() {
 
   // The date and the time sit inside bidi isolates, so an Arabic sentence never
   // reorders the Latin digits.
-  const when = '\u206615-12-2026\u2069 الساعة \u206612:00\u2069';
+  const when = '\u206615-12-2026\u2069 الساعة \u206612:00\u2069 مساءً';
 
   test('the owner reads which branch the new booking is at', () {
     final text = NotificationText.of('booking_new', row)!;

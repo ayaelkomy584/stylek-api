@@ -105,7 +105,9 @@ class _HomeShellState extends State<HomeShell> {
       },
       child: Scaffold(
         body: IndexedStack(index: _index, children: children),
-        bottomNavigationBar: DecoratedBox(
+        // No tabs before there is a session: a signed-out person sees the
+        // screen he opened and nothing that pretends he is inside the app.
+        bottomNavigationBar: guest ? null : DecoratedBox(
           decoration: BoxDecoration(
             color: kCard,
             border: Border(top: BorderSide(color: kLine)),

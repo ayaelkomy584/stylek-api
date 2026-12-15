@@ -28,7 +28,7 @@ const _labels = {
   'cancelled': 'ملغي',
   'rejected': 'مرفوض',
   'no_show': 'لم تحضر',
-  'expired': 'انتهت المهلة',
+  'expired': 'مدة الطلب انتهت',
 };
 
 class BookingsPage extends ConsumerStatefulWidget {

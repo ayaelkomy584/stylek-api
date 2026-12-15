@@ -29,16 +29,34 @@ String ddMmYyyy(String value) => '$_lri${_dateOnly(value)}$_pdi';
 /// next. The pair is handed back plain, and the caller shows it in a widget
 /// with an explicit left-to-right direction, so nothing around it can reorder
 /// it. Never join this into an Arabic string.
+/// The part of day in the owner's words, from the branch's own clock.
+String partOfDay(String time) => _partOfDay(time);
+
+String _partOfDay(String time) {
+  final hour = int.tryParse(time.split(':').first) ?? 0;
+  return hour < 12 ? 'صباحاً' : 'مساءً';
+}
+
+/// One booking's day and time as a single line: `16-12-2026، 10:00 صباحاً`.
+/// Every place that shows a booking's time on one line uses this, so the app
+/// never writes the same moment two different ways.
+String bookingLine(String localDate, String localTime) {
+  final time = localTime.length >= 5 ? localTime.substring(0, 5) : localTime;
+  if (time.isEmpty) return _dateOnly(localDate);
+  return '${_dateOnly(localDate)}، $time ${_partOfDay(time)}';
+}
+
 String? bookingPair(String? localDate, String? localTime, String? scheduledAt) {
   if (localDate != null && localTime != null) {
-    final time = localTime.length >= 5 ? localTime.substring(0, 5) : localTime;
-    return '${_dateOnly(localDate)} $time';
+    return bookingLine(localDate, localTime);
   }
   if (scheduledAt != null) {
     final parsed = DateTime.tryParse(scheduledAt)?.toLocal();
     if (parsed != null) {
       String two(int v) => v.toString().padLeft(2, '0');
-      return '${two(parsed.day)}-${two(parsed.month)}-${parsed.year} ${two(parsed.hour)}:${two(parsed.minute)}';
+      final date = '${two(parsed.day)}-${two(parsed.month)}-${parsed.year}';
+      final time = '${two(parsed.hour)}:${two(parsed.minute)}';
+      return bookingLine(date, time);
     }
   }
   return null;

@@ -822,6 +822,10 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
     // so cannot be wrong.
     final art = (previousCategory != null && previousCategory == category) ? 'plain' : category;
     final price = branch['minPriceEgp'];
+    // The centre's own logo replaces the drawing when it has one. It is fitted
+    // inside the plate rather than cropped to it: a mark cut off at the edges
+    // reads as a broken picture.
+    final logoUrl = branch['avatarUrl'] as String?;
     return SizedBox(
       width: width,
       child: Raised(
@@ -843,7 +847,16 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
                     borderRadius: BorderRadius.circular(rThumb),
                   ),
                   alignment: Alignment.center,
-                  child: SvgPicture.asset(_storefrontArt(art), width: 96, height: 62),
+                  clipBehavior: Clip.antiAlias,
+                  child: logoUrl == null
+                      ? SvgPicture.asset(_storefrontArt(art), width: 96, height: 62)
+                      : Image.network(
+                          absoluteMediaUrl(logoUrl),
+                          height: 70,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, __, ___) =>
+                              SvgPicture.asset(_storefrontArt(art), width: 96, height: 62),
+                        ),
                 ),
                 if (badge)
                   Positioned(

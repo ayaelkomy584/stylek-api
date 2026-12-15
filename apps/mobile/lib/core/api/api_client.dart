@@ -213,6 +213,24 @@ class ApiClient {
 
   /// The owner's own branches, with the phone of each one: this endpoint carries
   /// it, the public one does not.
+  /// The business this account belongs to. A screen opened without an id in
+  /// its arguments asks for it here instead of sending a request with an empty
+  /// one, which the API answers 400 to.
+  Future<String?> myBusinessId() async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>('/auth/me');
+      final roles = (res.data?['roles'] as List<dynamic>?) ?? const [];
+      for (final role in roles) {
+        if (role is Map && '${role['businessId'] ?? ''}'.isNotEmpty) {
+          return '${role['businessId']}';
+        }
+      }
+    } catch (_) {
+      // Falls through to null, and the screen shows its own empty state.
+    }
+    return null;
+  }
+
   Future<List<Map<String, dynamic>>> ownerBranches(String businessId) async {
     final res = await _dio.get<Map<String, dynamic>>(
       '/businesses/$businessId/branches',
@@ -327,6 +345,57 @@ class ApiClient {
   /// The ID card goes up as the raw image body, not as a multipart form.
   /// The centre's own record, the row the owner edits. The public branch
   /// payload carries a trimmed copy; this one has the social links on it.
+  /// The centre's logo, as raw bytes: the server re-encodes it, so the app
+  /// only has to send a reasonable image.
+  Future<Map<String, dynamic>> uploadBusinessAvatar(
+      String businessId, List<int> bytes, String mime) async {
+    final res = await _dio.post<Map<String, dynamic>>(
+      '/businesses/$businessId/avatar',
+      data: bytes,
+      options: Options(contentType: mime, headers: {'content-length': bytes.length}),
+    );
+    return res.data ?? <String, dynamic>{};
+  }
+
+  Future<void> deleteBusinessAvatar(String businessId) async {
+    await _dio.delete<void>('/businesses/$businessId/avatar');
+  }
+
+  /// The shop photos, in the order the centre arranged them. The server may
+  /// answer with the list itself or with it under a key, and an empty answer
+  /// means the centre has none yet rather than a failure.
+  static List<Map<String, dynamic>> _photoList(dynamic data) {
+    final raw = data is List ? data : (data is Map ? (data['photos'] ?? data['items']) : null);
+    if (raw is! List) return const [];
+    return [
+      for (final row in raw)
+        if (row is Map) row.cast<String, dynamic>(),
+    ];
+  }
+
+  Future<List<Map<String, dynamic>>> businessPhotos(String businessId) async {
+    final res = await _dio.get<dynamic>('/businesses/$businessId/photos');
+    return _photoList(res.data);
+  }
+
+  Future<Map<String, dynamic>> uploadBusinessPhoto(
+      String businessId, List<int> bytes, String mime) async {
+    final res = await _dio.post<Map<String, dynamic>>(
+      '/businesses/$businessId/photos',
+      data: bytes,
+      options: Options(contentType: mime, headers: {'content-length': bytes.length}),
+    );
+    return res.data ?? <String, dynamic>{};
+  }
+
+  /// Removing a photo answers with what is left, which is the new grid: no
+  /// second read is needed to know what the centre holds.
+  Future<List<Map<String, dynamic>>> deleteBusinessPhoto(
+      String businessId, String photoId) async {
+    final res = await _dio.delete<dynamic>('/businesses/$businessId/photos/$photoId');
+    return _photoList(res.data);
+  }
+
   Future<Map<String, dynamic>> business(String businessId) async {
     final res = await _dio.get<Map<String, dynamic>>('/businesses/$businessId');
     return res.data ?? <String, dynamic>{};
@@ -587,7 +656,13 @@ class ApiClient {
   /// nothing else, and only while its app demo path is on; any other phone, or
   /// an account holding a platform role, is refused with 403.
   Future<void> demoLogin(String role) async {
-    final res = await _dio.post<Map<String, dynamic>>('/auth/app-demo-login', data: {'phone': role == 'owner' ? '+201000000003' : '+201000000002'});
+    const phones = {
+      'owner': '+201000000003',
+      'customer': '+201000000002',
+      'employee': '+201000000007',
+    };
+    final res = await _dio.post<Map<String, dynamic>>('/auth/app-demo-login',
+        data: {'phone': phones[role] ?? phones['customer']});
     final token = res.data?['accessToken'] as String?;
     final refresh = res.data?['refreshToken'] as String? ?? '';
     if (token == null) throw StateError('no token');
@@ -622,6 +697,37 @@ class ApiClient {
   Future<List<dynamic>> branchBookings(String branchId) async {
     final res = await _dio.get<List<dynamic>>('/branches/$branchId/bookings');
     return res.data ?? <dynamic>[];
+  }
+
+  /// Today's queue at one branch: the tickets, how many are waiting, and a wait
+  /// estimate the API itself marks as an estimate.
+  Future<Map<String, dynamic>> branchQueue(String branchId) async {
+    final res = await _dio.get<Map<String, dynamic>>('/branches/$branchId/queue');
+    return res.data ?? <String, dynamic>{};
+  }
+
+  /// The owner adds someone standing at the shop. A ticket number is issued at
+  /// once, so the next «التالي» can be theirs.
+  Future<Map<String, dynamic>> addWalkIn(
+    String branchId, {
+    required String serviceId,
+    String name = '',
+  }) async {
+    final res = await _dio.post<Map<String, dynamic>>(
+      '/branches/$branchId/queue/walk-in',
+      data: {
+        'serviceId': serviceId,
+        if (name.trim().isNotEmpty) 'name': name.trim(),
+      },
+    );
+    return res.data ?? <String, dynamic>{};
+  }
+
+  /// Calls the next waiting ticket. The API answers QUEUE_EMPTY when nobody is
+  /// waiting, which is an answer and not a failure.
+  Future<Map<String, dynamic>> callNext(String branchId) async {
+    final res = await _dio.post<Map<String, dynamic>>('/branches/$branchId/queue/next');
+    return res.data ?? <String, dynamic>{};
   }
 
   /// Owner actions on a booking: confirm, reject, start, complete, no-show.

@@ -23,6 +23,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
   String? _branchId;
   String? _error;
   bool _busy = false;
+  String? _resolvedId;
 
   @override
   void initState() {
@@ -36,9 +37,19 @@ class _StaffPageState extends ConsumerState<StaffPage> {
     super.dispose();
   }
 
+  String get _businessId => _resolvedId ?? widget.businessId;
+
   Future<void> _load() async {
+    if (_businessId.isEmpty) {
+      _resolvedId = await ref.read(apiClientProvider).myBusinessId() ?? '';
+      if (!mounted) return;
+      if (_businessId.isEmpty) {
+        setState(() => _rows = const []);
+        return;
+      }
+    }
     try {
-      final rows = await ref.read(apiClientProvider).staff(widget.businessId);
+      final rows = await ref.read(apiClientProvider).staff(_businessId);
       if (mounted) setState(() => _rows = rows);
     } catch (e) {
       if (mounted) setState(() => _error = arabicError(e));
@@ -52,7 +63,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
     });
     try {
       await ref.read(apiClientProvider).grantStaff(
-            widget.businessId,
+            _businessId,
             phone: _phone.text.trim(),
             roleCode: _role,
             branchId: _branchId,
@@ -68,7 +79,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
 
   Future<void> _remove(String grantId) async {
     try {
-      await ref.read(apiClientProvider).revokeStaff(widget.businessId, grantId);
+      await ref.read(apiClientProvider).revokeStaff(_businessId, grantId);
       await _load();
     } catch (e) {
       setState(() => _error = arabicError(e));

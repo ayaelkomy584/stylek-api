@@ -183,6 +183,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               onPressed: _busy ? null : () => _demoLogin('owner'),
               child: const Text('دخول كصاحب محل تجريبي'),
             ),
+            const SizedBox(height: 10),
+            OutlinedButton(
+              onPressed: _busy ? null : () => _demoLogin('employee'),
+              child: const Text('دخول كموظف تجريبي'),
+            ),
           ],
         ],
       ),

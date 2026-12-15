@@ -91,12 +91,21 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     // The row knows which booking it is about, so the screen it opens has to
     // know too: otherwise the tap lands on a list that may not even hold the
     // booking, and the person has to go looking for the thing he just tapped.
+    // The booking is highlighted only on the row that is about a booking for
+    // this side: the owner's new request, the customer's confirmation. Any
+    // other type opens its list plainly rather than pointing at a booking the
+    // notification was not about.
+    // A lapsed request lands on the same booking as a confirmation: it is the
+    // customer's own row and it is about the same booking.
+    final marksBooking = _owner
+        ? type == 'booking_new'
+        : (type == 'booking_confirmed' || type == 'booking_expired');
     context.push(
       NotificationText.route(type, owner: _owner),
       extra: <String, dynamic>{
         'branchId': '${data['branchId'] ?? ''}',
         'branchName': '${data['branchName'] ?? ''}',
-        'focusBookingId': '${data['bookingId'] ?? ''}',
+        'focusBookingId': marksBooking ? '${data['bookingId'] ?? ''}' : '',
       },
     );
   }
@@ -131,7 +140,18 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
   Widget _row(Map<String, dynamic> row) {
     final type = '${row['type'] ?? ''}';
     final data = (row['data'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
-    final text = NotificationText.of(type, data);
+    // The row may arrive with its own words. When it does they win, because
+    // the server is the side that knows what happened; the app's own sentence
+    // is the fallback for a row that carries only its type and data.
+    final own = NotificationText.of(type, data);
+    final rowTitle = '${row['title'] ?? ''}'.trim();
+    final rowBody = '${row['body'] ?? ''}'.trim();
+    final text = own == null && rowTitle.isEmpty
+        ? null
+        : NotificationText(
+            rowTitle.isNotEmpty ? rowTitle : (own?.title ?? ''),
+            rowBody.isNotEmpty ? rowBody : (own?.body ?? ''),
+          );
     if (text == null) return const SizedBox.shrink();
     final unread = row['readAt'] == null;
     return Card(

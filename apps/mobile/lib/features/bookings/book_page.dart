@@ -2,9 +2,12 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:go_router/go_router.dart';
+
 import '../../core/api/api_client.dart';
 import 'deposit_sheet.dart';
 import '../../shared/dates.dart';
+import '../../shared/money.dart';
 import '../../core/api/api_error.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -123,12 +126,12 @@ class _BookPageState extends ConsumerState<BookPage> {
             idempotencyKey: 'app-${DateTime.now().microsecondsSinceEpoch}',
           );
       final needsDeposit = created['depositAmount'] != null && double.tryParse('${created['depositAmount']}') != null;
-      setState(() => _done = needsDeposit
-          ? 'تم إرسال الطلب. محتاج تبعت العربون للمحل عشان يتأكد.'
-          : 'تم إرسال الطلب، وفي انتظار موافقة المحل');
       if (needsDeposit && mounted) {
         await DepositSheet.show(context, '${created['id']}');
       }
+      // The slot turning grey is not an answer a person can read: the sheet
+      // states what was sent and where to go next.
+      if (mounted) await _showSent(created);
       await _loadSlots();
     } on DioException catch (e) {
       if (e.response?.statusCode == 409) {
@@ -179,6 +182,75 @@ class _BookPageState extends ConsumerState<BookPage> {
       await _book('${row['startsAt']}', '${row['employeeId']}');
     }
   }
+
+  /// What was actually sent, the moment the server accepts it.
+  Future<void> _showSent(Map<String, dynamic> created) async {
+    final service = '${created['service']?['nameAr'] ?? widget.serviceName}'.trim();
+    final branch = '${created['branch']?['nameAr'] ?? ''}'.trim();
+    final when = bookingLine('${created['localDate'] ?? _dateText}',
+        '${created['localTime'] ?? ''}');
+    final price = moneyLabel(created['priceSnapshot'] ?? created['priceEgp']);
+    final toBookings = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: kPage,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('تم إرسال طلبك',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: kText)),
+              const SizedBox(height: 14),
+              if (service.isNotEmpty) _sentRow('الخدمة', service),
+              if (branch.isNotEmpty) _sentRow('الفرع', branch),
+              if (when.isNotEmpty) _sentRow('الميعاد', when),
+              if (price.isNotEmpty) _sentRow('السعر', '$price جنيه'),
+              const SizedBox(height: 10),
+              Text(
+                'المحل بيراجع الطلب، وهنبعتلك إشعار أول ما يوافق أو لو الطلب اتلغى.',
+                style: TextStyle(fontSize: 12.5, height: 1.6, color: kMuted),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+                child: const Text('حجوزاتي'),
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('تمام'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (toBookings == true && mounted) context.push('/my-bookings');
+  }
+
+  Widget _sentRow(String label, String value) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: TextStyle(fontSize: 13, color: kMuted)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(value,
+                  textAlign: TextAlign.left,
+                  style: TextStyle(fontSize: 13.5, color: kText)),
+            ),
+          ],
+        ),
+      );
 
   Future<void> _joinQueue() async {
     setState(() {

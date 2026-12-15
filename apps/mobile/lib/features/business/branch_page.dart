@@ -28,6 +28,8 @@ class BranchPage extends ConsumerStatefulWidget {
 }
 
 class _BranchPageState extends ConsumerState<BranchPage> {
+  /// Which photo the gallery is on, for the dots under it.
+  int _photoPage = 0;
   static const _weekdayAr = {
     0: 'الأحد',
     1: 'الاثنين',
@@ -103,6 +105,52 @@ class _BranchPageState extends ConsumerState<BranchPage> {
     }
   }
 
+  /// The shop itself, swipeable, with dots when there is more than one. Two
+  /// hundred pixels keeps the name, area, address and phone on the first screen
+  /// of a 390-wide phone.
+  Widget _gallery(List<String> photos) {
+    final page = _photoPage >= photos.length ? 0 : _photoPage;
+    return Column(
+      children: [
+        SizedBox(
+          height: 200,
+          child: PageView.builder(
+            itemCount: photos.length,
+            onPageChanged: (index) => setState(() => _photoPage = index),
+            itemBuilder: (context, index) => ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: Image.network(
+                absoluteMediaUrl(photos[index]),
+                width: double.infinity,
+                height: 200,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Container(color: kTile),
+              ),
+            ),
+          ),
+        ),
+        if (photos.length > 1) ...[
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (var i = 0; i < photos.length; i++)
+                Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: i == page ? kGold : kGoldLine,
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) {
@@ -164,24 +212,25 @@ class _BranchPageState extends ConsumerState<BranchPage> {
     final branchPhone = '${branch['phone'] ?? ''}'.trim();
     final callPhone = branchPhone.isNotEmpty ? branchPhone : businessPhone;
     final socials = (businessBlock['socials'] as Map<String, dynamic>?) ?? const <String, dynamic>{};
+    // The shop photos the centre uploaded, in its own order.
+    final photos = [
+      for (final row in (branch['photos'] as List<dynamic>? ?? const []))
+        if (row is Map && '${row['url'] ?? ''}'.isNotEmpty) '${row['url']}',
+    ];
+    // The logo is a badge beside the name, not the hero: the shop itself is
+    // what a customer is deciding about.
+    final logoUrl = (businessBlock['avatarUrl'] ?? branch['avatarUrl']) as String?;
 
     return Scaffold(
       appBar: AppBar(title: Text('${branch['nameAr']}')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Center(
-            child: (branch['business'] as Map<String, dynamic>?)?['avatarUrl'] != null
-                ? ClipRRect(
-                    borderRadius: BorderRadius.circular(18),
-                    child: Image.network(
-                      absoluteMediaUrl((branch['business'] as Map<String, dynamic>)['avatarUrl'] as String),
-                      width: 120,
-                      height: 120,
-                      fit: BoxFit.cover,
-                    ),
-                  )
-                : Container(
+          if (photos.isNotEmpty)
+            _gallery(photos)
+          else
+            Center(
+            child: Container(
                     width: 150,
                     height: 150,
                     decoration: BoxDecoration(
@@ -192,7 +241,35 @@ class _BranchPageState extends ConsumerState<BranchPage> {
                     ),
                     child: Center(child: CategoryArt.categoryWidget(categoryCode, size: 96)),
                   ),
-          ),
+            ),
+          if (businessName.isNotEmpty || logoUrl != null) ...[
+            const SizedBox(height: s12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (logoUrl != null) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(40),
+                    child: Image.network(
+                      absoluteMediaUrl(logoUrl),
+                      width: 34,
+                      height: 34,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const SizedBox(width: 34, height: 34),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Flexible(
+                  child: Text(
+                    businessName,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+              ],
+            ),
+          ],
           if (categoryName != null) ...[
             const SizedBox(height: 6),
             Center(
@@ -220,16 +297,7 @@ class _BranchPageState extends ConsumerState<BranchPage> {
               ),
             ),
           ],
-          if (businessName.isNotEmpty) ...[
-            const SizedBox(height: s12),
-            Center(
-              child: Text(
-                businessName,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
-          ],
+
           ..._socialRow(socials, callPhone),
           const SizedBox(height: 16),
           Card(
