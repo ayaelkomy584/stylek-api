@@ -73,9 +73,10 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
   return (
     <div className="login card">
       <div style={{ textAlign: 'center', marginBottom: 8 }}>
-        <img src="/vectors/categories/care.svg" alt="" width={72} height={72} />
+        <img src="/vectors/brand/stylek-lockup.svg" alt="STYLEK" height={34} style={{ maxWidth: '100%' }} />
+        <div style={{ color: '#C89A52', fontSize: 13, marginTop: 4 }}>ستايلك</div>
       </div>
-      <h2 style={{ color: '#12305c', marginTop: 0 }}>دخول لوحة الإدارة</h2>
+      <h2 style={{ color: '#4B3024', marginTop: 0 }}>ستايلك | لوحة إدارة المنصة</h2>
 
       {demoEnabled && (
         <div style={{ marginBottom: 18 }}>
@@ -111,6 +112,12 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
       {demoEnabled && (
         <p className="hint">حسابات تجريبية: ‎+201000000001 مسؤول المنصة، ‎+201000000003 صاحب نشاط.</p>
       )}
+      <p
+        className="hint"
+        style={{ marginTop: 18, paddingTop: 12, borderTop: '1px solid #e6ebf2', textAlign: 'center' }}
+      >
+        ستايلك، منصة حجز مواعيد الصالونات. الدخول للمصرّح لهم فقط.
+      </p>
     </div>
   );
 }
