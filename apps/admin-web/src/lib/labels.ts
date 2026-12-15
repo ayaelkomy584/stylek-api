@@ -122,6 +122,7 @@ export const AR_ERRORS: Record<string, string> = {
   VALIDATION_ERROR: 'البيانات مش مظبوطة. راجع الحقول وجرب تاني.',
   // The API answers VALIDATION_FAILED; the admin used to fall through to the generic line.
   VALIDATION_FAILED: 'البيانات مش مظبوطة. راجع الحقول وجرب تاني.',
+  PAYMENT_REFERENCE_ALREADY_USED: 'رقم الدفع ده اتسجل قبل كده، والاشتراك اتفعّل بيه. اتأكد من الرقم.',
   BRANCH_REQUIRED: 'اختار الفرع الأول.',
   BUSINESS_REQUIRED: 'اختار المنشأة الأول.',
   ROLE_NOT_FOUND: 'الصلاحية دي مش موجودة.',

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AccessService } from '../rbac/access.service';
@@ -294,7 +294,7 @@ export class SubscriptionsService {
 
   /**
    * Platform staff mark a business paid after a bank or wallet transfer. The
-   * reference is stored as given; nothing here moves money.
+   * reference is saved once; nothing here moves money.
    */
   async activateBusiness(
     actorId: string,
@@ -308,15 +308,36 @@ export class SubscriptionsService {
     const business = await this.prisma.business.findUnique({ where: { id: businessId }, select: { id: true } });
     if (!business) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Unknown business' });
 
-    const now = new Date();
-    const { amount: priceLockedEgp } = payableBusinessPlanPrice(plan, now);
-    const current = await this.prisma.businessSubscription.findFirst({ where: { businessId }, orderBy: { createdAt: 'desc' } });
-    // Paying early extends the period rather than throwing the remaining days away:
-    // the new period starts from whichever is later, now or the date already paid to.
-    const alreadyPaidTo = current?.status === 'active' && current.endsAt && current.endsAt.getTime() > now.getTime() ? current.endsAt : now;
-    const endsAt = new Date(alreadyPaidTo);
-    endsAt.setMonth(endsAt.getMonth() + plan.durationMonths);
+    const reference = dto.paymentReference.trim();
+    if (reference.length < 3) {
+      throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'A payment reference is required' });
+    }
     const row = await this.prisma.$transaction(async (tx) => {
+      // Activations are operator actions, so serialize them across businesses.
+      // The check, expiry calculation, write and audit history share the lock.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(92871, 1)`;
+      const [used] = await tx.$queryRaw<{ used: boolean }[]>`
+        SELECT EXISTS (
+          SELECT 1 FROM business_subscriptions WHERE btrim(payment_reference) = ${reference}
+          UNION ALL
+          SELECT 1 FROM audit_logs
+          WHERE action = 'business.subscription.activate'
+            AND btrim("after" ->> 'paymentReference') = ${reference}
+        ) AS used
+      `;
+      if (used.used) {
+        throw new ConflictException({
+          code: 'PAYMENT_REFERENCE_ALREADY_USED',
+          message: 'This payment reference has already been used to activate a subscription',
+        });
+      }
+      const now = new Date();
+      const { amount: priceLockedEgp } = payableBusinessPlanPrice(plan, now);
+      const current = await tx.businessSubscription.findFirst({ where: { businessId }, orderBy: { createdAt: 'desc' } });
+      // An early payment extends from the later of today and the paid-through date.
+      const alreadyPaidTo = current?.status === 'active' && current.endsAt && current.endsAt.getTime() > now.getTime() ? current.endsAt : now;
+      const endsAt = new Date(alreadyPaidTo);
+      endsAt.setMonth(endsAt.getMonth() + plan.durationMonths);
       const saved = current
         ? await tx.businessSubscription.update({
             where: { id: current.id },
@@ -329,7 +350,7 @@ export class SubscriptionsService {
               activatedAt: now,
               activatedBy: actorId,
               paymentRoute: dto.paymentRoute,
-              paymentReference: dto.paymentReference,
+              paymentReference: reference,
               note: dto.note ?? null,
             },
           })
@@ -344,7 +365,7 @@ export class SubscriptionsService {
               activatedAt: now,
               activatedBy: actorId,
               paymentRoute: dto.paymentRoute,
-              paymentReference: dto.paymentReference,
+              paymentReference: reference,
               note: dto.note ?? null,
             },
           });
@@ -360,18 +381,18 @@ export class SubscriptionsService {
           status: saved.status,
           endsAt: saved.endsAt,
           paymentRoute: dto.paymentRoute,
-          paymentReference: dto.paymentReference,
+          paymentReference: reference,
         },
       });
       return saved;
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
 
     return {
       businessId,
       status: row.status,
       planCode: plan.code,
       startedAt: row.startedAt,
-      priceLockedEgp: Number(priceLockedEgp),
+      priceLockedEgp: Number(row.priceLockedEgp),
       endsAt: row.endsAt,
       paymentRoute: row.paymentRoute,
       paymentReference: row.paymentReference,

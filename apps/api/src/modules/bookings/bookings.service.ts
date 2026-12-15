@@ -353,6 +353,12 @@ export class BookingsService {
         });
       }
 
+      if (to === BookingStatus.completed && booking.type === BookingType.queue) {
+        // Use the queue's existing terminal state. Write it with the booking,
+        // so neither can look completed while the other is still being called.
+        await tx.queueEntry.updateMany({ where: { bookingId: booking.id }, data: { status: 'done' } });
+      }
+
       const updated = await tx.booking.update({
         where: { id: booking.id },
         data: {
@@ -376,7 +382,7 @@ export class BookingsService {
         before: { status: booking.status },
         after: { status: to, reason: reason ?? null },
       });
-      return { ...updated, queueEntry, __previousStatus: booking.status };
+      return { ...updated, __previousStatus: booking.status };
     }).then((row) => {
       void this.push.bookingChanged(row, actorId).catch(() => undefined);
       return row;
@@ -552,7 +558,7 @@ export class BookingsService {
     if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'Unknown branch' });
     this.access.assertBranch(access, branch);
     const serviceDate = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
-    const entries = await this.prisma.queueEntry.findMany({
+    const rows = await this.prisma.queueEntry.findMany({
       where: { branchId, serviceDate },
       orderBy: { ticketNumber: 'asc' },
       include: {
@@ -560,12 +566,11 @@ export class BookingsService {
         employee: { select: { id: true, user: { select: { fullName: true } } } },
       },
     });
-    const waiting = entries.filter((e) => e.status === 'waiting').length;
-    const averageMinutes =
-      entries.length > 0
-        ? Math.round(entries.reduce((sum, e) => sum + (e.booking?.service.durationMinutes ?? 0), 0) / entries.length)
-        : 0;
-    return { entries, waiting, estimatedWaitMinutes: waiting * averageMinutes, estimate: true };
+    // Project old completed bookings correctly without rewriting historical rows.
+    const entries = rows.map((row) => row.booking?.status === BookingStatus.completed ? { ...row, status: 'done' as const } : row);
+    const waiting = entries.filter((e) => e.status === 'waiting');
+    const estimatedWaitMinutes = waiting.reduce((sum, e) => sum + (e.booking?.service.durationMinutes ?? 0), 0);
+    return { entries, waiting: waiting.length, estimatedWaitMinutes, estimate: true };
   }
 
   async callNext(actorId: string, access: Access, branchId: string) {
@@ -576,7 +581,10 @@ export class BookingsService {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM branches WHERE id = ${branchId}::uuid FOR UPDATE`;
       const next = await tx.queueEntry.findFirst({
-        where: { branchId, serviceDate, status: 'waiting' },
+        where: {
+          branchId, serviceDate, status: 'waiting',
+          OR: [{ bookingId: null }, { booking: { is: { status: { not: BookingStatus.completed } } } }],
+        },
         orderBy: { ticketNumber: 'asc' },
       });
       if (!next) throw new NotFoundException({ code: 'QUEUE_EMPTY', message: 'No one is waiting' });

@@ -156,7 +156,7 @@ export default function BookingsPage({ focus, onFocusDone }: { focus: { bookingI
                 <td>{entry.ticketNumber}</td>
                 <td>{entry.booking?.service.nameAr ?? '—'}</td>
                 <td>{entry.employee?.user?.fullName ?? 'بدون تحديد'}</td>
-                <td><span className="badge">{entry.status}</span></td>
+                <td><span className="badge">{entry.status === 'done' ? STATUS_LABEL.completed : entry.status}</span></td>
               </tr>
             ))}
             {(queue?.entries.length ?? 0) === 0 && <tr><td colSpan={4} className="hint">لا أحد في الانتظار</td></tr>}
