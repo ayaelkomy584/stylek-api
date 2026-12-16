@@ -39,7 +39,8 @@ const double kCategoryLabelTop = 59;
 /// Height of the lockup box, derived from the cap height of the word inside it.
 const double kLockupHeight = 12.32;
 
-class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver {
+class _HomePageState extends ConsumerState<HomePage>
+    with WidgetsBindingObserver {
   Map<String, dynamic>? _home;
   List<dynamic> _categories = const [];
   List<dynamic> _ads = const [];
@@ -129,12 +130,14 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
       }
-      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
         if (mounted) setState(() {});
         return;
       }
       final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.low, timeLimit: Duration(seconds: 8)),
+        locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.low, timeLimit: Duration(seconds: 8)),
       );
       if (!mounted) return;
       setState(() {
@@ -189,7 +192,8 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
                 _sheetRow(
                   icon: Icons.place_outlined,
                   label: '${branch['city'] ?? ''} · ${branch['area'] ?? ''}',
-                  selected: _areaPicked == '${branch['city'] ?? ''} · ${branch['area'] ?? ''}',
+                  selected: _areaPicked ==
+                      '${branch['city'] ?? ''} · ${branch['area'] ?? ''}',
                   onTap: () {
                     Navigator.of(sheetContext).pop();
                     _pickArea(branch);
@@ -218,7 +222,8 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
             Icon(icon, size: 17, color: selected ? kGold : kMuted),
             const SizedBox(width: s9),
             Expanded(
-              child: Text(label, style: selected ? tBody().copyWith(color: kGold) : tBody()),
+              child: Text(label,
+                  style: selected ? tBody().copyWith(color: kGold) : tBody()),
             ),
             if (selected) Icon(Icons.check, size: 15, color: kGold),
           ],
@@ -240,13 +245,15 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
     _load();
   }
 
-  List<dynamic> _section(String key) => ((_home?[key] as List<dynamic>?) ?? const []);
+  List<dynamic> _section(String key) =>
+      ((_home?[key] as List<dynamic>?) ?? const []);
 
   /// The card already shows the discount on its own, so the title drops a
   /// leading "خصم 20%" that would repeat it. Anything else is shown as sent.
   String _offerWhat(String title) {
     final t = title.replaceAll('[بيانات تجريبية]', '').trim();
-    final rest = t.replaceFirst(RegExp(r'^خصم\s*[\d.]+\s*%?\s*(?:على\s*)?'), '').trim();
+    final rest =
+        t.replaceFirst(RegExp(r'^خصم\s*[\d.]+\s*%?\s*(?:على\s*)?'), '').trim();
     return rest;
   }
 
@@ -385,55 +392,66 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
           // The logo sits alone on the left edge; the bell belongs with the
           // location, because both answer "where am I and what's new".
           const SizedBox(width: 8),
-          InkWell(
-            borderRadius: BorderRadius.circular(rIcon),
-            onTap: () async {
-              // A visitor has no notifications of their own, so the bell leads
-              // to the same door the guest tabs use. Opening the list instead
-              // showed him "sign in again" with a retry that could never work.
-              final token = await TokenStore().readAccessToken();
-              if (!mounted) return;
-              if (token == null) {
-                showGuestLock(context);
-                return;
-              }
-              await context.push('/notifications');
-              _loadUnread();
-            },
-            child: Container(
-              height: 32,
-              width: 32,
-              decoration: BoxDecoration(
-                color: kCard,
-                borderRadius: BorderRadius.circular(rIcon),
-                border: Border.all(color: kLine),
-              ),
-              alignment: Alignment.center,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  SvgPicture.asset(Ik.functional('notification', dark: _dark),
-                      width: Ik.inlineSize, height: Ik.inlineSize),
-                  if (_unread > 0)
-                    Positioned(
-                      top: -6,
-                      right: -6,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                        constraints: const BoxConstraints(minWidth: 15),
-                        decoration: BoxDecoration(
-                          color: kGold,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: kCard, width: 1.5),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          _unread > 9 ? '9+' : '$_unread',
-                          style: TextStyle(fontSize: 9, height: 1.2, fontWeight: FontWeight.w700, color: kOnGold),
+          // A screen reader gets a name for the bell and a button-sized hit
+          // area, instead of an unnamed node over the whole header.
+          Semantics(
+            button: true,
+            label: 'الإشعارات',
+            child: InkWell(
+              borderRadius: BorderRadius.circular(rIcon),
+              onTap: () async {
+                // A visitor has no notifications of their own, so the bell leads
+                // to the same door the guest tabs use. Opening the list instead
+                // showed him "sign in again" with a retry that could never work.
+                final token = await TokenStore().readAccessToken();
+                if (!mounted) return;
+                if (token == null) {
+                  showGuestLock(context);
+                  return;
+                }
+                await context.push('/notifications');
+                _loadUnread();
+              },
+              child: Container(
+                height: 32,
+                width: 32,
+                decoration: BoxDecoration(
+                  color: kCard,
+                  borderRadius: BorderRadius.circular(rIcon),
+                  border: Border.all(color: kLine),
+                ),
+                alignment: Alignment.center,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    SvgPicture.asset(Ik.functional('notification', dark: _dark),
+                        width: Ik.inlineSize, height: Ik.inlineSize),
+                    if (_unread > 0)
+                      Positioned(
+                        top: -6,
+                        right: -6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 4, vertical: 1),
+                          constraints: const BoxConstraints(minWidth: 15),
+                          decoration: BoxDecoration(
+                            color: kGold,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: kCard, width: 1.5),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            _unread > 9 ? '9+' : '$_unread',
+                            style: TextStyle(
+                                fontSize: 9,
+                                height: 1.2,
+                                fontWeight: FontWeight.w700,
+                                color: kOnGold),
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -464,7 +482,8 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
                 SvgPicture.asset(Ik.functional('search', dark: _dark),
                     width: Ik.inlineSize, height: Ik.inlineSize),
                 const SizedBox(width: s8),
-                Text(Ar.searchHint, style: tBody().copyWith(color: kMutedFaint)),
+                Text(Ar.searchHint,
+                    style: tBody().copyWith(color: kMutedFaint)),
               ],
             ),
           ),
@@ -476,15 +495,21 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
   /// The ad card. It is drawn at the top of home and again inside the
   /// إعلانات وعروض rail, so one widget keeps the two identical; the rail's copy
   /// is the compact one and carries the الإعلان badge.
-  Widget _adCard(Map<String, dynamic> ad, {String? badge, bool compact = false}) {
-    final title = '${ad['titleAr'] ?? ad['title'] ?? ''}'.replaceAll('[بيانات تجريبية]', '').trim();
-    final body = '${ad['bodyAr'] ?? ad['body'] ?? ''}'.replaceAll('[بيانات تجريبية]', '').trim();
+  Widget _adCard(Map<String, dynamic> ad,
+      {String? badge, bool compact = false}) {
+    final title = '${ad['titleAr'] ?? ad['title'] ?? ''}'
+        .replaceAll('[بيانات تجريبية]', '')
+        .trim();
+    final body = '${ad['bodyAr'] ?? ad['body'] ?? ''}'
+        .replaceAll('[بيانات تجريبية]', '')
+        .trim();
     final branchId = '${ad['branchId'] ?? ''}';
     return InkWell(
       borderRadius: BorderRadius.circular(rHero),
       onTap: branchId.isEmpty ? null : () => context.push('/branch/$branchId'),
       child: Container(
-        padding: EdgeInsets.fromLTRB(s16, compact ? s12 : s16, s12, compact ? s12 : s16),
+        padding: EdgeInsets.fromLTRB(
+            s16, compact ? s12 : s16, s12, compact ? s12 : s16),
         decoration: BoxDecoration(
           gradient: kHeroGradient,
           borderRadius: BorderRadius.circular(rHero),
@@ -499,8 +524,11 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
                 children: [
                   if (badge != null) ...[
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(color: kGold, borderRadius: BorderRadius.circular(20)),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                          color: kGold,
+                          borderRadius: BorderRadius.circular(20)),
                       child: Text(
                         badge,
                         style: TextStyle(
@@ -531,7 +559,9 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
             const SizedBox(width: s8),
             // The approved banner art, the dark twin at night.
             SvgPicture.asset(
-              _dark ? 'assets/vectors/home/hero-dark.svg' : 'assets/vectors/home/hero.svg',
+              _dark
+                  ? 'assets/vectors/home/hero-dark.svg'
+                  : 'assets/vectors/home/hero.svg',
               width: compact ? 74 : 92,
               height: compact ? 74 : 92,
             ),
@@ -619,11 +649,13 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
   /// The 3D emoji for each category, and the ink height of its file.
   ({String file, double ink}) _emojiFor(String code) => switch (code) {
         'barber' => (file: 'barber_pole_3d.png', ink: 224),
-        'women_salon' => (file: 'woman_getting_haircut_3d_default.png', ink: 215),
+        'women_salon' => (
+            file: 'woman_getting_haircut_3d_default.png',
+            ink: 215
+          ),
         'makeup' => (file: 'lipstick_3d.png', ink: 224),
         _ => (file: 'lotion_bottle_3d.png', ink: 224),
       };
-
 
   Widget _sectionTitle(String text) {
     return Padding(
@@ -660,7 +692,9 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
               padding: const EdgeInsets.all(s13),
               child: Row(
                 children: [
-                  Expanded(child: Text('فعّل موقعك عشان تشوف المحلات القريبة منك', style: tBody())),
+                  Expanded(
+                      child: Text('فعّل موقعك عشان تشوف المحلات القريبة منك',
+                          style: tBody())),
                   const SizedBox(width: s8),
                   SizedBox(
                     height: 30,
@@ -670,7 +704,11 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
                         minimumSize: const Size(0, 30),
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                       ),
-                      child: const Text('حدد موقعي', style: TextStyle(fontSize: 11, height: 1, fontWeight: FontWeight.w700)),
+                      child: const Text('حدد موقعي',
+                          style: TextStyle(
+                              fontSize: 11,
+                              height: 1,
+                              fontWeight: FontWeight.w700)),
                     ),
                   ),
                 ],
@@ -703,7 +741,8 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
   /// every row is new the badge marks only the most recent one: a badge on all
   /// three would tell the customer nothing.
   Set<String> _newBadgeIds(List<dynamic> rows) {
-    final flags = rows.map((r) => _isNew((r as Map).cast<String, dynamic>())).toList();
+    final flags =
+        rows.map((r) => _isNew((r as Map).cast<String, dynamic>())).toList();
     if (!flags.contains(true)) return const {};
     if (flags.every((f) => f)) return {'${(rows.first as Map)['id']}'};
     return {
@@ -713,7 +752,9 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
   }
 
   List<dynamic> _newestRows() {
-    final rows = _section('newest').map((r) => (r as Map).cast<String, dynamic>()).toList();
+    final rows = _section('newest')
+        .map((r) => (r as Map).cast<String, dynamic>())
+        .toList();
     rows.sort((a, b) {
       final da = _addedAt(a);
       final db = _addedAt(b);
@@ -725,10 +766,14 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
 
   List<Widget> _newestSection() {
     final rows = _newestRows();
-    return [_storeSection('المحلات المضافة حديثاً', rows, badgeIds: _newBadgeIds(rows))];
+    return [
+      _storeSection('المحلات المضافة حديثاً', rows,
+          badgeIds: _newBadgeIds(rows))
+    ];
   }
 
-  Widget _storeSection(String title, List<dynamic> rows, {Set<String> badgeIds = const {}}) {
+  Widget _storeSection(String title, List<dynamic> rows,
+      {Set<String> badgeIds = const {}}) {
     // A centre that works in two categories can come back twice in a list built
     // per category. Inside one section that is a duplicate, so it is drawn once.
     rows = uniqueBranches(rows);
@@ -746,7 +791,8 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
                   // Two cards fill the rail exactly, so the row ends in the gap
                   // between cards. The sliver of a third card showed half a word
                   // and a stray star, which reads as a rendering fault.
-                  final cardWidth = ((constraints.maxWidth - 2 * s11) / 2).ceilToDouble();
+                  final cardWidth =
+                      ((constraints.maxWidth - 2 * s11) / 2).ceilToDouble();
                   return ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: rows.length,
@@ -755,7 +801,8 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
                       final row = (rows[index] as Map).cast<String, dynamic>();
                       String? previous;
                       if (index > 0) {
-                        final prev = (rows[index - 1] as Map).cast<String, dynamic>();
+                        final prev =
+                            (rows[index - 1] as Map).cast<String, dynamic>();
                         previous = businessCategoryCode(prev) ?? '';
                       }
                       return _storeCard(row,
@@ -803,7 +850,10 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(width: 5, height: 5, decoration: BoxDecoration(color: fg, shape: BoxShape.circle)),
+          Container(
+              width: 5,
+              height: 5,
+              decoration: BoxDecoration(color: fg, shape: BoxShape.circle)),
           const SizedBox(width: 4),
           Text(label, style: tChip().copyWith(color: fg)),
         ],
@@ -813,14 +863,19 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
 
   Widget _storeCard(Map<String, dynamic> branch,
       {double width = 150, String? previousCategory, bool badge = false}) {
-    final name = '${branch['nameAr'] ?? ''}'.replaceAll('[بيانات تجريبية]', '').trim();
-    final business = '${branch['businessName'] ?? ''}'.replaceAll('[بيانات تجريبية]', '').trim();
+    final name =
+        '${branch['nameAr'] ?? ''}'.replaceAll('[بيانات تجريبية]', '').trim();
+    final business = '${branch['businessName'] ?? ''}'
+        .replaceAll('[بيانات تجريبية]', '')
+        .trim();
     final rating = branch['rating'] ?? branch['ratingAverage'];
     final category = businessCategoryCode(branch) ?? '';
     // The category decides the drawing, always. A second card of the same trade
     // next to the first gets the plain front instead, which claims no trade and
     // so cannot be wrong.
-    final art = (previousCategory != null && previousCategory == category) ? 'plain' : category;
+    final art = (previousCategory != null && previousCategory == category)
+        ? 'plain'
+        : category;
     final price = branch['minPriceEgp'];
     // The centre's own logo replaces the drawing when it has one. It is fitted
     // inside the plate rather than cropped to it: a mark cut off at the edges
@@ -849,13 +904,16 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
                   alignment: Alignment.center,
                   clipBehavior: Clip.antiAlias,
                   child: logoUrl == null
-                      ? SvgPicture.asset(_storefrontArt(art), width: 96, height: 62)
+                      ? SvgPicture.asset(_storefrontArt(art),
+                          width: 96, height: 62)
                       : Image.network(
                           absoluteMediaUrl(logoUrl),
                           height: 70,
                           fit: BoxFit.contain,
-                          errorBuilder: (_, __, ___) =>
-                              SvgPicture.asset(_storefrontArt(art), width: 96, height: 62),
+                          errorBuilder: (_, __, ___) => SvgPicture.asset(
+                              _storefrontArt(art),
+                              width: 96,
+                              height: 62),
                         ),
                 ),
                 if (badge)
@@ -863,13 +921,15 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
                     top: 6,
                     left: 6,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 2),
                       decoration: BoxDecoration(
                         color: kGold,
                         borderRadius: BorderRadius.circular(rPill),
                       ),
                       child: Text('جديد',
-                          style: tChip().copyWith(color: kOnGold, fontWeight: FontWeight.w700)),
+                          style: tChip().copyWith(
+                              color: kOnGold, fontWeight: FontWeight.w700)),
                     ),
                   ),
               ],
@@ -877,14 +937,24 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
             const SizedBox(height: s8),
             // The section ranks shops, so the shop leads and its branch follows.
             Text(business.isEmpty ? name : business,
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: tCardTitle()),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tCardTitle()),
             const SizedBox(height: 2),
-            Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: tCaption()),
-            if ('${branch['addressLine'] ?? ''}'.replaceAll('[بيانات تجريبية]', '').trim().isNotEmpty)
+            Text(name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tCaption()),
+            if ('${branch['addressLine'] ?? ''}'
+                .replaceAll('[بيانات تجريبية]', '')
+                .trim()
+                .isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(
-                  '${branch['addressLine'] ?? ''}'.replaceAll('[بيانات تجريبية]', '').trim(),
+                  '${branch['addressLine'] ?? ''}'
+                      .replaceAll('[بيانات تجريبية]', '')
+                      .trim(),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: tMeta(),
@@ -902,7 +972,9 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
                 if (price != null)
                   Flexible(
                     child: Text('من $price جنيه',
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: tMeta()),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tMeta()),
                   ),
               ],
             ),
@@ -923,11 +995,10 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
   /// without reading the body. With nothing to show the whole section is left
   /// out, heading included.
   Widget _adsOffersSection(List<dynamic> rows) {
-    final allAds = _ads
-        .whereType<Map>()
-        .map((ad) => ad.cast<String, dynamic>())
-        .toList();
-    final ads = allAds.length > 1 ? allAds.sublist(1) : <Map<String, dynamic>>[];
+    final allAds =
+        _ads.whereType<Map>().map((ad) => ad.cast<String, dynamic>()).toList();
+    final ads =
+        allAds.length > 1 ? allAds.sublist(1) : <Map<String, dynamic>>[];
     final count = ads.length + rows.length;
     if (count == 0) return const SizedBox.shrink();
     return _pad(
@@ -944,8 +1015,9 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
                   // One card fills the strip. With more, the card is 48 short of
                   // the strip so the next card's own edge shows: the peek is the
                   // next card, not a piece of one.
-                  final cardWidth =
-                      count == 1 ? constraints.maxWidth : constraints.maxWidth - 48;
+                  final cardWidth = count == 1
+                      ? constraints.maxWidth
+                      : constraints.maxWidth - 48;
                   return ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: count,
@@ -954,11 +1026,14 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
                       if (index < ads.length) {
                         return SizedBox(
                           width: cardWidth,
-                          child: _adCard(ads[index], badge: 'الإعلان', compact: true),
+                          child: _adCard(ads[index],
+                              badge: 'الإعلان', compact: true),
                         );
                       }
-                      final offer = (rows[index - ads.length] as Map).cast<String, dynamic>();
-                      return SizedBox(width: cardWidth, child: _offerCard(offer));
+                      final offer = (rows[index - ads.length] as Map)
+                          .cast<String, dynamic>();
+                      return SizedBox(
+                          width: cardWidth, child: _offerCard(offer));
                     },
                   );
                 },
@@ -985,7 +1060,9 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
       big = 'عرض';
     }
     final cats = branch['categories'] as List<dynamic>?;
-    final category = (cats != null && cats.isNotEmpty) ? '${(cats.first as Map)['code']}' : '';
+    final category = (cats != null && cats.isNotEmpty)
+        ? '${(cats.first as Map)['code']}'
+        : '';
     return Raised(
       radius: rCard,
       padding: const EdgeInsets.fromLTRB(s13, s11, s13, s13),
@@ -1010,21 +1087,32 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
                 const SizedBox(height: s4),
                 if (_offerWhat('${offer['titleAr'] ?? ''}').isNotEmpty)
                   Text(_offerWhat('${offer['titleAr'] ?? ''}'),
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: tCardTitleSm()),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tCardTitleSm()),
                 const SizedBox(height: 2),
-                Text('${branch['nameAr'] ?? ''}'.replaceAll('[بيانات تجريبية]', '').trim(),
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: tMeta()),
+                Text(
+                    '${branch['nameAr'] ?? ''}'
+                        .replaceAll('[بيانات تجريبية]', '')
+                        .trim(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tMeta()),
                 const Spacer(),
                 SizedBox(
                   height: 26,
                   child: FilledButton(
-                    onPressed: () => context.push('/branch/${branch['id'] ?? offer['branchId']}'),
+                    onPressed: () => context
+                        .push('/branch/${branch['id'] ?? offer['branchId']}'),
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(0, 26),
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                     ),
                     child: const Text('شاهد العرض',
-                        style: TextStyle(fontSize: 11, height: 1, fontWeight: FontWeight.w700)),
+                        style: TextStyle(
+                            fontSize: 11,
+                            height: 1,
+                            fontWeight: FontWeight.w700)),
                   ),
                 ),
               ],
@@ -1039,7 +1127,8 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
               borderRadius: BorderRadius.circular(rThumb),
             ),
             alignment: Alignment.center,
-            child: SvgPicture.asset(_storefrontArt(category), width: 64, height: 54),
+            child: SvgPicture.asset(_storefrontArt(category),
+                width: 64, height: 54),
           ),
         ],
       ),
