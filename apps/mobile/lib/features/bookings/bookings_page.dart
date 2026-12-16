@@ -141,11 +141,15 @@ class _BookingsPageState extends ConsumerState<BookingsPage> {
 
   Future<void> _review(String bookingId) async {
     final sent = await ReviewSheet.show(context, bookingId);
-    if (sent == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('شكراً، تم إرسال تقييمك.')),
-      );
-    }
+    if (sent != true || !mounted) return;
+    // The list is reloaded before anything else: the row has to stop offering
+    // «تقييم الحجز» the moment the review is in, and the server is the one that
+    // knows, through the booking's reviewed flag.
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('شكراً، تم إرسال تقييمك.')),
+    );
   }
 
   Future<void> _cancel(String id) async {
@@ -288,7 +292,7 @@ class _BookingsPageState extends ConsumerState<BookingsPage> {
                               )
                             : canCancel
                                 ? TextButton(onPressed: () => _cancel('${row['id']}'), child: const Text('إلغاء'))
-                                : status == 'completed'
+                                : status == 'completed' && row['reviewed'] != true
                                     ? TextButton(
                                         onPressed: () => _review('${row['id']}'),
                                         child: const Text('تقييم الحجز'),
