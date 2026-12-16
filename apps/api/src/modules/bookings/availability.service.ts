@@ -75,6 +75,11 @@ export class AvailabilityService {
     serviceId: string;
     date: string;
     employeeId?: string;
+    /**
+     * How far ahead a time must be to be offered at all. The public page asks
+     * for 120, so a slot the guest booking would refuse is never shown.
+     */
+    leadMinutes?: number;
   }): Promise<{
     date: string;
     timezone: string;
@@ -206,13 +211,16 @@ export class AvailabilityService {
       }
     }
 
-    offers.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+    const lead = Math.max(0, Math.min(1440, Math.round(params.leadMinutes ?? 0)));
+    const cutoff = Date.now() + lead * 60000;
+    const offered = lead > 0 ? offers.filter((slot) => new Date(slot.startsAt).getTime() >= cutoff) : offers;
+    offered.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
     return {
       date: params.date,
       timezone: timeZone,
       serviceId: params.serviceId,
       durationMinutes: service.durationMinutes,
-      slots: offers,
+      slots: offered,
       reason: offers.some((o) => o.available) ? null : 'FULLY_BOOKED',
       reasonAr: offers.some((o) => o.available) ? null : AVAILABILITY_REASON_AR.FULLY_BOOKED,
     };

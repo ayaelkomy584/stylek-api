@@ -138,6 +138,14 @@ class CreateBusinessDto {
   @Min(0)
   @Max(500)
   staffCount?: number;
+
+  /// The categories the business works in, by code. A centre can work in more
+  /// than one, so this is the whole set and the server replaces what it holds.
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  @Length(2, 40, { each: true })
+  categoryCodes?: string[];
 }
 
 class UpdateBusinessDto {

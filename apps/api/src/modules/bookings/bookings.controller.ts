@@ -1,7 +1,8 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { BookingStatus } from '@prisma/client';
-import { IsBoolean, IsEnum, IsIn, IsInt, IsISO8601, IsOptional, IsString, IsUUID, Length, Matches, Min } from 'class-validator';
+import { IsBoolean, IsEnum, IsIn, IsInt, IsISO8601, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
+import { Type } from 'class-transformer';
 import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
 import { Permissions } from '../../common/decorators/permissions.decorator';
 import { Public } from '../../common/decorators/public.decorator';
@@ -15,6 +16,8 @@ class AvailabilityQueryDto {
   @IsUUID() serviceId!: string;
   @Matches(/^\d{4}-\d{2}-\d{2}$/) date!: string;
   @IsOptional() @IsUUID() employeeId?: string;
+  /** Minutes of notice required, so a page can hide what it would refuse. */
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(1440) leadMinutes?: number;
 }
 
 class CreateAppointmentDto {
@@ -94,7 +97,13 @@ export class BookingsController {
   @Get('public/branches/:branchId/availability')
   @ApiOperation({ summary: 'Free times for a service on a date, from working hours, holidays and existing bookings' })
   slots(@Param('branchId') branchId: string, @Query() q: AvailabilityQueryDto) {
-    return this.availability.availability({ branchId, serviceId: q.serviceId, date: q.date, employeeId: q.employeeId });
+    return this.availability.availability({
+      branchId,
+      serviceId: q.serviceId,
+      date: q.date,
+      employeeId: q.employeeId,
+      leadMinutes: q.leadMinutes,
+    });
   }
 
   @Post('bookings/appointments')

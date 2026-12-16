@@ -8,6 +8,11 @@ import { BookingsService } from '../bookings/bookings.service';
 import { ACTIVE_STATUSES } from '../bookings/booking-status';
 import { normalisePhone } from '../auth/otp.service';
 
+/** Sunday first, the order the hours list is read in. */
+const WEEKDAYS_SHOWN = [0, 1, 2, 3, 4, 5, 6];
+/** The product owner's word for a branch that is shut that day. */
+const CLOSED_AR = 'مقفول';
+
 /** The weekday names the app already uses, so the page and the app agree. */
 const WEEKDAY_AR: Record<number, string> = {
   0: 'الأحد',
@@ -102,7 +107,9 @@ export class PublicPageService {
             photos: { select: { id: true }, orderBy: { position: 'asc' } },
           },
         },
-        workingHours: { where: { isClosed: false }, orderBy: [{ weekday: 'asc' }, { opensAt: 'asc' }] },
+        // Every day, closed ones included: a customer must be able to tell
+        // "closed" from "we forgot to say".
+        workingHours: { orderBy: [{ weekday: 'asc' }, { opensAt: 'asc' }] },
         services: {
           // The centre decides which services appear here, and a service may
           // have no price at all.
@@ -136,10 +143,16 @@ export class PublicPageService {
       photos: branch.business.photos.map((p) => `${base}/api/businesses/${businessId}/photos/${p.id}`),
       addressLines: [branch.addressLine, [branch.area, branch.city, branch.governorate].filter(Boolean).join('، ')],
       phone: branch.phone,
-      hours: branch.workingHours.map((h) => ({
-        weekday: WEEKDAY_AR[h.weekday] ?? '',
-        text: `${h.opensAt} – ${h.closesAt}`,
-      })),
+      hours: WEEKDAYS_SHOWN.map((weekday) => {
+        const open = branch.workingHours.filter((h) => h.weekday === weekday && !h.isClosed);
+        return {
+          weekday: WEEKDAY_AR[weekday] ?? '',
+          text: open.length ? open.map((h) => `${h.opensAt} – ${h.closesAt}`).join('، ') : CLOSED_AR,
+        };
+      }),
+      openWeekdays: WEEKDAYS_SHOWN.filter((weekday) =>
+        branch.workingHours.some((h) => h.weekday === weekday && !h.isClosed),
+      ),
       services: branch.services.map((s) => ({
         id: s.id,
         nameAr: s.nameAr,
@@ -148,6 +161,7 @@ export class PublicPageService {
       mapUrl: branch.lat != null && branch.lng != null ? `https://maps.google.com/?q=${branch.lat},${branch.lng}` : null,
       timezone: branch.timezone,
       weekdays: [0, 1, 2, 3, 4, 5, 6].map((i) => WEEKDAY_AR[i]),
+      leadMinutes: GUEST_LEAD_HOURS * 60,
     };
     return renderBranchPage(data);
   }

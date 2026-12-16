@@ -32,6 +32,10 @@ export type PageData = {
   timezone?: string;
   /** Sunday-first weekday names, the same ones the app and the hours list use. */
   weekdays?: string[];
+  /** Weekdays the branch actually opens; the day chips offer only these. */
+  openWeekdays?: number[];
+  /** Minutes of notice the booking itself requires, so the page offers no less. */
+  leadMinutes?: number;
   /** True when the branch cannot be shown; the page then says so and nothing else. */
   unavailable?: boolean;
 };
@@ -265,7 +269,7 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
       ticketBox.className = 'ticket show';
       document.getElementById('ticket-number').textContent = d.ahead > 0
         ? 'رقمك ' + d.ticketNumber + '. قدامك ' + d.ahead + '، والانتظار حوالي ' + d.estimatedWaitMinutes + ' دقيقة.'
-        : 'رقمك ' + d.ticketNumber + '. إنت اللي بعدهم.';
+        : 'رقمك ' + d.ticketNumber + '. إنت الأول.';
     }).catch(function () {
       errorBox.textContent = messages.BRANCH_NOT_FOUND;
       errorBox.className = 'error show';
@@ -275,6 +279,7 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
   // Booking from the page: a name, a phone, a service and a time. No account.
   var tz = ${JSON.stringify(d.timezone ?? 'Africa/Cairo')};
   var weekdays = ${JSON.stringify(d.weekdays ?? [])};
+  var openWeekdays = ${JSON.stringify(d.openWeekdays ?? [0, 1, 2, 3, 4, 5, 6])};
   var bookBtn = document.getElementById('book-appointment');
   var bWrap = document.getElementById('booking-form-wrap');
   var bForm = document.getElementById('booking-form');
@@ -285,6 +290,9 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
   var bSubmit = document.getElementById('b-submit');
   var bServiceGroup = 'b-services';
   var chosenSlot = null;
+  // The same two hours the booking itself enforces, so nothing is offered and
+  // then refused.
+  var LEAD_MINUTES = ${JSON.stringify(d.leadMinutes ?? 120)};
   var bookingMessages = {
     NAME_REQUIRED: 'اكتب اسمك الأول.',
     SLOT_TOO_SOON: 'المواعيد اللي في الساعتين الجايين مش متاحة للحجز من هنا. اختار ميعاد بعد كده.',
@@ -323,7 +331,8 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
     bSlots.innerHTML = '';
     bNote.style.display = 'none';
     var url = '/api/public/branches/' + branchId + '/availability?date=' + encodeURIComponent(key)
-      + '&serviceId=' + encodeURIComponent(picked[0]);
+      + '&serviceId=' + encodeURIComponent(picked[0])
+      + '&leadMinutes=' + LEAD_MINUTES;
     fetch(url).then(function (res) { return res.json(); }).then(function (data) {
       var free = (data.slots || []).filter(function (slot) { return slot.available; });
       if (!free.length) {
@@ -355,13 +364,18 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
       openBtn.style.display = 'none';
       wrap.style.display = 'none';
       bDays.innerHTML = '';
+      var firstOpen = true;
       for (var i = 0; i < 7; i += 1) {
         (function (offset) {
           var key = dayKey(offset);
+          // A day the branch is shut is not offered as a date at all.
+          if (openWeekdays.indexOf(new Date(key + 'T12:00:00Z').getUTCDay()) < 0) return;
+          var isFirst = firstOpen;
+          firstOpen = false;
           var chip = document.createElement('button');
           chip.type = 'button';
           chip.className = 'chip';
-          chip.setAttribute('aria-pressed', offset === 0 ? 'true' : 'false');
+          chip.setAttribute('aria-pressed', isFirst ? 'true' : 'false');
           chip.textContent = dayLabel(key);
           chip.addEventListener('click', function () {
             Array.prototype.forEach.call(bDays.children, function (other) {
@@ -370,7 +384,7 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
             loadSlots(key);
           });
           bDays.appendChild(chip);
-          if (offset === 0) loadSlots(key);
+          if (isFirst) loadSlots(key);
         })(i);
       }
       document.getElementById('b-name').focus();
