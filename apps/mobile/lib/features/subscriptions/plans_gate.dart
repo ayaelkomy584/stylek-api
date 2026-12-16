@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/app_version.dart';
+import '../../core/l10n/ar.dart';
 import '../../core/api/api_error.dart';
 import '../../core/storage/token_store.dart';
 import '../../shared/error_view.dart';
@@ -63,6 +65,17 @@ Future<void> showGuestLock(BuildContext context) {
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
               child: const Text(_signup),
             ),
+            // A person who already has an account must not be pushed into
+            // making a second one: the gate carries the way back in.
+            TextButton(
+              onPressed: () {
+                Navigator.of(sheetContext).pop();
+                context.push('/login');
+              },
+              child: const Text(Ar.login),
+            ),
+            Text('الإصدار $kAppVersion',
+                style: TextStyle(fontSize: 11, color: kMutedFaint)),
           ],
         ),
       ),

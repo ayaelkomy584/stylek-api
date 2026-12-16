@@ -9,6 +9,7 @@ import '../../features/subscriptions/plans_page.dart';
 import '../../features/subscriptions/subscription_page.dart';
 import '../../features/bookings/bookings_page.dart';
 import '../../features/business/branch_bookings_page.dart';
+import '../../features/business/branch_qr_page.dart';
 import '../../features/business/queue_page.dart';
 import '../../features/business/branch_page.dart';
 import '../../features/business/branches_page.dart';
@@ -75,6 +76,16 @@ final routerProvider = Provider<GoRouter>((ref) {
             branchId: '${args['branchId'] ?? ''}',
             branchName: '${args['branchName'] ?? ''}',
             focusBookingId: '${args['focusBookingId'] ?? ''}',
+          );
+        },
+      ),
+      GoRoute(
+        path: '/business/qr',
+        builder: (context, state) {
+          final args = state.extra as Map<String, dynamic>? ?? const {};
+          return BranchQrPage(
+            branchId: '${args['branchId'] ?? ''}',
+            branchName: '${args['branchName'] ?? ''}',
           );
         },
       ),

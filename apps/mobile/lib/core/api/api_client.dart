@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -556,6 +558,16 @@ class ApiClient {
   /// The public branch page. The paths under /branches are admin paths that
   /// need branch.read, which a customer never holds, so the app must not use
   /// them here. The public payload already carries the branch's services.
+  /// The bytes behind an absolute URL the API handed us, so a picture can be
+  /// shared or saved without going through the browser.
+  Future<Uint8List> rawBytes(String url) async {
+    final res = await _dio.get<List<int>>(
+      url,
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return Uint8List.fromList(res.data ?? const <int>[]);
+  }
+
   Future<Map<String, dynamic>> branch(String branchId) async {
     final res = await _dio.get<Map<String, dynamic>>('/public/branches/$branchId');
     return res.data ?? <String, dynamic>{};

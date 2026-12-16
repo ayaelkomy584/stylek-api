@@ -282,7 +282,12 @@ ThemeData buildTheme([Pal palette = palDay]) {
     ),
     dialogTheme: DialogThemeData(backgroundColor: p.surface, surfaceTintColor: Colors.transparent),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: p.surface, elevation: 0, height: 64,
+      // The bar sat on a page of the same charcoal in dark mode, with nothing
+      // but a hairline to separate it, so a bar that was there read as empty
+      // space. One step up keeps it a bar. The height is not forced any more:
+      // the bar keeps its own height and the system inset is paid outside it.
+      backgroundColor: p.brightness == Brightness.dark ? p.surfaceAlt : p.surface,
+      elevation: 0,
       indicatorColor: Colors.transparent,
       labelTextStyle: WidgetStatePropertyAll(TextStyle(fontFamily: kFontFamily, fontSize: 10, color: p.ink2)),
     ),
