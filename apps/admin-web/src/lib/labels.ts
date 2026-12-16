@@ -32,6 +32,8 @@ export const AUDIT_ACTION_AR: Record<string, string> = {
   'account.signup': 'أنشأ حساب جديد',
   'account.profile.update': 'عدّل بيانات حسابه',
   'account.phone.change': 'غيّر رقم تليفونه',
+  'account.delete': 'حذف حساب',
+  'business.delete': 'حذف مركز',
   'business.create': 'سجّل مركز جديد',
   'business.update': 'عدّل بيانات المنشأة',
   'business.submit': 'بعث المنشأة للمراجعة',
