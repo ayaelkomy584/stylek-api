@@ -36,6 +36,10 @@ const bookingInclude = {
   // them to confirm. A guest booked from the counter code shows no verified
   // phone and isGuest true.
   customer: { select: { fullName: true, phone: true, phoneVerifiedAt: true, isGuest: true } },
+  // One review per booking, enforced by a unique index. Carrying it here is
+  // what lets a screen retire the rating button instead of offering it again
+  // and collecting a REVIEW_EXISTS refusal.
+  review: { select: { id: true, rating: true, status: true, createdAt: true } },
   queueEntry: true,
 } satisfies Prisma.BookingInclude;
 
@@ -709,7 +713,7 @@ export class BookingsService {
    * Every booking leaves with the branch's own date and clock beside the UTC
    * instant, so no client has to convert and no client can convert wrongly.
    */
-  private async withLocalTimes<T extends { scheduledAt: Date | null; branch?: { timezone?: string } | null; serviceIds?: string[] }>(rows: T[]) {
+  private async withLocalTimes<T extends { scheduledAt: Date | null; branch?: { timezone?: string } | null; serviceIds?: string[]; review?: { id: string } | null }>(rows: T[]) {
     const ids = [...new Set(rows.flatMap((row) => row.serviceIds ?? []))];
     const found = ids.length
       ? await this.prisma.service.findMany({ where: { id: { in: ids } }, select: { id: true, nameAr: true } })
@@ -720,10 +724,14 @@ export class BookingsService {
       // Plain names in the order the customer picked them. `service` stays the
       // primary single object; this is only the list beside it.
       const serviceNames = (row.serviceIds ?? []).map((id) => byId.get(id)?.nameAr).filter(Boolean);
-      if (!row.scheduledAt) return { ...row, serviceNames, localDate: null, localTime: null, timezone: zone };
+      // The plain answer to "can this booking still be reviewed", beside the
+      // review itself for a screen that wants to show the stars it already has.
+      const reviewed = row.review != null;
+      if (!row.scheduledAt) return { ...row, serviceNames, reviewed, localDate: null, localTime: null, timezone: zone };
       return {
         ...row,
         serviceNames,
+        reviewed,
         localDate: localDate(row.scheduledAt, zone),
         localTime: localTime(row.scheduledAt, zone),
         timezone: zone,

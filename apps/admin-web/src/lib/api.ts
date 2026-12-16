@@ -141,7 +141,7 @@ export type BookingRow = {
   service: { nameAr: string; durationMinutes: number };
   branch: { id: string; nameAr: string };
   employee: { id: string; user: { fullName: string } | null } | null;
-  customer?: { fullName: string } | null;
+  customer?: { fullName: string; phone?: string | null; phoneVerifiedAt?: string | null; isGuest?: boolean } | null;
   localDate?: string | null;
   localTime?: string | null;
   queueEntry: { ticketNumber: number; status: string } | null;

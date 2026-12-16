@@ -167,7 +167,7 @@ export default function BookingsPage({ focus, onFocusDone }: { focus: { bookingI
       <div className="card">
         <h3 style={{ marginTop: 0, color: '#12305c' }}>الحجوزات</h3>
         <table>
-          <thead><tr><th>الموعد</th><th>الخدمة</th><th>الموظف</th><th>النوع</th><th>الحالة</th><th>إجراء</th></tr></thead>
+          <thead><tr><th>الموعد</th><th>العميل</th><th>الخدمة</th><th>الموظف</th><th>النوع</th><th>الحالة</th><th>إجراء</th></tr></thead>
           <tbody>
             {rows.map((b) => (
               <tr
@@ -176,6 +176,12 @@ export default function BookingsPage({ focus, onFocusDone }: { focus: { bookingI
                 className={focus?.bookingId === b.id ? 'focused' : ''}
               >
                 <td dir="ltr">{b.scheduledAt ? formatDateTime(b.scheduledAt) : 'دور'}</td>
+                <td>
+                  {b.customer?.fullName ?? '—'}
+                  {b.customer?.phone ? (
+                    <span dir="ltr" style={{ display: 'block', fontSize: 12, opacity: 0.7 }}>{b.customer.phone}</span>
+                  ) : null}
+                </td>
                 <td>{b.service.nameAr}</td>
                 <td>{b.employee?.user?.fullName ?? 'تلقائي'}</td>
                 <td>{b.type === 'queue' ? 'دور' : 'موعد'}</td>
@@ -189,7 +195,7 @@ export default function BookingsPage({ focus, onFocusDone }: { focus: { bookingI
                 </td>
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={6} className="hint">لا حجوزات بعد</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={7} className="hint">لا حجوزات بعد</td></tr>}
           </tbody>
         </table>
       </div>
