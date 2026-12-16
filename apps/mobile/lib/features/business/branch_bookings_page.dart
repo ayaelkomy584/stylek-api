@@ -36,13 +36,13 @@ class BranchBookingsPage extends ConsumerStatefulWidget {
 
 const _statusLabels = <String, String>{
   'deposit_pending': 'مستني عربون',
-  'pending': 'مستنية موافقة',
+  'pending': 'مستني موافقة',
   'confirmed': 'مؤكد',
   'approaching': 'جاي',
   'in_progress': 'جاري',
   'completed': 'انتهى',
   'cancelled': 'ملغي',
-  'no_show': 'لم يحضر',
+  'no_show': 'العميل مجاش',
   // A request that ran out of time is not a cancellation: the centre never
   // answered it, and telling the owner it was cancelled hides that.
   'expired': 'مدة الطلب انتهت',
@@ -158,11 +158,11 @@ class _BranchBookingsPageState extends ConsumerState<BranchBookingsPage> {
   }
 
   static const _done = <String, String>{
-    'confirm': 'تم تأكيد الحجز.',
-    'start': 'بدأت الخدمة.',
-    'complete': 'تم إنهاء الحجز.',
-    'no-show': 'تم تسجيل إن العميل مجاش.',
-    'deposit-received': 'تم تسجيل العربون.',
+    'confirm': 'الحجز اتأكد.',
+    'start': 'الخدمة بدأت.',
+    'complete': 'الحجز خلص.',
+    'no-show': 'اتسجل إن العميل مجاش.',
+    'deposit-received': 'العربون اتسجل.',
   };
 
   Future<void> _act(String bookingId, String action) async {
@@ -195,7 +195,7 @@ class _BranchBookingsPageState extends ConsumerState<BranchBookingsPage> {
     );
     if (ok != true) return;
     await _act(bookingId, 'reject');
-    if (mounted) _say('تم رفض الحجز.');
+    if (mounted) _say('الحجز اترفض.');
   }
 
   Future<void> _noShow(String bookingId) async {
@@ -394,7 +394,7 @@ class _BranchBookingsPageState extends ConsumerState<BranchBookingsPage> {
       case 'confirmed':
       case 'approaching':
         return [
-          button('لم يحضر', () => _noShow(id)),
+          button('العميل مجاش', () => _noShow(id)),
           button('بدأ الخدمة', () => _act(id, 'start'), filled: true),
         ];
       case 'in_progress':

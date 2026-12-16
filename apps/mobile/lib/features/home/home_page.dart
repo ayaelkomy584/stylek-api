@@ -293,11 +293,11 @@ class _HomePageState extends ConsumerState<HomePage>
           if (_ads.isNotEmpty) _hero(_ads.first as Map<String, dynamic>),
           _categoriesRow(),
           if (_section('topRated').isNotEmpty)
-            _storeSection('أفضل المحلات تقيماً', _section('topRated')),
+            _storeSection('أفضل المراكز تقييمًا', _section('topRated')),
           _nearbySection(),
           _adsOffersSection(_section('offers')),
           if (_section('availableNow').isNotEmpty)
-            _storeSection('المحلات المتاحة الآن', _section('availableNow')),
+            _storeSection('المراكز المتاحة الآن', _section('availableNow')),
           if (_section('newest').isNotEmpty) ..._newestSection(),
           const SizedBox(height: 24),
         ],
@@ -676,7 +676,7 @@ class _HomePageState extends ConsumerState<HomePage>
   /// looks like a broken page, and the ask is best made where it is wanted.
   Widget _nearbySection() {
     final rows = _section('nearby');
-    if (rows.isNotEmpty) return _storeSection('المحلات القريبة', rows);
+    if (rows.isNotEmpty) return _storeSection('المراكز القريبة', rows);
     return _pad(
       Padding(
         padding: const EdgeInsets.only(bottom: kSectionGap),
@@ -685,7 +685,7 @@ class _HomePageState extends ConsumerState<HomePage>
           children: [
             Padding(
               padding: const EdgeInsets.only(bottom: s12),
-              child: Text('المحلات القريبة', style: tSection()),
+              child: Text('المراكز القريبة', style: tSection()),
             ),
             Raised(
               radius: rCard,
@@ -693,7 +693,7 @@ class _HomePageState extends ConsumerState<HomePage>
               child: Row(
                 children: [
                   Expanded(
-                      child: Text('فعّل موقعك عشان تشوف المحلات القريبة منك',
+                      child: Text('فعّل موقعك عشان تشوف المراكز القريبة منك',
                           style: tBody())),
                   const SizedBox(width: s8),
                   SizedBox(
@@ -767,7 +767,7 @@ class _HomePageState extends ConsumerState<HomePage>
   List<Widget> _newestSection() {
     final rows = _newestRows();
     return [
-      _storeSection('المحلات المضافة حديثاً', rows,
+      _storeSection('المراكز المضافة حديثًا', rows,
           badgeIds: _newBadgeIds(rows))
     ];
   }

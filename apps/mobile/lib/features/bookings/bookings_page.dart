@@ -27,7 +27,7 @@ const _labels = {
   'completed': 'انتهى',
   'cancelled': 'ملغي',
   'rejected': 'مرفوض',
-  'no_show': 'لم تحضر',
+  'no_show': 'محضرش',
   'expired': 'مدة الطلب انتهت',
 };
 
@@ -170,7 +170,7 @@ class _BookingsPageState extends ConsumerState<BookingsPage> {
       await _load();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تم إلغاء الحجز.')),
+          const SnackBar(content: Text('الحجز اتلغى.')),
         );
       }
     } on DioException catch (e) {

@@ -287,7 +287,7 @@ class ApiClient {
     final access = res.data?['accessToken'] as String?;
     final refresh = res.data?['refreshToken'] as String?;
     if (access == null || refresh == null) {
-      throw const ApiError(code: 'AUTH_INVALID_RESPONSE', message: 'استجابة غير مكتملة من الخادم');
+      throw const ApiError(code: 'AUTH_INVALID_RESPONSE', message: 'السيرفر مش راضي يرد. جرب تاني.');
     }
     await _tokens.save(accessToken: access, refreshToken: refresh);
     unawaited(PushService.instance.sessionChanged());
@@ -326,7 +326,7 @@ class ApiClient {
     final access = res.data?['accessToken'] as String?;
     final refresh = res.data?['refreshToken'] as String?;
     if (access == null || refresh == null) {
-      throw const ApiError(code: 'AUTH_INVALID_RESPONSE', message: 'استجابة غير مكتملة من الخادم');
+      throw const ApiError(code: 'AUTH_INVALID_RESPONSE', message: 'السيرفر مش راضي يرد. جرب تاني.');
     }
     await _tokens.save(accessToken: access, refreshToken: refresh);
     unawaited(PushService.instance.sessionChanged());

@@ -96,7 +96,7 @@ class _BranchesPageState extends ConsumerState<BranchesPage> {
                       Padding(
                         padding: const EdgeInsets.only(top: 24, bottom: 8),
                         child: Text(
-                          'لا توجد فروع مضافة',
+                          'لسه مفيش فروع',
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 14, color: kMuted),
                         ),

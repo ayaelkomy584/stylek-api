@@ -286,7 +286,7 @@ class _BusinessHomePageState extends ConsumerState<BusinessHomePage> {
             child: ListTile(
               leading: const Icon(Icons.design_services),
               title: const Text('الخدمات والأسعار'),
-              subtitle: const Text('الأسعار التي تحددها انت فقط'),
+              subtitle: const Text('الأسعار اللي إنت بتحددها بس'),
               trailing: const Icon(Icons.chevron_left),
               onTap: () => context.push('/business/services', extra: {
                 'branchId': _branches.isNotEmpty ? '${_branches.first['id']}' : '',

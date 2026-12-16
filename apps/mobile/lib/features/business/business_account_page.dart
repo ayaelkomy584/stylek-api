@@ -143,7 +143,7 @@ class _BusinessAccountPageState extends ConsumerState<BusinessAccountPage> {
     }
     final whatsapp = _whatsapp.text.trim();
     if (!_whatsappLooksLikeNumber(whatsapp)) {
-      setState(() => _whatsappError = 'رقم الواتساب أرقام بس، وبالكود الدولي.');
+      setState(() => _whatsappError = 'اكتب رقم الواتساب أرقام بس، وبالكود الدولي.');
       return;
     }
     final id = _businessId;
@@ -167,7 +167,7 @@ class _BusinessAccountPageState extends ConsumerState<BusinessAccountPage> {
             categoryCodes: _selectedCategories.toList(),
           );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم الحفظ.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اتحفظ.')));
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(arabicError(e))));

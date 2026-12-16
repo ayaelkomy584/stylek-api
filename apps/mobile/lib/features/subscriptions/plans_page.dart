@@ -54,7 +54,7 @@ class _PlansPageState extends ConsumerState<PlansPage> {
                       PlanCard(plan: plan as Map<String, dynamic>, compact: false),
                     const SizedBox(height: 6),
                     Text(
-                      'تجربة 14 يوم مجانًا لأول نشاط.',
+                      'تجربة 14 يوم مجانًا لأول مركز.',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 12, color: kMuted),
                     ),
