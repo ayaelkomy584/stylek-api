@@ -29,6 +29,11 @@ class _BusinessHomePageState extends ConsumerState<BusinessHomePage> {
   /// not drawn at all.
   Set<String> _perms = const {};
   bool _branchRole = false;
+  /// Every centre this account may open, with its name, so an owner of two
+  /// shops can reach the second one. One entry means no switcher is drawn.
+  List<Map<String, String>> _centres = const [];
+  /// The centre he picked, when he has more than one. Null means the first.
+  String? _chosenBusinessId;
 
   @override
   void initState() {
@@ -46,12 +51,26 @@ class _BusinessHomePageState extends ConsumerState<BusinessHomePage> {
         final m = r as Map<String, dynamic>;
         return '${m['scope']}' == 'branch' && '${m['roleCode']}' != 'customer';
       });
-      final withBusiness = roles.firstWhere(
-        (r) => (r as Map<String, dynamic>)['businessId'] != null,
-        orElse: () => null,
-      ) as Map<String, dynamic>?;
-      if (withBusiness == null) return;
-      final businessId = withBusiness['businessId'] as String;
+      final businessIds = <String>[];
+      for (final role in roles) {
+        final id = '${(role as Map<String, dynamic>)['businessId'] ?? ''}';
+        if (id.isNotEmpty && id != 'null' && !businessIds.contains(id)) businessIds.add(id);
+      }
+      if (businessIds.isEmpty) return;
+      final businessId = _chosenBusinessId ?? businessIds.first;
+      // The names come from each record; the roles carry ids only.
+      final centres = <Map<String, String>>[];
+      for (final id in businessIds) {
+        var label = '';
+        try {
+          final row = await api.business(id);
+          label = '${row['nameAr'] ?? ''}'.replaceAll('[بيانات تجريبية]', '').trim();
+        } catch (_) {
+          // A name we cannot read leaves the sheet with the id's centre
+          // unlabelled rather than inventing one.
+        }
+        centres.add({'id': id, 'name': label});
+      }
       // His own branches, drafts included. The public list answers with nothing
       // at all while the centre is still waiting for review, which left an
       // owner with an empty dashboard and no reason why.
@@ -89,6 +108,7 @@ class _BusinessHomePageState extends ConsumerState<BusinessHomePage> {
       if (mounted) {
         setState(() {
           _businessId = businessId;
+          _centres = centres;
           _status = status;
           _branches = branches;
           _subscription = subscription;
@@ -100,6 +120,45 @@ class _BusinessHomePageState extends ConsumerState<BusinessHomePage> {
     } catch (_) {
       // The dashboard still renders its structure when the API is unreachable.
     }
+  }
+
+  String _centreName() {
+    for (final centre in _centres) {
+      if (centre['id'] == _businessId) return centre['name'] ?? '';
+    }
+    return '';
+  }
+
+  /// One sheet, headed «المراكز», listing the centres with the open one marked.
+  Future<void> _pickCentre() async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: kPage,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+              child: Text('المراكز',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: kText)),
+            ),
+            for (final centre in _centres)
+              ListTile(
+                title: Text(centre['name']!.isEmpty ? '—' : centre['name']!),
+                trailing: centre['id'] == _businessId ? Icon(Icons.check, color: kGold) : null,
+                onTap: () => Navigator.of(sheetContext).pop(centre['id']),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || picked == _businessId) return;
+    setState(() => _chosenBusinessId = picked);
+    await _load();
   }
 
   String _daysLeftLabel(Object? raw) {
@@ -122,7 +181,25 @@ class _BusinessHomePageState extends ConsumerState<BusinessHomePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(_branchRole ? 'لوحة الفرع' : Ar.businessDashboard),
+        title: _centres.length > 1
+            ? InkWell(
+                onTap: _pickCentre,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        _centreName(),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const Icon(Icons.expand_more, size: 20),
+                  ],
+                ),
+              )
+            : Text(_centres.length == 1 && _centreName().isNotEmpty
+                ? _centreName()
+                : (_branchRole ? 'لوحة الفرع' : Ar.businessDashboard)),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
