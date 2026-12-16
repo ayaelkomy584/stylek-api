@@ -190,7 +190,7 @@ class _BookPageState extends ConsumerState<BookPage> {
     final when = bookingLine('${created['localDate'] ?? _dateText}',
         '${created['localTime'] ?? ''}');
     final price = moneyLabel(created['priceSnapshot'] ?? created['priceEgp']);
-    final toBookings = await showModalBottomSheet<bool>(
+    await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: kPage,
@@ -233,7 +233,10 @@ class _BookPageState extends ConsumerState<BookPage> {
         ),
       ),
     );
-    if (toBookings == true && mounted) context.push('/my-bookings');
+    // The request is already sent, so however this sheet closes (the button, a
+    // drag, a tap outside) the next place the customer needs is حجوزاتي, not the
+    // picker still offering the slot he just asked for.
+    if (mounted) context.push('/my-bookings');
   }
 
   Widget _sentRow(String label, String value) => Padding(

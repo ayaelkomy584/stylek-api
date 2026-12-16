@@ -33,6 +33,9 @@ class _ReviewSheetState extends ConsumerState<ReviewSheet> {
 
   @override
   void dispose() {
+    // Cleared before the field goes, so the review text is not left sitting in
+    // the page's accessibility tree after the sheet is closed.
+    _comment.clear();
     _comment.dispose();
     super.dispose();
   }
