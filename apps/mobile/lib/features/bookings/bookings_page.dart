@@ -46,6 +46,10 @@ class _BookingsPageState extends ConsumerState<BookingsPage> {
   List<dynamic> _rows = const [];
   final _focusKey = GlobalKey();
   bool _revealed = false;
+  /// The booking a notification was about, marked hard for a few seconds and
+  /// then let go, so the row stands out at a glance in a list of two.
+  String? _markedId;
+  Timer? _markTimer;
   String? _error;
   bool _loading = true;
   Timer? _ticker;
@@ -71,6 +75,7 @@ class _BookingsPageState extends ConsumerState<BookingsPage> {
   void dispose() {
     _ticker?.cancel();
     _push?.cancel();
+    _markTimer?.cancel();
     super.dispose();
   }
 
@@ -131,11 +136,17 @@ class _BookingsPageState extends ConsumerState<BookingsPage> {
       final ctx = _focusKey.currentContext;
       if (ctx == null) return;
       _revealed = true;
+      // To the top of the list, not a third of the way down it.
       Scrollable.ensureVisible(
         ctx,
         duration: const Duration(milliseconds: 250),
-        alignment: 0.15,
+        alignment: 0,
       );
+      setState(() => _markedId = widget.focusBookingId);
+      _markTimer?.cancel();
+      _markTimer = Timer(const Duration(seconds: 4), () {
+        if (mounted) setState(() => _markedId = null);
+      });
     });
   }
 
@@ -204,14 +215,17 @@ class _BookingsPageState extends ConsumerState<BookingsPage> {
                       final needsDeposit = status == 'deposit_pending';
                       final whenWidget = _whenWidget(row);
                       final hold = _holdNote(row);
-                      final focused = widget.focusBookingId.isNotEmpty && '${row['id']}' == widget.focusBookingId;
+                      final isFocus = widget.focusBookingId.isNotEmpty && '${row['id']}' == widget.focusBookingId;
+                      // Two seconds of a gold border at full weight, then the row
+                      // goes back to being one of the list.
+                      final marked = _markedId != null && '${row['id']}' == _markedId;
                       return ListTile(
-                        key: focused ? _focusKey : null,
-                        tileColor: focused ? kGoldTint : null,
-                        shape: focused
+                        key: isFocus ? _focusKey : null,
+                        tileColor: marked ? kGoldTint : null,
+                        shape: marked
                             ? RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(rTile),
-                                side: BorderSide(color: kGoldLine),
+                                side: BorderSide(color: kGold, width: 2),
                               )
                             : null,
                         // The whole row is the way into the deposit sheet, so the
