@@ -44,9 +44,23 @@ export class AvailabilityService {
   ) {}
 
   /** Frees slots held by pending requests that ran out of time. Called before every read or write that depends on capacity. */
-  async expireStale(now = new Date()): Promise<number> {
+  /**
+   * Lapse holds whose time ran out. Scoped to the branch (or the customer) the
+   * caller is asking about, and capped per run: this runs on the availability
+   * endpoint and on every booking write, so it must never walk the whole
+   * platform's pending rows to answer one request. The unscoped call is the
+   * scheduled job's, and it takes the oldest 200 each time it runs.
+   */
+  async expireStale(now = new Date(), scope?: { branchId?: string; customerUserId?: string }): Promise<number> {
     const stale = await this.prisma.booking.findMany({
-      where: { status: BookingStatus.pending, expiresAt: { not: null, lt: now } },
+      where: {
+        status: BookingStatus.pending,
+        expiresAt: { not: null, lt: now },
+        ...(scope?.branchId ? { branchId: scope.branchId } : {}),
+        ...(scope?.customerUserId ? { customerUserId: scope.customerUserId } : {}),
+      },
+      orderBy: { expiresAt: 'asc' },
+      take: 200,
       select: { id: true, slotId: true, branchId: true },
     });
     for (const booking of stale) {
@@ -91,7 +105,7 @@ export class AvailabilityService {
     /** The same reason in the customer's words, supplied by the product owner. */
     reasonAr: string | null;
   }> {
-    await this.expireStale();
+    await this.expireStale(new Date(), { branchId: params.branchId });
 
     const day = new Date(`${params.date}T00:00:00.000Z`);
     if (Number.isNaN(day.getTime())) {

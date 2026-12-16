@@ -131,7 +131,7 @@ export class BookingsService {
       serviceIds?: string[];
     },
   ) {
-    await this.availability.expireStale();
+    await this.availability.expireStale(new Date(), { branchId: dto.branchId });
     const branch = await this.branchOrThrow(dto.branchId);
     this.assertAccepting(branch);
     const wantedIds = [...new Set([dto.serviceId, ...(dto.serviceIds ?? [])].filter(Boolean))];
@@ -278,7 +278,7 @@ export class BookingsService {
     userId: string,
     dto: { branchId: string; serviceId: string; date: string; employeeId?: string; notes?: string },
   ) {
-    await this.availability.expireStale();
+    await this.availability.expireStale(new Date(), { branchId: dto.branchId });
     const branch = await this.branchOrThrow(dto.branchId);
     this.assertAccepting(branch);
     const service = await this.prisma.service.findFirst({
@@ -699,7 +699,8 @@ export class BookingsService {
   }
 
   async mine(userId: string) {
-    await this.availability.expireStale();
+    // Only this customer's own holds can affect what they are about to see.
+    await this.availability.expireStale(new Date(), { customerUserId: userId });
     const rows = await this.prisma.booking.findMany({
       where: { customerUserId: userId },
       orderBy: { createdAt: 'desc' },
@@ -743,7 +744,7 @@ export class BookingsService {
     const branch = await this.prisma.branch.findUnique({ where: { id: branchId }, select: { id: true, businessId: true, timezone: true } });
     if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'Unknown branch' });
     this.access.assertBranch(access, branch);
-    await this.availability.expireStale();
+    await this.availability.expireStale(new Date(), { branchId });
     const where: Prisma.BookingWhereInput = { branchId };
     if (query.status) where.status = query.status;
     if (query.date) {

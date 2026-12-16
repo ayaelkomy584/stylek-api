@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Param, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { IsArray, IsISO8601, IsOptional, IsString, IsUUID, Length } from 'class-validator';
 import { Public } from '../../common/decorators/public.decorator';
 import { PublicPageService } from './public-page.service';
+import { PublicRateLimitGuard } from '../../common/guards/public-rate-limit.guard';
 
 class TicketDto {
   @IsString()
@@ -82,6 +83,7 @@ export class PublicPageController {
   }
 
   @Public()
+  @UseGuards(new PublicRateLimitGuard(10, 10 * 60 * 1000))
   @Post(':branchId/booking')
   @ApiOperation({
     summary: 'Book from the branch page with a name and a phone and nothing else, no account',
@@ -91,6 +93,7 @@ export class PublicPageController {
   }
 
   @Public()
+  @UseGuards(new PublicRateLimitGuard(20, 10 * 60 * 1000))
   @Post(':branchId/queue/ticket')
   @ApiOperation({
     summary: 'Take a queue ticket from the branch page: a typed name, no account, no booking',

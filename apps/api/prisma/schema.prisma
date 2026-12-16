@@ -691,6 +691,8 @@ model Booking {
   @@index([branchId, status, scheduledAt])
   @@index([customerUserId])
   @@index([slotId])
+  /// The lapse sweep: pending rows whose hold ran out, oldest first.
+  @@index([status, expiresAt])
   @@map("bookings")
 }
 

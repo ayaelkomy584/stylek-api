@@ -340,8 +340,18 @@ export class PublicPageService {
       select: { id: true, fullName: true, deletedAt: true, isGuest: true },
     });
     if (existing && !existing.deletedAt) {
-      // A real customer keeps their own name: they typed a name on a web form,
-      // and overwriting the account's name from an anonymous page would be wrong.
+      // An anonymous page must never attach a booking to a real person's
+      // account, and must never answer with their name: that would turn a phone
+      // number into a name and put bookings into a stranger's history. A real
+      // account signs in to book for itself.
+      if (!existing.isGuest) {
+        throw new ConflictException({
+          code: 'PHONE_HAS_ACCOUNT',
+          message: 'This number already has an account. Sign in to book.',
+        });
+      }
+      // A shadow row made by an earlier booking from this page is not a login,
+      // so it can be reused; it still carries only the name typed there.
       return { id: existing.id, fullName: existing.fullName };
     }
     if (existing?.deletedAt) {
