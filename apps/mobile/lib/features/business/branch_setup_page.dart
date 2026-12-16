@@ -181,6 +181,22 @@ class _BranchSetupPageState extends ConsumerState<BranchSetupPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
         children: [
+          // The code is the branch's public face: the owner prints it and puts
+          // it on the counter, so it belongs on the branch screen itself and not
+          // only behind an icon in the list.
+          if (widget.editing)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: OutlinedButton.icon(
+                onPressed: () => context.push('/business/qr', extra: {
+                  'branchId': '${widget.branch?['id'] ?? ''}',
+                  'branchName': _name.text.trim(),
+                }),
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+                icon: const Icon(Icons.qr_code_2, size: 18),
+                label: const Text('كود الفرع'),
+              ),
+            ),
           Text('اسم الفرع', style: TextStyle(fontSize: 13, color: kMuted)),
           const SizedBox(height: 6),
           TextField(controller: _name),
