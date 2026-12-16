@@ -469,12 +469,12 @@ class ApiClient {
   Future<void> createService(
     String branchId, {
     required String nameAr,
-    required double priceEgp,
+    double? priceEgp,
     required int durationMinutes,
   }) async {
     await _dio.post('/branches/$branchId/services', data: {
       'nameAr': nameAr,
-      'priceEgp': priceEgp,
+      if (priceEgp != null) 'priceEgp': priceEgp,
       'durationMinutes': durationMinutes,
     });
   }

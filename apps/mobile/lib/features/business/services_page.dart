@@ -53,13 +53,22 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
         if (mounted) setState(() => _error = 'الحاجة دي مش موجودة دلوقتي.');
         return;
       }
-      final branch = await api.branch(_branchId);
-      if (mounted) {
-        setState(() {
-          _accepting = branch['acceptingBookings'] == true;
-          final hours = branch['freeCancelHours'];
-          _cancelHours = hours is num ? hours.toInt() : int.tryParse('$hours');
-        });
+      // The public branch read is a convenience for two switches on this screen.
+      // It answers 404 for a branch that is not public yet, and that alone used
+      // to replace the whole list with «الحاجة دي مش موجودة دلوقتي.» even though
+      // the services endpoint was answering fine.
+      try {
+        final branch = await api.branch(_branchId);
+        if (mounted) {
+          setState(() {
+            _accepting = branch['acceptingBookings'] == true;
+            final hours = branch['freeCancelHours'];
+            _cancelHours = hours is num ? hours.toInt() : int.tryParse('$hours');
+          });
+        }
+      } catch (_) {
+        // The list below is the reason he opened this screen; the switches keep
+        // their defaults and nothing is invented.
       }
       final rows = await api.ownerServices(_branchId);
       if (mounted) setState(() => _rows = rows);
@@ -385,13 +394,16 @@ class _ServiceSheetState extends ConsumerState<_ServiceSheet> {
 
   Future<void> _save() async {
     final name = _name.text.trim();
-    final price = double.tryParse(_price.text.trim());
+    final priceText = _price.text.trim();
+    // A price is not required: the server accepts a service without one, and a
+    // centre that prices by conversation should not be blocked by the app.
+    final price = priceText.isEmpty ? null : double.tryParse(priceText);
     final minutes = int.tryParse(_minutes.text.trim());
-    if (name.length < 2 || price == null || minutes == null || minutes < 1) {
+    if (name.length < 2 || minutes == null || minutes < 1) {
       setState(() => _error = 'اكتب اسم الخدمة والسعر والمدة.');
       return;
     }
-    if (price <= 0) {
+    if (priceText.isNotEmpty && (price == null || price <= 0)) {
       setState(() => _error = 'اكتب سعر أكبر من صفر.');
       return;
     }

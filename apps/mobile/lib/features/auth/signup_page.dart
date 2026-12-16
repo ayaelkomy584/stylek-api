@@ -80,6 +80,10 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   String? _error;
   String? _note;
   bool _busy = false;
+  /// The form is taller than the screen, so a problem with a field two screens
+  /// up has to bring that field into view instead of only printing a line at
+  /// the bottom where nobody is looking.
+  final _scroll = ScrollController();
 
   /// When the last code request went out. The resend control stays away for a
   /// minute after it, so a second tap cannot land on top of the first.
@@ -87,9 +91,15 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   Timer? _resendTimer;
   bool _resending = false;
 
+  void _revealProblem() {
+    if (!_scroll.hasClients) return;
+    _scroll.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+  }
+
   @override
   void dispose() {
     _resendTimer?.cancel();
+    _scroll.dispose();
     for (final c in [
       _fullName,
       _email,
@@ -126,6 +136,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   Future<void> _request() async {
     if (_email.text.trim().isEmpty) {
       setState(() => _error = 'الإيميل مطلوب عشان يوصلك كود التحقق.');
+      _revealProblem();
       return;
     }
     setState(() {
@@ -228,6 +239,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   Future<void> _verify() async {
     if (_birthDate == null) {
       setState(() => _error = 'اختار تاريخ الميلاد.');
+      _revealProblem();
       return;
     }
     if (_accountType == 'business') {
@@ -242,6 +254,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     final lastName = parts.length > 1 ? parts.sublist(1).join(' ') : '';
     if (firstName.isEmpty) {
       setState(() => _error = 'اكتب الاسم واللقب.');
+      _revealProblem();
       return;
     }
     final birth = '${_birthDate!.year.toString().padLeft(4, '0')}-'
@@ -263,7 +276,14 @@ class _SignupPageState extends ConsumerState<SignupPage> {
             inviteCode: _invite.text.trim(),
           );
       if (_accountType == 'business') {
-        await _createBusiness();
+        final created = await _createBusiness();
+        if (!created) {
+          // The account exists but the centre does not. Staying here with the
+          // reason on screen is the only honest ending; leaving took the phone
+          // and dropped him on the customer home with nothing behind it.
+          if (mounted) setState(() => _busy = false);
+          return;
+        }
       }
       if (mounted) context.go('/');
     } on DioException catch (e) {
@@ -275,7 +295,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
 
   /// Runs right after the account exists: the business and its first branch go
   /// up in one request, then the ID card, which cannot travel in that JSON.
-  Future<void> _createBusiness() async {
+  Future<bool> _createBusiness() async {
     final api = ref.read(apiClientProvider);
     final staff = int.tryParse(_staffCount.text.replaceAll(RegExp(r'[^0-9]'), ''));
     final ownerName = _ownerName.text.trim().isEmpty ? _fullName.text.trim() : _ownerName.text.trim();
@@ -283,7 +303,8 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     final branchPhone = _branchPhone.text.trim().isEmpty ? _businessPhoneE164 : _branchPhone.text.trim();
     if (_categoryCodes.isEmpty) {
       setState(() => _categoriesError = kCategoriesEmpty);
-      return;
+      _revealProblem();
+      return false;
     }
     final business = await api.createBusiness(
       nameAr: _businessName.text.trim(),
@@ -313,6 +334,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
       final mime = _idCard!.mimeType ?? _mimeFromName(_idCard!.name);
       await api.uploadIdCard(businessId, bytes, mime);
     }
+    return true;
   }
 
   static String _mimeFromName(String name) {
@@ -396,6 +418,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('حساب جديد')),
       body: ListView(
+        controller: _scroll,
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
         children: [
           // Account type first: everything below depends on it.

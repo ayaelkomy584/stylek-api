@@ -218,6 +218,17 @@ class _PlansSheetState extends ConsumerState<_PlansSheet> {
                           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
                           child: const Text(_signup),
                         ),
+                        // Someone who already has an account lands here on a
+                        // fresh install. Without this line the only way in was
+                        // to make a second account, which the server refuses.
+                        TextButton(
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            context.push('/login');
+                          },
+                          style: TextButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+                          child: const Text(Ar.login),
+                        ),
                         const SizedBox(height: 8),
                         OutlinedButton(
                           onPressed: () => Navigator.of(context).pop(),
