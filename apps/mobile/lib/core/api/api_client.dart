@@ -39,6 +39,11 @@ String absoluteMediaUrl(String path) {
 const bool kCancelWindowSupported = true;
 
 class ApiClient {
+  /// One refresh at a time. Several requests can hit 401 together, and the
+  /// server rotates the refresh token, so a second refresh with the old one is
+  /// refused and would sign the person out for no reason.
+  static Future<bool>? _refreshing;
+
   ApiClient(this._tokens)
       : _dio = Dio(
           BaseOptions(
@@ -69,6 +74,27 @@ class ApiClient {
         },
         onError: (error, handler) async {
           var failure = error;
+          // The access token lives fifteen minutes. When it runs out the server
+          // answers 401, and the app has to renew it with the refresh token it
+          // kept, once, and repeat the call. Only a refused refresh ends the
+          // session, because only then is there nothing left to renew with.
+          if (failure.response?.statusCode == 401 &&
+              failure.requestOptions.extra['authRetried'] != true &&
+              !failure.requestOptions.path.contains('/auth/refresh')) {
+            final renewed = await _renewSession();
+            if (renewed) {
+              final retry = failure.requestOptions;
+              retry.extra['authRetried'] = true;
+              final token = await _tokens.readAccessToken();
+              if (token != null) retry.headers['authorization'] = 'Bearer $token';
+              try {
+                final again = await _dio.fetch<dynamic>(retry);
+                return handler.resolve(again);
+              } on DioException catch (second) {
+                failure = second;
+              }
+            }
+          }
           if (_isNetworkFailure(error) && _mayRetry(error.requestOptions) &&
               error.requestOptions.extra['retried'] != true) {
             // One silent second attempt, only for a read: a booking sent twice
@@ -464,6 +490,45 @@ class ApiClient {
   Future<List<dynamic>> ownerServices(String branchId) async {
     final res = await _dio.get<Map<String, dynamic>>('/branches/$branchId/services');
     return (res.data?['data'] as List<dynamic>?) ?? <dynamic>[];
+  }
+
+  /// Renews the session with the stored refresh token and keeps the rotated
+  /// pair. Returns false when the refresh is refused, which is the one case
+  /// that really means signed out.
+  Future<bool> _renewSession() {
+    final inFlight = _refreshing;
+    if (inFlight != null) return inFlight;
+    final attempt = _renewSessionOnce();
+    _refreshing = attempt;
+    return attempt.whenComplete(() {
+      if (identical(_refreshing, attempt)) _refreshing = null;
+    });
+  }
+
+  Future<bool> _renewSessionOnce() async {
+    final refresh = await _tokens.readRefreshToken();
+    if (refresh == null || refresh.isEmpty) return false;
+    try {
+      // A bare client: the interceptor that calls this must not see its own
+      // request, or a refused refresh would loop.
+      final bare = Dio(BaseOptions(baseUrl: kApiBaseUrl, headers: {'content-type': 'application/json'}));
+      final res = await bare.post<Map<String, dynamic>>('/auth/refresh', data: {'refreshToken': refresh});
+      final access = res.data?['accessToken'] as String?;
+      final rotated = res.data?['refreshToken'] as String? ?? refresh;
+      if (access == null || access.isEmpty) return false;
+      await _tokens.save(accessToken: access, refreshToken: rotated);
+      return true;
+    } on DioException catch (e) {
+      final code = e.response?.statusCode;
+      if (code == 401 || code == 400 || code == 403) {
+        // The refresh itself was refused: the session is over, and the app
+        // should show the door back in rather than a retry that cannot work.
+        await _tokens.clear();
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> createService(
