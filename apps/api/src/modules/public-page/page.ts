@@ -71,6 +71,18 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
     <p class="address">${d.addressLines.map((line) => esc(line)).join('<br />')}</p>
     ${d.phone ? `<p class="phone"><a href="tel:${esc(d.phone)}" dir="ltr">${esc(d.phone)}</a></p>` : ''}
     ${d.mapUrl ? `<p><a class="map" href="${esc(d.mapUrl)}" rel="noreferrer">افتح الخريطة</a></p>` : ''}`;
+  const serviceChips = (id: string) =>
+    d.services.length
+      ? `<label>${'الخدمة اللي عايزها'}</label>
+      <div class="chips" id="${id}">
+        ${d.services
+          .map(
+            (s) =>
+              `<button type="button" class="chip" data-id="${esc(s.id)}" aria-pressed="false">${esc(s.nameAr)}</button>`,
+          )
+          .join('')}
+      </div>`
+      : '';
   const serviceOptions = d.services.length
     ? `<label for="service">الخدمة اللي عايزها</label>
       <select id="service" name="service">
@@ -155,7 +167,7 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
       <label for="b-phone">رقم موبايلك</label>
       <input id="b-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" maxlength="20"
              pattern="[0-9+][0-9 +\-()]{6,19}" required />
-      ${bookingServiceOptions}
+      ${serviceChips('b-services')}
       <div class="chips" id="b-days"></div>
       <div class="chips" id="b-slots"></div>
       <p class="muted" id="b-slots-note" style="display:none"></p>
@@ -172,7 +184,7 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
     <form id="ticket-form">
       <label for="name">اسمك</label>
       <input id="name" name="name" autocomplete="name" maxlength="80" required />
-      ${serviceOptions}
+      ${serviceChips('t-services')}
       <div style="height:12px"></div>
       <button class="btn primary" type="submit">خد رقمك</button>
       <p class="error" id="error"></p>
@@ -198,6 +210,26 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
   var form = document.getElementById('ticket-form');
   var errorBox = document.getElementById('error');
   var ticketBox = document.getElementById('ticket');
+  /** The services whose chips are pressed, in the order they were picked. */
+  function pickedServices(groupId) {
+    var group = document.getElementById(groupId);
+    if (!group) return [];
+    return Array.prototype.filter
+      .call(group.children, function (chip) { return chip.getAttribute('aria-pressed') === 'true'; })
+      .map(function (chip) { return chip.getAttribute('data-id'); });
+  }
+  function wireChips(groupId, onChange) {
+    var group = document.getElementById(groupId);
+    if (!group) return;
+    Array.prototype.forEach.call(group.children, function (chip) {
+      chip.addEventListener('click', function () {
+        var on = chip.getAttribute('aria-pressed') === 'true';
+        chip.setAttribute('aria-pressed', on ? 'false' : 'true');
+        if (onChange) onChange(pickedServices(groupId));
+      });
+    });
+  }
+  wireChips('t-services');
   var messages = {
     NAME_REQUIRED: 'اكتب اسمك الأول.',
     QUEUE_CLOSED: 'الدور كامل النهاردة. جرّب تاني بعد شوية أو كلم المحل.',
@@ -212,9 +244,9 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
   form.addEventListener('submit', function (event) {
     event.preventDefault();
     errorBox.className = 'error';
+    var picked = pickedServices('t-services');
     var body = { name: document.getElementById('name').value };
-    var service = document.getElementById('service');
-    if (service) body.serviceId = service.value;
+    if (picked.length) { body.serviceIds = picked; body.serviceId = picked[0]; }
     fetch('/api/public/branches/' + branchId + '/queue/ticket', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -251,7 +283,7 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
   var bSlots = document.getElementById('b-slots');
   var bNote = document.getElementById('b-slots-note');
   var bSubmit = document.getElementById('b-submit');
-  var bService = document.getElementById('b-service');
+  var bServiceGroup = 'b-services';
   var chosenSlot = null;
   var bookingMessages = {
     NAME_REQUIRED: 'اكتب اسمك الأول.',
@@ -284,12 +316,14 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
   }
 
   function loadSlots(key) {
+    var picked = pickedServices(bServiceGroup);
+    if (!picked.length) { bSlots.innerHTML = ''; bSubmit.disabled = true; return; }
     chosenSlot = null;
     bSubmit.disabled = true;
     bSlots.innerHTML = '';
     bNote.style.display = 'none';
     var url = '/api/public/branches/' + branchId + '/availability?date=' + encodeURIComponent(key)
-      + '&serviceId=' + encodeURIComponent(bService.value);
+      + '&serviceId=' + encodeURIComponent(picked[0]);
     fetch(url).then(function (res) { return res.json(); }).then(function (data) {
       var free = (data.slots || []).filter(function (slot) { return slot.available; });
       if (!free.length) {
@@ -342,7 +376,7 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
       document.getElementById('b-name').focus();
     });
 
-    bService.addEventListener('change', function () { loadSlots(dayKey(0)); });
+    wireChips(bServiceGroup, function () { loadSlots(dayKey(0)); });
 
     bForm.addEventListener('submit', function (event) {
       event.preventDefault();
@@ -352,7 +386,8 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
       var body = {
         name: document.getElementById('b-name').value,
         phone: document.getElementById('b-phone').value,
-        serviceId: bService.value,
+        serviceId: pickedServices(bServiceGroup)[0],
+        serviceIds: pickedServices(bServiceGroup),
         startsAt: chosenSlot.startsAt
       };
       fetch('/api/public/branches/' + branchId + '/booking', {

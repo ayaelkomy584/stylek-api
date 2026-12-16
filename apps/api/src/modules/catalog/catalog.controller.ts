@@ -58,6 +58,10 @@ class CreateServiceDto {
   durationMinutes!: number;
 
   @IsOptional()
+  @IsBoolean()
+  isPublic?: boolean;
+
+  @IsOptional()
   @IsIn(['none', 'fixed', 'percent'])
   depositType?: 'none' | 'fixed' | 'percent';
 
@@ -93,6 +97,10 @@ class UpdateServiceDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  isPublic?: boolean;
 
   @IsOptional()
   @IsIn(['none', 'fixed', 'percent'])

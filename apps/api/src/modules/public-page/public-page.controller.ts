@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, Post, Query, Res } from '@nestjs/common';
 import { ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
-import { IsISO8601, IsOptional, IsString, IsUUID, Length } from 'class-validator';
+import { IsArray, IsISO8601, IsOptional, IsString, IsUUID, Length } from 'class-validator';
 import { Public } from '../../common/decorators/public.decorator';
 import { PublicPageService } from './public-page.service';
 
@@ -13,6 +13,12 @@ class TicketDto {
   @IsOptional()
   @IsUUID()
   serviceId?: string;
+
+  /** Several services on one ticket; the first is the primary. */
+  @IsOptional()
+  @IsArray()
+  @IsUUID('all', { each: true })
+  serviceIds?: string[];
 }
 
 class GuestBookingDto {
@@ -26,6 +32,11 @@ class GuestBookingDto {
 
   @IsUUID()
   serviceId!: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsUUID('all', { each: true })
+  serviceIds?: string[];
 
   @IsISO8601()
   startsAt!: string;
@@ -62,6 +73,8 @@ export class PublicPageController {
   async qr(@Param('branchId') branchId: string, @Query('size') size: string | undefined, @Res() res: Response) {
     const { buffer } = await this.pages.qrPng(branchId, size ? Number(size) : undefined);
     res.setHeader('Content-Type', 'image/png');
+    // A public image with nothing secret in it: any page may show or save it.
+    res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.status(200).send(buffer);
   }

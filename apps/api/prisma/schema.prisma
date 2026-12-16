@@ -581,6 +581,8 @@ model Service {
   depositType     DepositType @default(none) @map("deposit_type")
   depositValue    Decimal?    @map("deposit_value") @db.Decimal(10, 2)
   isActive        Boolean     @default(true) @map("is_active")
+  /// Whether the service appears on the branch's public page. The centre decides.
+  isPublic        Boolean     @default(true) @map("is_public")
   sortOrder       Int         @default(0) @map("sort_order")
   createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -642,6 +644,9 @@ model Booking {
   branchId             String                @map("branch_id") @db.Uuid
   customerUserId       String                @map("customer_user_id") @db.Uuid
   serviceId            String                @map("service_id") @db.Uuid
+  /// Every service this booking covers. serviceId is the first, kept for every
+  /// reader that only knows one.
+  serviceIds           String[]              @default([]) @map("service_ids") @db.Uuid
   employeeId           String?               @map("employee_id") @db.Uuid
   /// Where it came from: app, qr (the printed code at the counter), or counter.
   source               String                @default("app") @db.VarChar(20)
@@ -739,6 +744,8 @@ model QueueEntry {
   visitorName    String?          @map("visitor_name") @db.VarChar(80)
   /// What the visitor asked for. A ticket without a booking still knows this.
   serviceId      String?          @map("service_id") @db.Uuid
+  /// Every service on the ticket; serviceId is the first one picked.
+  serviceIds     String[]         @default([]) @map("service_ids") @db.Uuid
   ticketNumber   Int              @map("ticket_number")
   serviceDate    DateTime         @map("service_date") @db.Date
   status         QueueEntryStatus @default(waiting)

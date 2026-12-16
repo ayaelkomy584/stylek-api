@@ -123,16 +123,29 @@ export class BookingsService {
       notes?: string;
       /** app by default; qr when a guest booked from the printed branch code. */
       source?: string;
+      /** Every service the customer picked; serviceId stays the primary. */
+      serviceIds?: string[];
     },
   ) {
     await this.availability.expireStale();
     const branch = await this.branchOrThrow(dto.branchId);
     this.assertAccepting(branch);
-    const service = await this.prisma.service.findFirst({
-      where: { id: dto.serviceId, branchId: dto.branchId, isActive: true, deletedAt: null },
+    const wantedIds = [...new Set([dto.serviceId, ...(dto.serviceIds ?? [])].filter(Boolean))];
+    const picked = await this.prisma.service.findMany({
+      where: { id: { in: wantedIds }, branchId: dto.branchId, isActive: true, deletedAt: null },
       select: { id: true, durationMinutes: true, priceEgp: true, depositType: true, depositValue: true },
     });
-    if (!service) throw new NotFoundException({ code: 'SERVICE_NOT_FOUND', message: 'This service is not offered here' });
+    const service = picked.find((row) => row.id === dto.serviceId);
+    if (!service || picked.length !== wantedIds.length) {
+      throw new NotFoundException({ code: 'SERVICE_NOT_FOUND', message: 'This service is not offered here' });
+    }
+    // Several services in one visit take as long as all of them together, and the
+    // slot maths below uses that total.
+    const durationMinutes = picked.reduce((sum, row) => sum + row.durationMinutes, 0);
+    const priceSnapshot =
+      picked.every((row) => row.priceEgp != null)
+        ? picked.reduce((sum, row) => sum + Number(row.priceEgp), 0)
+        : null;
     if (dto.employeeId) await this.assertEmployeeForService(dto.branchId, dto.serviceId, dto.employeeId);
 
     const depositAmount = depositFor(service);
@@ -151,7 +164,7 @@ export class BookingsService {
     }
 
     const employeeId =
-      dto.employeeId ?? (await this.availability.pickEmployee(dto.branchId, dto.serviceId, startsAt, service.durationMinutes));
+      dto.employeeId ?? (await this.availability.pickEmployee(dto.branchId, dto.serviceId, startsAt, durationMinutes));
     if (!employeeId) {
       throw new ConflictException({ code: 'NO_EMPLOYEE', message: 'No employee can take this service at that time' });
     }
@@ -168,7 +181,7 @@ export class BookingsService {
               branchId: dto.branchId,
               status: { in: ACTIVE_STATUSES },
               scheduledAt: {
-                lt: new Date(startsAt.getTime() + service.durationMinutes * 60000),
+                lt: new Date(startsAt.getTime() + durationMinutes * 60000),
                 gt: new Date(startsAt.getTime() - 24 * 60 * 60 * 1000),
               },
             },
@@ -187,7 +200,7 @@ export class BookingsService {
             employeeId,
             serviceId: dto.serviceId,
             startsAt,
-            endsAt: new Date(startsAt.getTime() + service.durationMinutes * 60000),
+            endsAt: new Date(startsAt.getTime() + durationMinutes * 60000),
             capacity: 1,
           },
         });
@@ -206,6 +219,7 @@ export class BookingsService {
             branchId: dto.branchId,
             customerUserId: userId,
             serviceId: dto.serviceId,
+            serviceIds: wantedIds,
             employeeId,
             type: BookingType.appointment,
             source: dto.source ?? 'app',
@@ -243,14 +257,14 @@ export class BookingsService {
       // After the booking is committed, never inside it: a push is not allowed to
       // fail a booking, and a rolled-back booking must not have been announced.
       void this.push.bookingCreated(created).catch(() => undefined);
-      return this.withLocalTimes([created])[0];
+      return (await this.withLocalTimes([created]))[0];
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' && dto.idempotencyKey) {
         const existing = await this.prisma.booking.findFirst({
           where: { branchId: dto.branchId, idempotencyKey: dto.idempotencyKey },
           include: bookingInclude,
         });
-        if (existing) return this.withLocalTimes([existing])[0];
+        if (existing) return (await this.withLocalTimes([existing]))[0];
       }
       throw error;
     }
@@ -687,12 +701,19 @@ export class BookingsService {
    * Every booking leaves with the branch's own date and clock beside the UTC
    * instant, so no client has to convert and no client can convert wrongly.
    */
-  private withLocalTimes<T extends { scheduledAt: Date | null; branch?: { timezone?: string } | null }>(rows: T[]) {
+  private async withLocalTimes<T extends { scheduledAt: Date | null; branch?: { timezone?: string } | null; serviceIds?: string[] }>(rows: T[]) {
+    const ids = [...new Set(rows.flatMap((row) => row.serviceIds ?? []))];
+    const found = ids.length
+      ? await this.prisma.service.findMany({ where: { id: { in: ids } }, select: { id: true, nameAr: true, priceEgp: true } })
+      : [];
+    const byId = new Map(found.map((row) => [row.id, row]));
     return rows.map((row) => {
       const zone = row.branch?.timezone ?? 'Africa/Cairo';
-      if (!row.scheduledAt) return { ...row, localDate: null, localTime: null, timezone: zone };
+      const services = (row.serviceIds ?? []).map((id) => byId.get(id)).filter(Boolean);
+      if (!row.scheduledAt) return { ...row, services, localDate: null, localTime: null, timezone: zone };
       return {
         ...row,
+        services,
         localDate: localDate(row.scheduledAt, zone),
         localTime: localTime(row.scheduledAt, zone),
         timezone: zone,

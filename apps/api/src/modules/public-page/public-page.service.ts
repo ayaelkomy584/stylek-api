@@ -92,7 +92,9 @@ export class PublicPageService {
         },
         workingHours: { where: { isClosed: false }, orderBy: [{ weekday: 'asc' }, { opensAt: 'asc' }] },
         services: {
-          where: { isActive: true, deletedAt: null },
+          // The centre decides which services appear here, and a service may
+          // have no price at all.
+          where: { isActive: true, deletedAt: null, isPublic: true },
           orderBy: [{ sortOrder: 'asc' }, { nameAr: 'asc' }],
           select: { id: true, nameAr: true, priceEgp: true },
         },
@@ -143,7 +145,7 @@ export class PublicPageService {
    * the name they typed is the whole identity. Same daily numbering as the
    * counter, so the two never collide.
    */
-  async takeTicket(branchId: string, dto: { name: string; serviceId?: string }) {
+  async takeTicket(branchId: string, dto: { name: string; serviceId?: string; serviceIds?: string[] }) {
     const name = (dto.name ?? '').trim();
     if (name.length < 2) {
       throw new BadRequestException({ code: 'NAME_REQUIRED', message: 'Type the name the shop should call' });
@@ -158,12 +160,14 @@ export class PublicPageService {
     });
     if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'This branch is not available' });
 
-    if (dto.serviceId) {
-      const service = await this.prisma.service.findFirst({
-        where: { id: dto.serviceId, branchId, isActive: true, deletedAt: null },
-        select: { id: true },
+    const ticketServiceIds = [...new Set([dto.serviceId, ...(dto.serviceIds ?? [])].filter(Boolean))] as string[];
+    if (ticketServiceIds.length) {
+      const offered = await this.prisma.service.count({
+        where: { id: { in: ticketServiceIds }, branchId, isActive: true, deletedAt: null },
       });
-      if (!service) throw new NotFoundException({ code: 'SERVICE_NOT_FOUND', message: 'This service is not offered here' });
+      if (offered !== ticketServiceIds.length) {
+        throw new NotFoundException({ code: 'SERVICE_NOT_FOUND', message: 'This service is not offered here' });
+      }
     }
 
     const serviceDate = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
@@ -185,7 +189,8 @@ export class PublicPageService {
           businessId: branch.businessId,
           branchId,
           visitorName: name,
-          serviceId: dto.serviceId ?? null,
+          serviceId: ticketServiceIds[0] ?? null,
+          serviceIds: ticketServiceIds,
           ticketNumber,
           serviceDate,
           status: 'waiting',
@@ -225,7 +230,7 @@ export class PublicPageService {
    */
   async guestBooking(
     branchId: string,
-    dto: { name: string; phone: string; serviceId: string; startsAt: string },
+    dto: { name: string; phone: string; serviceId: string; serviceIds?: string[]; startsAt: string },
   ) {
     const name = (dto.name ?? '').trim().replace(/\s+/g, ' ');
     if (name.length < 2) {
@@ -248,11 +253,13 @@ export class PublicPageService {
       throw new ConflictException({ code: 'NOT_ACCEPTING', message: 'This branch is not taking bookings right now' });
     }
 
-    const service = await this.prisma.service.findFirst({
-      where: { id: dto.serviceId, branchId, isActive: true, deletedAt: null },
-      select: { id: true },
+    const bookingServiceIds = [...new Set([dto.serviceId, ...(dto.serviceIds ?? [])].filter(Boolean))];
+    const offered = await this.prisma.service.count({
+      where: { id: { in: bookingServiceIds }, branchId, isActive: true, deletedAt: null, isPublic: true },
     });
-    if (!service) throw new NotFoundException({ code: 'SERVICE_NOT_FOUND', message: 'This service is not offered here' });
+    if (offered !== bookingServiceIds.length) {
+      throw new NotFoundException({ code: 'SERVICE_NOT_FOUND', message: 'This service is not offered here' });
+    }
 
     const startsAt = new Date(dto.startsAt);
     if (Number.isNaN(startsAt.getTime())) {
@@ -282,6 +289,7 @@ export class PublicPageService {
     const booking = await this.bookings.createAppointment(customer.id, {
       branchId,
       serviceId: dto.serviceId,
+      serviceIds: bookingServiceIds,
       startsAt: startsAt.toISOString(),
       source: 'qr',
     });

@@ -68,6 +68,7 @@ export class CatalogService {
       durationMinutes: number;
       depositType?: 'none' | 'fixed' | 'percent';
       depositValue?: number;
+      isPublic?: boolean;
     },
   ) {
     const branch = await this.prisma.branch.findUnique({ where: { id: branchId } });
@@ -85,6 +86,7 @@ export class CatalogService {
           durationMinutes: dto.durationMinutes,
           depositType: dto.depositType ?? 'none',
           depositValue: dto.depositValue ?? null,
+          isPublic: dto.isPublic ?? true,
         },
       });
       await this.audit.log(tx, {
@@ -110,6 +112,7 @@ export class CatalogService {
       priceEgp?: number | null;
       durationMinutes?: number;
       isActive?: boolean;
+      isPublic?: boolean;
       depositType?: 'none' | 'fixed' | 'percent';
       depositValue?: number | null;
     },
@@ -126,6 +129,7 @@ export class CatalogService {
           priceEgp: dto.priceEgp === undefined ? undefined : dto.priceEgp,
           durationMinutes: dto.durationMinutes ?? undefined,
           isActive: dto.isActive ?? undefined,
+          isPublic: dto.isPublic ?? undefined,
           depositType: dto.depositType ?? undefined,
           depositValue: dto.depositValue === undefined ? undefined : dto.depositValue,
         },
@@ -138,7 +142,7 @@ export class CatalogService {
         businessId: before.businessId,
         branchId: before.branchId,
         before: { nameAr: before.nameAr, priceEgp: before.priceEgp?.toString() ?? null, isActive: before.isActive },
-        after: { nameAr: after.nameAr, priceEgp: after.priceEgp?.toString() ?? null, isActive: after.isActive },
+        after: { nameAr: after.nameAr, priceEgp: after.priceEgp?.toString() ?? null, isActive: after.isActive, isPublic: after.isPublic },
       });
       return after;
     });
