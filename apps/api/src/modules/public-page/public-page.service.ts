@@ -1,9 +1,12 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import QRCode from 'qrcode';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { publiclyVisibleBusinessWhere } from '../../common/subscription-gate';
 import { publicBase } from '../../common/branch-links';
 import { renderBranchPage, type PageData } from './page';
+import { BookingsService } from '../bookings/bookings.service';
+import { ACTIVE_STATUSES } from '../bookings/booking-status';
+import { normalisePhone } from '../auth/otp.service';
 
 /** The weekday names the app already uses, so the page and the app agree. */
 const WEEKDAY_AR: Record<number, string> = {
@@ -21,10 +24,18 @@ export const QR_SIZE_MIN = 256;
 export const QR_SIZE_MAX = 2048;
 /** A branch cannot hand out more than this many tickets in one day. */
 export const TICKETS_PER_DAY_MAX = 500;
+/**
+ * A booking made from the printed code cannot be for a time inside this many
+ * hours: the shop has to be able to call and confirm before the customer walks in.
+ */
+export const GUEST_LEAD_HOURS = 2;
 
 @Injectable()
 export class PublicPageService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly bookings: BookingsService,
+  ) {}
 
   /** The address a printed code points at. The path never changes, only the host. */
   pageUrl(branchId: string): string {
@@ -69,6 +80,7 @@ export class PublicPageService {
         lat: true,
         lng: true,
         status: true,
+        timezone: true,
         business: {
           select: {
             id: true,
@@ -120,6 +132,8 @@ export class PublicPageService {
         priceEgp: s.priceEgp == null ? null : String(Number(s.priceEgp)),
       })),
       mapUrl: branch.lat != null && branch.lng != null ? `https://maps.google.com/?q=${branch.lat},${branch.lng}` : null,
+      timezone: branch.timezone,
+      weekdays: [0, 1, 2, 3, 4, 5, 6].map((i) => WEEKDAY_AR[i]),
     };
     return renderBranchPage(data);
   }
@@ -199,5 +213,126 @@ export class PublicPageService {
         branchName: branch.nameAr,
       };
     });
+  }
+
+  /**
+   * A booking from the page: a name and a phone, nothing else, no account.
+   *
+   * The phone gets a real customer row marked guest and unverified, and the
+   * ordinary booking path runs against it, so every downstream reader keeps a
+   * customer to point at. The row has no way to log in; when that phone signs
+   * up, the signup claims it instead of creating a second one.
+   */
+  async guestBooking(
+    branchId: string,
+    dto: { name: string; phone: string; serviceId: string; startsAt: string },
+  ) {
+    const name = (dto.name ?? '').trim().replace(/\s+/g, ' ');
+    if (name.length < 2) {
+      throw new BadRequestException({ code: 'NAME_REQUIRED', message: 'Type your name' });
+    }
+    if (name.length > 80) {
+      throw new BadRequestException({ code: 'NAME_TOO_LONG', message: 'The name is longer than 80 characters' });
+    }
+    const phone = normalisePhone((dto.phone ?? '').trim());
+    if (!/^\+\d{8,15}$/.test(phone)) {
+      throw new BadRequestException({ code: 'PHONE_INVALID', message: 'Type a phone number the shop can call' });
+    }
+
+    const branch = await this.prisma.branch.findFirst({
+      where: { id: branchId, deletedAt: null, business: publiclyVisibleBusinessWhere() },
+      select: { id: true, nameAr: true, businessId: true, acceptingBookings: true },
+    });
+    if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'This branch is not available' });
+    if (!branch.acceptingBookings) {
+      throw new ConflictException({ code: 'NOT_ACCEPTING', message: 'This branch is not taking bookings right now' });
+    }
+
+    const service = await this.prisma.service.findFirst({
+      where: { id: dto.serviceId, branchId, isActive: true, deletedAt: null },
+      select: { id: true },
+    });
+    if (!service) throw new NotFoundException({ code: 'SERVICE_NOT_FOUND', message: 'This service is not offered here' });
+
+    const startsAt = new Date(dto.startsAt);
+    if (Number.isNaN(startsAt.getTime())) {
+      throw new BadRequestException({ code: 'INVALID_START', message: 'Pick a time' });
+    }
+    // The shop calls to confirm, so the customer cannot be walking in within the
+    // hour. The two-hour rule is checked here, before a customer row exists.
+    if (startsAt.getTime() - Date.now() < GUEST_LEAD_HOURS * 60 * 60 * 1000) {
+      throw new BadRequestException({ code: 'SLOT_TOO_SOON', message: 'Pick a time more than two hours from now' });
+    }
+
+    const customer = await this.guestCustomer(phone, name);
+
+    // One open guest booking per phone per branch: the counter cannot end up
+    // holding two tables for the same number.
+    const open = await this.prisma.booking.findFirst({
+      where: { branchId, customerUserId: customer.id, status: { in: ACTIVE_STATUSES }, source: 'qr' },
+      select: { id: true },
+    });
+    if (open) {
+      throw new ConflictException({
+        code: 'GUEST_BOOKING_EXISTS',
+        message: 'This phone already has an open booking at this branch',
+      });
+    }
+
+    const booking = await this.bookings.createAppointment(customer.id, {
+      branchId,
+      serviceId: dto.serviceId,
+      startsAt: startsAt.toISOString(),
+      source: 'qr',
+    });
+    return {
+      id: booking.id,
+      status: booking.status,
+      scheduledAt: booking.scheduledAt,
+      branchName: branch.nameAr,
+      customerName: customer.fullName,
+    };
+  }
+
+  /**
+   * The customer row a phone books under. A phone that already has one reuses
+   * it, guest or not; only a phone with nothing gets a new guest row.
+   */
+  private async guestCustomer(phone: string, name: string) {
+    const existing = await this.prisma.user.findUnique({
+      where: { phone },
+      select: { id: true, fullName: true, deletedAt: true, isGuest: true },
+    });
+    if (existing && !existing.deletedAt) {
+      // A real customer keeps their own name: they typed a name on a web form,
+      // and overwriting the account's name from an anonymous page would be wrong.
+      return { id: existing.id, fullName: existing.fullName };
+    }
+    if (existing?.deletedAt) {
+      throw new ConflictException({ code: 'PHONE_UNAVAILABLE', message: 'This phone number cannot be used here' });
+    }
+    const [firstName, ...rest] = name.split(' ');
+    try {
+      const created = await this.prisma.user.create({
+        data: {
+          phone,
+          fullName: name,
+          firstName,
+          lastName: rest.length ? rest.join(' ') : null,
+          accountType: 'customer',
+          isGuest: true,
+          phoneVerifiedAt: null,
+        },
+        select: { id: true, fullName: true },
+      });
+      return created;
+    } catch (error) {
+      // Two phones scanning at once with the same number: the loser reads the row.
+      if (typeof error === 'object' && error && (error as { code?: string }).code === 'P2002') {
+        const row = await this.prisma.user.findUnique({ where: { phone }, select: { id: true, fullName: true } });
+        if (row) return row;
+      }
+      throw error;
+    }
   }
 }

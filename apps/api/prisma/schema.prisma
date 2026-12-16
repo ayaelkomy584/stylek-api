@@ -265,6 +265,9 @@ model User {
   avatarBytes       Bytes?        @map("avatar_bytes")
   avatarContentType String?       @map("avatar_content_type") @db.VarChar(40)
   avatarUpdatedAt   DateTime?     @map("avatar_updated_at") @db.Timestamptz(6)
+  /// A customer row created from a QR booking, with no way to log in until the
+  /// phone signs up and claims it.
+  isGuest           Boolean       @default(false) @map("is_guest")
   locale            String        @default("ar") @db.VarChar(5)
   createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -640,6 +643,8 @@ model Booking {
   customerUserId       String                @map("customer_user_id") @db.Uuid
   serviceId            String                @map("service_id") @db.Uuid
   employeeId           String?               @map("employee_id") @db.Uuid
+  /// Where it came from: app, qr (the printed code at the counter), or counter.
+  source               String                @default("app") @db.VarChar(20)
   type                 BookingType
   status               BookingStatus         @default(pending)
   scheduledAt          DateTime?             @map("scheduled_at") @db.Timestamptz(6)

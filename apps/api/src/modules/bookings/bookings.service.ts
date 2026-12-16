@@ -32,8 +32,10 @@ const bookingInclude = {
     },
   },
   employee: { select: { id: true, titleAr: true, user: { select: { fullName: true } } } },
-  // Who the appointment is for, so the shop knows who is coming. Name only.
-  customer: { select: { fullName: true } },
+  // Who the appointment is for, so the shop knows who is coming and can call
+  // them to confirm. A guest booked from the counter code shows no verified
+  // phone and isGuest true.
+  customer: { select: { fullName: true, phone: true, phoneVerifiedAt: true, isGuest: true } },
   queueEntry: true,
 } satisfies Prisma.BookingInclude;
 
@@ -112,7 +114,16 @@ export class BookingsService {
 
   async createAppointment(
     userId: string,
-    dto: { branchId: string; serviceId: string; startsAt: string; employeeId?: string; idempotencyKey?: string; notes?: string },
+    dto: {
+      branchId: string;
+      serviceId: string;
+      startsAt: string;
+      employeeId?: string;
+      idempotencyKey?: string;
+      notes?: string;
+      /** app by default; qr when a guest booked from the printed branch code. */
+      source?: string;
+    },
   ) {
     await this.availability.expireStale();
     const branch = await this.branchOrThrow(dto.branchId);
@@ -197,6 +208,7 @@ export class BookingsService {
             serviceId: dto.serviceId,
             employeeId,
             type: BookingType.appointment,
+            source: dto.source ?? 'app',
             status: statusForDeposit(depositAmount) as BookingStatus,
             depositAmount: depositAmount == null ? null : new Prisma.Decimal(depositAmount),
             depositStatus: depositAmount == null ? DepositStatus.not_required : DepositStatus.awaiting_transfer,

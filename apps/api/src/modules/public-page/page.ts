@@ -28,6 +28,10 @@ export type PageData = {
   hours: { weekday: string; text: string }[];
   services: { id: string; nameAr: string; priceEgp: string | null }[];
   mapUrl: string | null;
+  /** The branch's own clock, so the day buttons match what the shop calls today. */
+  timezone?: string;
+  /** Sunday-first weekday names, the same ones the app and the hours list use. */
+  weekdays?: string[];
   /** True when the branch cannot be shown; the page then says so and nothing else. */
   unavailable?: boolean;
 };
@@ -74,6 +78,13 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
       </select>`
     : '';
 
+  const bookingServiceOptions = d.services.length
+    ? `<label for="b-service">الخدمة اللي عايزها</label>
+      <select id="b-service" name="service">
+        ${d.services.map((s) => `<option value="${esc(s.id)}">${esc(s.nameAr)}</option>`).join('')}
+      </select>`
+    : '';
+
   return `<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -113,6 +124,12 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
   .ticket.show { display: block; }
   .ticket .number { font-size: 22px; font-weight: 700; }
   .ticket .note { color: ${C.ink2}; font-size: 14px; margin-top: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .chip { border: 1px solid ${C.line}; background: ${C.ivory}; color: ${C.espresso}; border-radius: 10px;
+          padding: 9px 12px; font-size: 15px; cursor: pointer; }
+  .chip[aria-pressed="true"] { background: ${C.espresso}; color: ${C.ivory}; border-color: ${C.espresso}; }
+  .chip[disabled] { opacity: .45; cursor: default; }
+  .btn[disabled] { opacity: .5; }
   .error { color: #a42121; font-size: 14px; margin-top: 10px; display: none; }
   .error.show { display: block; }
   footer { text-align: center; color: ${C.ink2}; font-size: 12px; margin-top: 26px; }
@@ -127,7 +144,28 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
   </header>
 
   <div class="actions">
-    <button class="btn gold" id="take-ticket" type="button">خد تذكرة دور</button>
+    ${d.services.length ? '<button class="btn gold" id="book-appointment" type="button">احجز ميعاد</button>' : ''}
+    <button class="btn primary" id="take-ticket" type="button">خد تذكرة دور</button>
+  </div>
+
+  <div id="booking-form-wrap" style="display:none">
+    <form id="booking-form">
+      <label for="b-name">اسمك</label>
+      <input id="b-name" name="name" autocomplete="name" maxlength="80" required />
+      <label for="b-phone">رقم موبايلك</label>
+      <input id="b-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" maxlength="20"
+             pattern="[0-9+][0-9 +\-()]{6,19}" required />
+      ${bookingServiceOptions}
+      <div class="chips" id="b-days"></div>
+      <div class="chips" id="b-slots"></div>
+      <p class="muted" id="b-slots-note" style="display:none"></p>
+      <div style="height:12px"></div>
+      <button class="btn primary" id="b-submit" type="submit" disabled>ابعت طلب الحجز</button>
+      <p class="error" id="b-error"></p>
+    </form>
+    <div class="ticket" id="b-done">
+      <div class="note">تم استلام طلبك. المركز هيكلمك يأكد الميعاد.</div>
+    </div>
   </div>
 
   <div id="ticket-form-wrap" style="display:none">
@@ -201,6 +239,143 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
       errorBox.className = 'error show';
     });
   });
+
+  // Booking from the page: a name, a phone, a service and a time. No account.
+  var tz = ${JSON.stringify(d.timezone ?? 'Africa/Cairo')};
+  var weekdays = ${JSON.stringify(d.weekdays ?? [])};
+  var bookBtn = document.getElementById('book-appointment');
+  var bWrap = document.getElementById('booking-form-wrap');
+  var bForm = document.getElementById('booking-form');
+  var bError = document.getElementById('b-error');
+  var bDays = document.getElementById('b-days');
+  var bSlots = document.getElementById('b-slots');
+  var bNote = document.getElementById('b-slots-note');
+  var bSubmit = document.getElementById('b-submit');
+  var bService = document.getElementById('b-service');
+  var chosenSlot = null;
+  var bookingMessages = {
+    NAME_REQUIRED: 'اكتب اسمك الأول.',
+    SLOT_TOO_SOON: 'المواعيد اللي في الساعتين الجايين مش متاحة للحجز من هنا. اختار ميعاد بعد كده.',
+    SLOT_TAKEN: 'الميعاد ده اتحجز قبلك بلحظة. اختار ميعاد تاني.',
+    BRANCH_NOT_FOUND: 'المركز مش متاح دلوقتي. جرّب تاني بعد شوية.',
+    SERVICE_NOT_FOUND: 'المركز مش متاح دلوقتي. جرّب تاني بعد شوية.',
+    NOT_ACCEPTING: 'المركز مش متاح دلوقتي. جرّب تاني بعد شوية.'
+  };
+
+  function showBookingError(text) {
+    bError.textContent = text;
+    bError.className = 'error show';
+  }
+
+  /** The shop's own calendar day, not the phone's. */
+  function dayKey(offsetDays) {
+    var when = new Date(Date.now() + offsetDays * 86400000);
+    var parts = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' })
+      .formatToParts(when);
+    var out = {};
+    parts.forEach(function (part) { out[part.type] = part.value; });
+    return out.year + '-' + out.month + '-' + out.day;
+  }
+
+  function dayLabel(key) {
+    var bits = key.split('-');
+    var weekday = weekdays[new Date(key + 'T12:00:00Z').getUTCDay()] || '';
+    return weekday + ' ' + Number(bits[2]) + '/' + Number(bits[1]);
+  }
+
+  function loadSlots(key) {
+    chosenSlot = null;
+    bSubmit.disabled = true;
+    bSlots.innerHTML = '';
+    bNote.style.display = 'none';
+    var url = '/api/public/branches/' + branchId + '/availability?date=' + encodeURIComponent(key)
+      + '&serviceId=' + encodeURIComponent(bService.value);
+    fetch(url).then(function (res) { return res.json(); }).then(function (data) {
+      var free = (data.slots || []).filter(function (slot) { return slot.available; });
+      if (!free.length) {
+        if (data.reasonAr) { bNote.textContent = data.reasonAr; bNote.style.display = 'block'; }
+        return;
+      }
+      free.forEach(function (slot) {
+        var chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip';
+        chip.setAttribute('aria-pressed', 'false');
+        chip.textContent = slot.localTime;
+        chip.addEventListener('click', function () {
+          chosenSlot = slot;
+          bSubmit.disabled = false;
+          Array.prototype.forEach.call(bSlots.children, function (other) {
+            other.setAttribute('aria-pressed', other === chip ? 'true' : 'false');
+          });
+        });
+        bSlots.appendChild(chip);
+      });
+    }).catch(function () { showBookingError(bookingMessages.BRANCH_NOT_FOUND); });
+  }
+
+  if (bookBtn) {
+    bookBtn.addEventListener('click', function () {
+      bWrap.style.display = 'block';
+      bookBtn.style.display = 'none';
+      openBtn.style.display = 'none';
+      wrap.style.display = 'none';
+      bDays.innerHTML = '';
+      for (var i = 0; i < 7; i += 1) {
+        (function (offset) {
+          var key = dayKey(offset);
+          var chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'chip';
+          chip.setAttribute('aria-pressed', offset === 0 ? 'true' : 'false');
+          chip.textContent = dayLabel(key);
+          chip.addEventListener('click', function () {
+            Array.prototype.forEach.call(bDays.children, function (other) {
+              other.setAttribute('aria-pressed', other === chip ? 'true' : 'false');
+            });
+            loadSlots(key);
+          });
+          bDays.appendChild(chip);
+          if (offset === 0) loadSlots(key);
+        })(i);
+      }
+      document.getElementById('b-name').focus();
+    });
+
+    bService.addEventListener('change', function () { loadSlots(dayKey(0)); });
+
+    bForm.addEventListener('submit', function (event) {
+      event.preventDefault();
+      bError.className = 'error';
+      if (!chosenSlot) return;
+      bSubmit.disabled = true;
+      var body = {
+        name: document.getElementById('b-name').value,
+        phone: document.getElementById('b-phone').value,
+        serviceId: bService.value,
+        startsAt: chosenSlot.startsAt
+      };
+      fetch('/api/public/branches/' + branchId + '/booking', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      }).then(function (res) {
+        return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+      }).then(function (result) {
+        if (!result.ok) {
+          var code = (result.data && result.data.error && result.data.error.code) || '';
+          showBookingError(bookingMessages[code] || bookingMessages.BRANCH_NOT_FOUND);
+          bSubmit.disabled = false;
+          return;
+        }
+        bForm.style.display = 'none';
+        document.getElementById('b-done').className = 'ticket show';
+      }).catch(function () {
+        showBookingError(bookingMessages.BRANCH_NOT_FOUND);
+        bSubmit.disabled = false;
+      });
+    });
+  }
 })();
 </script>
 </body>

@@ -24,7 +24,9 @@ export class AccountsService {
   async requestSignupCode(rawPhone: string, input: { email: string; accountType?: 'customer' | 'business' }) {
     const phone = normalisePhone(rawPhone);
     const existing = await this.prisma.user.findUnique({ where: { phone } });
-    if (existing && !existing.deletedAt) {
+    // A guest row from a QR booking is not an account: it has no way to log in,
+    // and this signup is the phone claiming it. One phone, one customer.
+    if (existing && !existing.deletedAt && !existing.isGuest) {
       throw new ConflictException({ code: 'PHONE_TAKEN', message: 'This phone number already has an account' });
     }
     const email = input.email.trim().toLowerCase();
@@ -50,7 +52,7 @@ export class AccountsService {
   }): Promise<TokenPair> {
     const phone = normalisePhone(input.phone);
     const existing = await this.prisma.user.findUnique({ where: { phone } });
-    if (existing && !existing.deletedAt) {
+    if (existing && !existing.deletedAt && !existing.isGuest) {
       throw new ConflictException({ code: 'PHONE_TAKEN', message: 'This phone number already has an account' });
     }
     // The address the code was sent to is the one the account keeps: it was proven.
@@ -79,6 +81,9 @@ export class AccountsService {
               email,
               accountType,
               phoneVerifiedAt: new Date(),
+              // The phone just proved itself, so this row stops being a guest and
+              // becomes the one account that phone will ever have.
+              isGuest: false,
             },
           })
         : await tx.user.create({

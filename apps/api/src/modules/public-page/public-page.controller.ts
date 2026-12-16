@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, Post, Query, Res } from '@nestjs/common';
 import { ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
-import { IsOptional, IsString, IsUUID, Length } from 'class-validator';
+import { IsISO8601, IsOptional, IsString, IsUUID, Length } from 'class-validator';
 import { Public } from '../../common/decorators/public.decorator';
 import { PublicPageService } from './public-page.service';
 
@@ -13,6 +13,22 @@ class TicketDto {
   @IsOptional()
   @IsUUID()
   serviceId?: string;
+}
+
+class GuestBookingDto {
+  @IsString()
+  @Length(2, 80)
+  name!: string;
+
+  @IsString()
+  @Length(6, 20)
+  phone!: string;
+
+  @IsUUID()
+  serviceId!: string;
+
+  @IsISO8601()
+  startsAt!: string;
 }
 
 /** The page a printed code opens. Served outside the api prefix, at /b/<branch-id>. */
@@ -48,6 +64,15 @@ export class PublicPageController {
     res.setHeader('Content-Type', 'image/png');
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.status(200).send(buffer);
+  }
+
+  @Public()
+  @Post(':branchId/booking')
+  @ApiOperation({
+    summary: 'Book from the branch page with a name and a phone and nothing else, no account',
+  })
+  book(@Param('branchId') branchId: string, @Body() dto: GuestBookingDto) {
+    return this.pages.guestBooking(branchId, dto);
   }
 
   @Public()
