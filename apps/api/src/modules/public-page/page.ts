@@ -54,7 +54,7 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
       .map(
         (s) =>
           `<li><span class="name">${esc(s.nameAr)}</span>${
-            s.priceEgp ? `<span class="price">${esc(s.priceEgp)} ج.م</span>` : ''
+            s.priceEgp ? `<span class="price">${esc(s.priceEgp)} جنيه</span>` : ''
           }</li>`,
       )
       .join('')}</ul>`
