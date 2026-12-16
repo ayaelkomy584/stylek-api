@@ -384,6 +384,17 @@ export class BusinessesService {
           rejectionReason: dto.decision === 'approved' ? null : dto.reason ?? null,
         },
       });
+      // An approved centre is live at once: every branch of it goes active in
+      // the same transaction, so nothing is left half open by the approval.
+      // A branch can never sit in draft behind an approved business.
+      let activated = 0;
+      if (dto.decision === 'approved') {
+        const rows = await tx.branch.updateMany({
+          where: { businessId: id, deletedAt: null, status: { not: 'active' } },
+          data: { status: 'active' },
+        });
+        activated = rows.count;
+      }
       await this.audit.log(tx, {
         actorUserId: actorId,
         action: 'business.review',
@@ -391,7 +402,7 @@ export class BusinessesService {
         entityId: id,
         businessId: id,
         before: { status: before.status },
-        after: { status: after.status, reason: dto.reason ?? null },
+        after: { status: after.status, reason: dto.reason ?? null, branchesActivated: activated },
       });
       return after;
     });

@@ -37,6 +37,18 @@ export class PublicPageService {
     private readonly bookings: BookingsService,
   ) {}
 
+  /**
+   * What "live" means for a printed code: an active branch of an approved
+   * business whose subscription is running. The page and the PNG must agree on
+   * this, or a centre prints a code that leads nowhere.
+   */
+  private async liveBranch(branchId: string) {
+    return this.prisma.branch.findFirst({
+      where: { id: branchId, deletedAt: null, status: 'active', business: publiclyVisibleBusinessWhere() },
+      select: { id: true },
+    });
+  }
+
   /** The address a printed code points at. The path never changes, only the host. */
   pageUrl(branchId: string): string {
     return `${publicBase()}/b/${branchId}`;
@@ -47,11 +59,9 @@ export class PublicPageService {
    * drawn inside it. A logo is what makes a counter code fail to scan.
    */
   async qrPng(branchId: string, size?: number): Promise<{ buffer: Buffer; url: string; size: number }> {
-    const branch = await this.prisma.branch.findFirst({
-      where: { id: branchId, deletedAt: null },
-      select: { id: true },
-    });
-    if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'Unknown branch' });
+    // No image for a branch that is not live: nobody prints a code before it works.
+    const branch = await this.liveBranch(branchId);
+    if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'This branch is not live yet' });
     const pixels = Math.min(QR_SIZE_MAX, Math.max(QR_SIZE_MIN, Math.round(size ?? QR_SIZE_DEFAULT)));
     const url = this.pageUrl(branchId);
     const buffer = await QRCode.toBuffer(url, {
@@ -68,7 +78,9 @@ export class PublicPageService {
   async page(branchId: string): Promise<string> {
     const base = publicBase();
     const branch = await this.prisma.branch.findFirst({
-      where: { id: branchId, deletedAt: null },
+      // The same gate as the PNG: a branch that is not live shows the page's
+      // one sentence instead of its services.
+      where: { id: branchId, deletedAt: null, status: 'active', business: publiclyVisibleBusinessWhere() },
       select: {
         id: true,
         nameAr: true,
@@ -100,7 +112,7 @@ export class PublicPageService {
         },
       },
     });
-    if (!branch || branch.status !== 'active' || branch.business?.status !== 'approved') {
+    if (!branch || branch.business?.status !== 'approved') {
       return renderBranchPage({
         branchId,
         branchName: '',
