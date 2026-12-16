@@ -15,6 +15,23 @@ class TicketDto {
   serviceId?: string;
 }
 
+/** The page a printed code opens. Served outside the api prefix, at /b/<branch-id>. */
+@ApiTags('public')
+@Controller('b')
+export class BranchPageController {
+  constructor(private readonly pages: PublicPageService) {}
+
+  @Public()
+  @Get(':branchId')
+  @ApiOperation({ summary: 'The branch page: name, logo, photos, address, hours, services and the two actions' })
+  async page(@Param('branchId') branchId: string, @Res() res: Response) {
+    const html = await this.pages.page(branchId);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    res.status(200).send(html);
+  }
+}
+
 @ApiTags('public')
 @Controller('public/branches')
 export class PublicPageController {

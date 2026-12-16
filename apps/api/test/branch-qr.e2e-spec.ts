@@ -40,6 +40,28 @@ describe('The branch QR and the ticket behind it', () => {
     expect((await sharp(clamped.body as Buffer).metadata()).width).toBe(256);
   });
 
+  it('serves the branch page the code opens, in Arabic', async () => {
+    const res = await request(f.app.getHttpServer()).get(`/b/${f.ids.branchA1}`).expect(200);
+    expect(res.headers['content-type']).toContain('text/html');
+    const html = res.text;
+    expect(html).toContain('dir="rtl"');
+    expect(html).toContain('خد تذكرة دور');
+    expect(html).toContain('الخدمات والأسعار');
+    expect(html).toContain('مواعيد العمل');
+    expect(html).toContain('العنوان');
+    expect(html).toContain('اسمك');
+    expect(html).toContain('خد رقمك');
+    // No booking button until guest booking exists: a dead button is worse than none.
+    expect(html).not.toContain('احجز ميعاد');
+  });
+
+  it('says the branch is not available instead of showing an empty page', async () => {
+    const res = await request(f.app.getHttpServer())
+      .get('/b/00000000-0000-0000-0000-000000000000')
+      .expect(200);
+    expect(res.text).toContain('المركز مش متاح دلوقتي. جرّب تاني بعد شوية.');
+  });
+
   it('refuses a QR for a branch that does not exist', async () => {
     await request(f.app.getHttpServer())
       .get('/api/public/branches/00000000-0000-0000-0000-000000000000/qr.png')

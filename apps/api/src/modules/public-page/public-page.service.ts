@@ -2,6 +2,18 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import QRCode from 'qrcode';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { publiclyVisibleBusinessWhere } from '../../common/subscription-gate';
+import { renderBranchPage, type PageData } from './page';
+
+/** The weekday names the app already uses, so the page and the app agree. */
+const WEEKDAY_AR: Record<number, string> = {
+  0: 'الأحد',
+  1: 'الاثنين',
+  2: 'الثلاثاء',
+  3: 'الأربعاء',
+  4: 'الخميس',
+  5: 'الجمعة',
+  6: 'السبت',
+};
 
 export const QR_SIZE_DEFAULT = 1024;
 export const QR_SIZE_MIN = 256;
@@ -39,6 +51,77 @@ export class PublicPageService {
       color: { dark: '#000000ff', light: '#ffffffff' },
     });
     return { buffer, url, size: pixels };
+  }
+
+  /** Everything the page shows, in one query, so it renders in a single round trip. */
+  async page(branchId: string): Promise<string> {
+    const base = (process.env.PUBLIC_BASE_URL ?? 'https://stylek-api.onrender.com').replace(/\/+$/, '');
+    const branch = await this.prisma.branch.findFirst({
+      where: { id: branchId, deletedAt: null },
+      select: {
+        id: true,
+        nameAr: true,
+        phone: true,
+        governorate: true,
+        city: true,
+        area: true,
+        addressLine: true,
+        lat: true,
+        lng: true,
+        status: true,
+        business: {
+          select: {
+            id: true,
+            nameAr: true,
+            status: true,
+            avatarUpdatedAt: true,
+            photos: { select: { id: true }, orderBy: { position: 'asc' } },
+          },
+        },
+        workingHours: { where: { isClosed: false }, orderBy: [{ weekday: 'asc' }, { opensAt: 'asc' }] },
+        services: {
+          where: { isActive: true, deletedAt: null },
+          orderBy: [{ sortOrder: 'asc' }, { nameAr: 'asc' }],
+          select: { id: true, nameAr: true, priceEgp: true },
+        },
+      },
+    });
+    if (!branch || branch.status !== 'active' || branch.business?.status !== 'approved') {
+      return renderBranchPage({
+        branchId,
+        branchName: '',
+        businessName: '',
+        logoUrl: null,
+        photos: [],
+        addressLines: [],
+        phone: null,
+        hours: [],
+        services: [],
+        mapUrl: null,
+        unavailable: true,
+      } as PageData);
+    }
+    const businessId = branch.business.id;
+    const data: PageData = {
+      branchId,
+      branchName: branch.nameAr,
+      businessName: branch.business.nameAr,
+      logoUrl: branch.business.avatarUpdatedAt ? `${base}/api/businesses/${businessId}/avatar` : null,
+      photos: branch.business.photos.map((p) => `${base}/api/businesses/${businessId}/photos/${p.id}`),
+      addressLines: [branch.addressLine, [branch.area, branch.city, branch.governorate].filter(Boolean).join('، ')],
+      phone: branch.phone,
+      hours: branch.workingHours.map((h) => ({
+        weekday: WEEKDAY_AR[h.weekday] ?? '',
+        text: `${h.opensAt} – ${h.closesAt}`,
+      })),
+      services: branch.services.map((s) => ({
+        id: s.id,
+        nameAr: s.nameAr,
+        priceEgp: s.priceEgp == null ? null : String(Number(s.priceEgp)),
+      })),
+      mapUrl: branch.lat != null && branch.lng != null ? `https://maps.google.com/?q=${branch.lat},${branch.lng}` : null,
+    };
+    return renderBranchPage(data);
   }
 
   /**
@@ -95,13 +178,23 @@ export class PublicPageService {
         },
         select: { id: true, ticketNumber: true, joinedAt: true },
       });
-      const ahead = await tx.queueEntry.count({
+      const waitingAhead = await tx.queueEntry.findMany({
         where: { branchId, serviceDate, status: 'waiting', ticketNumber: { lt: ticketNumber } },
+        select: {
+          service: { select: { durationMinutes: true } },
+          booking: { select: { service: { select: { durationMinutes: true } } } },
+        },
       });
+      const ahead = waitingAhead.length;
+      const estimatedWaitMinutes = waitingAhead.reduce(
+        (sum, row) => sum + (row.service?.durationMinutes ?? row.booking?.service.durationMinutes ?? 0),
+        0,
+      );
       return {
         id: entry.id,
         ticketNumber: entry.ticketNumber,
         ahead,
+        estimatedWaitMinutes,
         serviceDate: serviceDate.toISOString().slice(0, 10),
         branchName: branch.nameAr,
       };

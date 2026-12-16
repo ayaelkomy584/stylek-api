@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { ValidationPipe } from '@nestjs/common';
+import { RequestMethod, ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { applyRawBodyParsers } from './common/http/body-parsers';
@@ -15,7 +15,9 @@ async function bootstrap() {
   // Render terminates TLS and forwards the caller's address; without this the app
   // only ever sees the proxy, and every record would name it instead of a person.
   app.set('trust proxy', 1);
-  app.setGlobalPrefix('api');
+  // The branch page lives at /b/<id>, outside the api prefix: it is what a
+  // printed QR opens, and a short path is what keeps the code sparse.
+  app.setGlobalPrefix('api', { exclude: [{ path: 'b/:branchId', method: RequestMethod.GET }] });
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

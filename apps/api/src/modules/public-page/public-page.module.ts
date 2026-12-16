@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
-import { PublicPageController } from './public-page.controller';
+import { BranchPageController, PublicPageController } from './public-page.controller';
 import { PublicPageService } from './public-page.service';
 
 @Module({
-  controllers: [PublicPageController],
+  controllers: [PublicPageController, BranchPageController],
   providers: [PublicPageService],
   exports: [PublicPageService],
 })
