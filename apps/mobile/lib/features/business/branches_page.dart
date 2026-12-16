@@ -142,7 +142,22 @@ class _BranchesPageState extends ConsumerState<BranchesPage> {
               ),
           ],
         ),
-        trailing: const Icon(Icons.chevron_left, size: 18),
+        // The QR is the one thing an owner wants off this row without opening
+        // the branch: it is what he prints and puts on the counter.
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: '',
+              onPressed: () => context.push('/business/qr', extra: {
+                'branchId': '${branch['id']}',
+                'branchName': name,
+              }),
+              icon: const Icon(Icons.qr_code_2, size: 20),
+            ),
+            const Icon(Icons.chevron_left, size: 18),
+          ],
+        ),
       ),
     );
   }

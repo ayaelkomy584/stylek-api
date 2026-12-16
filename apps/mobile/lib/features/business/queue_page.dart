@@ -6,6 +6,7 @@ import '../../core/api/api_client.dart';
 import '../../core/api/api_error.dart';
 import '../../core/theme/app_theme.dart';
 import '../../shared/subscription_notice.dart';
+import 'queue_ticket_text.dart';
 
 /// The branch's queue as the shop works it from a phone: the requests waiting
 /// for the owner to answer them, then the tickets of the day, called one by one.
@@ -345,7 +346,6 @@ class _QueuePageState extends ConsumerState<QueuePage> {
 
   Widget _ticketCard(Map<String, dynamic> entry) {
     final booking = entry['booking'] as Map<String, dynamic>?;
-    final service = booking?['service'] as Map<String, dynamic>?;
     final employee = entry['employee'] as Map<String, dynamic>?;
     final employeeName = '${(employee?['user'] as Map<String, dynamic>?)?['fullName'] ?? ''}';
     // The name is what the barber calls out. Until the API sends it the ticket
@@ -356,9 +356,11 @@ class _QueuePageState extends ConsumerState<QueuePage> {
     final shownName =
         '${entry['customerName'] ?? ''}'.replaceAll('[بيانات تجريبية]', '').trim();
     final called = '${entry['status']}' == 'called';
+    // More than one service per ticket now; the line lists them all.
+    final serviceLine = queueServiceLine(booking);
     final details = [
       if (shownName.isNotEmpty) shownName,
-      if ('${service?['nameAr'] ?? ''}'.isNotEmpty) '${service?['nameAr']}',
+      if (serviceLine.isNotEmpty) serviceLine,
       if (employeeName.isNotEmpty) employeeName,
     ].join(' • ');
 

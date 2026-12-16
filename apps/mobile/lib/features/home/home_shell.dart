@@ -1,3 +1,5 @@
+import 'dart:developer' as developer;
+
 import 'package:flutter/material.dart';
 
 import '../../core/l10n/ar.dart';
@@ -41,6 +43,10 @@ class _HomeShellState extends State<HomeShell> {
 
   Future<void> _boot() async {
     final token = await TokenStore().readAccessToken();
+    // Logcat only, never on a screen: when a person reports "the app forgot me",
+    // this line says whether a token was there at boot and where it was read.
+    developer.log('boot token=${token != null} store=flutter_secure_storage',
+        name: 'stylek.session');
     if (!mounted) return;
     setState(() => _signedIn = token != null);
     // First open, one thing at a time: the announcement sheet is the only thing
@@ -107,20 +113,37 @@ class _HomeShellState extends State<HomeShell> {
         body: IndexedStack(index: _index, children: children),
         // No tabs before there is a session: a signed-out person sees the
         // screen he opened and nothing that pretends he is inside the app.
-        bottomNavigationBar: guest ? null : DecoratedBox(
-          decoration: BoxDecoration(
-            color: kCard,
-            border: Border(top: BorderSide(color: kLine)),
-            boxShadow: kNavShadow,
-          ),
-          child: NavigationBar(
-            selectedIndex: _index,
+        // The system strip is paid for once, by this SafeArea, and the bar sits
+        // entirely above it. The padding and the view padding are both zeroed
+        // for the bar's subtree so its own SafeArea cannot charge the same
+        // inset a second time, which is what put the tabs inside the gesture
+        // strip on an edge-to-edge Android window.
+        bottomNavigationBar: SafeArea(
+          top: false,
+          child: MediaQuery.removePadding(
+            context: context,
+            removeBottom: true,
+            child: MediaQuery.removeViewPadding(
+              context: context,
+              removeBottom: true,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: kCard,
+                  border: Border(top: BorderSide(color: kLine)),
+                  boxShadow: kNavShadow,
+                ),
+                child: NavigationBar(
+                  maintainBottomViewPadding: true,
+                  selectedIndex: _index,
             // A tab is a tab: switching only changes the IndexedStack index, so
             // the bottom bar never disappears and one back leaves the tab. It
             // used to also go() to a nested route, which stacked a second full
             // page over the shell and needed two backs to get out.
             onDestinationSelected: (value) {
-              if (guest && (value == 1 || value == 2)) {
+              // A guest keeps all four tabs. Hiding the bar made the app look
+              // like it had no bookings and no favourites at all, so the three
+              // he cannot open yet answer with the gate instead of switching.
+              if (guest && value != 0) {
                 showGuestLock(context);
                 return;
               }
@@ -129,7 +152,10 @@ class _HomeShellState extends State<HomeShell> {
                 _index = value;
               });
             },
-            destinations: destinations,
+                  destinations: destinations,
+                ),
+              ),
+            ),
           ),
         ),
       ),
