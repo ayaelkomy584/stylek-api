@@ -1,0 +1,93 @@
+import request from 'supertest';
+import sharp from 'sharp';
+import { bootApp, type Fixtures } from './helpers';
+
+describe('The branch QR and the ticket behind it', () => {
+  let f: Fixtures;
+  let serviceId: string;
+  let staffToken: string;
+
+  beforeAll(async () => {
+    f = await bootApp();
+    staffToken = await f.tokenFor('manager.a1@fixture.invalid');
+    serviceId = (await f.prisma.service.findFirstOrThrow({ where: { branchId: f.ids.branchA1, nameAr: 'حلاقة شعر' } })).id;
+    await f.prisma.queueEntry.deleteMany({ where: { branchId: f.ids.branchA1 } });
+  });
+
+  afterAll(async () => {
+    await f.app.close();
+  });
+
+  it('serves a printable QR that points at the branch page', async () => {
+    const res = await request(f.app.getHttpServer())
+      .get(`/api/public/branches/${f.ids.branchA1}/qr.png`)
+      .expect(200);
+    expect(res.headers['content-type']).toContain('image/png');
+    const meta = await sharp(res.body as Buffer).metadata();
+    // 1024px unless asked otherwise, and square, so it prints at any size.
+    expect(meta.width).toBe(1024);
+    expect(meta.height).toBe(1024);
+  });
+
+  it('honours a size and refuses one that is too small', async () => {
+    const big = await request(f.app.getHttpServer())
+      .get(`/api/public/branches/${f.ids.branchA1}/qr.png?size=512`)
+      .expect(200);
+    expect((await sharp(big.body as Buffer).metadata()).width).toBe(512);
+    const clamped = await request(f.app.getHttpServer())
+      .get(`/api/public/branches/${f.ids.branchA1}/qr.png?size=10`)
+      .expect(200);
+    expect((await sharp(clamped.body as Buffer).metadata()).width).toBe(256);
+  });
+
+  it('refuses a QR for a branch that does not exist', async () => {
+    await request(f.app.getHttpServer())
+      .get('/api/public/branches/00000000-0000-0000-0000-000000000000/qr.png')
+      .expect(404);
+  });
+
+  it('takes a ticket with a typed name and no account', async () => {
+    const res = await request(f.app.getHttpServer())
+      .post(`/api/public/branches/${f.ids.branchA1}/queue/ticket`)
+      .send({ name: 'زيارة من الكود', serviceId })
+      .expect(201);
+    expect(res.body.ticketNumber).toBe(1);
+    expect(res.body.ahead).toBe(0);
+
+    // The counter sees it, with the name they typed.
+    const queue = await request(f.app.getHttpServer())
+      .get(`/api/branches/${f.ids.branchA1}/queue`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+    const row = queue.body.entries.find((e: { ticketNumber: number }) => e.ticketNumber === 1);
+    expect(row.customerName).toBe('زيارة من الكود');
+    expect(row.service.nameAr).toBe('حلاقة شعر');
+    // No account, no booking: the ticket is the whole record.
+    expect(row.customerUserId).toBeNull();
+    expect(row.bookingId).toBeNull();
+  });
+
+  it('numbers the next ticket after the one already waiting', async () => {
+    const res = await request(f.app.getHttpServer())
+      .post(`/api/public/branches/${f.ids.branchA1}/queue/ticket`)
+      .send({ name: 'زيارة تانية' })
+      .expect(201);
+    expect(res.body.ticketNumber).toBe(2);
+    expect(res.body.ahead).toBe(1);
+  });
+
+  it('refuses a ticket with no name, and a service from another branch', async () => {
+    const noName = await request(f.app.getHttpServer())
+      .post(`/api/public/branches/${f.ids.branchA1}/queue/ticket`)
+      .send({ name: ' ' })
+      .expect(400);
+    expect(noName.body.error.code).toBe('NAME_REQUIRED');
+
+    const otherService = await f.prisma.service.findFirstOrThrow({ where: { branchId: f.ids.branchB1 } });
+    const wrong = await request(f.app.getHttpServer())
+      .post(`/api/public/branches/${f.ids.branchA1}/queue/ticket`)
+      .send({ name: 'زيارة', serviceId: otherService.id })
+      .expect(404);
+    expect(wrong.body.error.code).toBe('SERVICE_NOT_FOUND');
+  });
+});

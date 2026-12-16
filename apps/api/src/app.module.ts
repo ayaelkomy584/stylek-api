@@ -22,6 +22,7 @@ import { FavoritesModule } from './modules/favorites/favorites.module';
 import { BookingsModule } from './modules/bookings/bookings.module';
 import { AdsModule } from './modules/ads/ads.module';
 import { ColdStartRetryInterceptor } from './common/interceptors/cold-start-retry.interceptor';
+import { PublicPageModule } from './modules/public-page/public-page.module';
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { ColdStartRetryInterceptor } from './common/interceptors/cold-start-retr
     FavoritesModule,
     BookingsModule,
     AdsModule,
+    PublicPageModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

@@ -1,0 +1,44 @@
+import { Body, Controller, Get, Param, Post, Query, Res } from '@nestjs/common';
+import { ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
+import { IsOptional, IsString, IsUUID, Length } from 'class-validator';
+import { Public } from '../../common/decorators/public.decorator';
+import { PublicPageService } from './public-page.service';
+
+class TicketDto {
+  @IsString()
+  @Length(2, 80)
+  name!: string;
+
+  @IsOptional()
+  @IsUUID()
+  serviceId?: string;
+}
+
+@ApiTags('public')
+@Controller('public/branches')
+export class PublicPageController {
+  constructor(private readonly pages: PublicPageService) {}
+
+  @Public()
+  @Get(':branchId/qr.png')
+  @ApiProduces('image/png')
+  @ApiOperation({
+    summary: 'The branch QR as a PNG: pure black on white, four-module margin, 1024px unless size says otherwise',
+  })
+  async qr(@Param('branchId') branchId: string, @Query('size') size: string | undefined, @Res() res: Response) {
+    const { buffer } = await this.pages.qrPng(branchId, size ? Number(size) : undefined);
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.status(200).send(buffer);
+  }
+
+  @Public()
+  @Post(':branchId/queue/ticket')
+  @ApiOperation({
+    summary: 'Take a queue ticket from the branch page: a typed name, no account, no booking',
+  })
+  ticket(@Param('branchId') branchId: string, @Body() dto: TicketDto) {
+    return this.pages.takeTicket(branchId, dto);
+  }
+}

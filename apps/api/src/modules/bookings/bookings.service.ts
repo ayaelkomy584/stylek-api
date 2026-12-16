@@ -541,6 +541,8 @@ export class BookingsService {
           ticketNumber: (last?.ticketNumber ?? 0) + 1,
           serviceDate,
           status: 'waiting',
+          visitorName: dto.name?.trim() || null,
+          serviceId: dto.serviceId,
         },
       });
       await this.audit.log(tx, {
@@ -564,7 +566,12 @@ export class BookingsService {
    * in its notes; everything else carries the account's name. Null when the
    * account has none, so the caller can fall back to the ticket number.
    */
-  private queueName(booking: { notes?: string | null; customer?: { fullName: string | null } | null } | null | undefined): string | null {
+  private queueName(
+    booking: { notes?: string | null; customer?: { fullName: string | null } | null } | null | undefined,
+    visitorName?: string | null,
+  ): string | null {
+    // A ticket taken from the QR page carries the typed name and nothing else.
+    if (visitorName && visitorName.trim()) return visitorName.trim();
     if (!booking) return null;
     // A walk-in is booked against the staff account that keyed it, so that
     // account's name is not the visitor's and must never be shown: it would read
@@ -593,6 +600,9 @@ export class BookingsService {
           },
         },
         employee: { select: { id: true, user: { select: { fullName: true } } } },
+        // A ticket taken from the QR page has no booking; the service it asked
+        // for lives on the entry itself.
+        service: { select: { id: true, nameAr: true, durationMinutes: true } },
       },
     });
     // Project old completed bookings correctly without rewriting historical rows.
@@ -601,11 +611,14 @@ export class BookingsService {
       // A barber calls a name, not a number. A walk-in's name is the one typed at
       // the counter; otherwise it is the account's own name. Null when neither
       // exists, and the app falls back to the ticket alone.
-      customerName: this.queueName(row.booking),
+      customerName: this.queueName(row.booking, row.visitorName),
       ...(row.booking?.status === BookingStatus.completed ? { status: 'done' as const } : {}),
     }));
     const waiting = entries.filter((e) => e.status === 'waiting');
-    const estimatedWaitMinutes = waiting.reduce((sum, e) => sum + (e.booking?.service.durationMinutes ?? 0), 0);
+    const estimatedWaitMinutes = waiting.reduce(
+      (sum, e) => sum + (e.booking?.service.durationMinutes ?? e.service?.durationMinutes ?? 0),
+      0,
+    );
     return { entries, waiting: waiting.length, estimatedWaitMinutes, estimate: true };
   }
 
