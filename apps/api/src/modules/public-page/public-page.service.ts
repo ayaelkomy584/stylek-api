@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import QRCode from 'qrcode';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { publiclyVisibleBusinessWhere } from '../../common/subscription-gate';
+import { publicBase } from '../../common/branch-links';
 import { renderBranchPage, type PageData } from './page';
 
 /** The weekday names the app already uses, so the page and the app agree. */
@@ -27,8 +28,7 @@ export class PublicPageService {
 
   /** The address a printed code points at. The path never changes, only the host. */
   pageUrl(branchId: string): string {
-    const base = (process.env.PUBLIC_BASE_URL ?? 'https://stylek-api.onrender.com').replace(/\/+$/, '');
-    return `${base}/b/${branchId}`;
+    return `${publicBase()}/b/${branchId}`;
   }
 
   /**
@@ -55,7 +55,7 @@ export class PublicPageService {
 
   /** Everything the page shows, in one query, so it renders in a single round trip. */
   async page(branchId: string): Promise<string> {
-    const base = (process.env.PUBLIC_BASE_URL ?? 'https://stylek-api.onrender.com').replace(/\/+$/, '');
+    const base = publicBase();
     const branch = await this.prisma.branch.findFirst({
       where: { id: branchId, deletedAt: null },
       select: {

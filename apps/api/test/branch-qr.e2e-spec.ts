@@ -55,6 +55,33 @@ describe('The branch QR and the ticket behind it', () => {
     expect(html).not.toContain('احجز ميعاد');
   });
 
+  it('carries the two addresses on every branch object', async () => {
+    const base = 'https://stylek-api.onrender.com';
+    const publicList = await request(f.app.getHttpServer()).get('/api/public/branches').expect(200);
+    const publicRow = publicList.body.data.find((b: { id: string }) => b.id === f.ids.branchA1);
+    expect(publicRow.publicPageUrl).toBe(`${base}/b/${f.ids.branchA1}`);
+    expect(publicRow.qrImageUrl).toBe(`${base}/api/public/branches/${f.ids.branchA1}/qr.png`);
+
+    const one = await request(f.app.getHttpServer()).get(`/api/public/branches/${f.ids.branchA1}`).expect(200);
+    expect(one.body.publicPageUrl).toBe(`${base}/b/${f.ids.branchA1}`);
+    expect(one.body.qrImageUrl).toBe(`${base}/api/public/branches/${f.ids.branchA1}/qr.png`);
+
+    const staffToken = await f.tokenFor('manager.a1@fixture.invalid');
+    const own = await request(f.app.getHttpServer())
+      .get(`/api/branches/${f.ids.branchA1}`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+    expect(own.body.publicPageUrl).toBe(`${base}/b/${f.ids.branchA1}`);
+    expect(own.body.qrImageUrl).toBe(`${base}/api/public/branches/${f.ids.branchA1}/qr.png`);
+
+    const listed = await request(f.app.getHttpServer())
+      .get('/api/branches')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+    expect(listed.body.data[0].publicPageUrl).toContain('/b/');
+    expect(listed.body.data[0].qrImageUrl).toContain('/qr.png');
+  });
+
   it('says the branch is not available instead of showing an empty page', async () => {
     const res = await request(f.app.getHttpServer())
       .get('/b/00000000-0000-0000-0000-000000000000')

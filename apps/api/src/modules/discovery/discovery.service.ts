@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { publiclyVisibleBusinessWhere } from '../../common/subscription-gate';
+import { branchLinks } from '../../common/branch-links';
 
 export type DiscoveryQuery = {
   q?: string;
@@ -72,6 +73,8 @@ export class DiscoveryService {
       id: branch.id,
       nameAr: branch.nameAr,
       businessId: branch.businessId,
+      // The page the printed code opens, and the code itself.
+      ...branchLinks(branch.id),
       businessName: branch.business?.nameAr ?? null,
       avatarUrl: branch.business?.avatarUpdatedAt ? `/api/businesses/${branch.businessId}/avatar` : null,
       // The shop's own photos, in the order the owner arranged them.

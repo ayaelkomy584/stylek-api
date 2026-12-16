@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { BranchStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { branchLinks } from '../../common/branch-links';
 import { AccessService } from '../rbac/access.service';
 import { AuditService } from '../audit/audit.service';
 import type { Access } from '../../common/types/access.types';
@@ -68,7 +69,7 @@ export class BranchesService {
       }),
       this.prisma.branch.count({ where }),
     ]);
-    return { data, total };
+    return { data: data.map((row) => ({ ...row, ...branchLinks(row.id) })), total };
   }
 
   async listAccessible(access: Access, q: { city?: string; limit: number; offset: number }) {
@@ -98,6 +99,7 @@ export class BranchesService {
     return {
       data: data.map(({ business, ...branch }) => ({
         ...branch,
+        ...branchLinks(branch.id),
         business: business
           ? {
               id: business.id,
@@ -127,7 +129,7 @@ export class BranchesService {
     });
     if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'Unknown branch' });
     this.access.assertBranch(access, branch);
-    return branch;
+    return { ...branch, ...branchLinks(branch.id) };
   }
 
   async update(
