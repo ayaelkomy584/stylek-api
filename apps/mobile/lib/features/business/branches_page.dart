@@ -118,6 +118,9 @@ class _BranchesPageState extends ConsumerState<BranchesPage> {
     final name = '${branch['nameAr'] ?? ''}'.replaceAll(_demoMark, '').trim();
     final address = '${branch['addressLine'] ?? ''}'.trim();
     final phone = '${branch['phone'] ?? ''}'.trim();
+    // A branch still waiting for review says so where the arrow sits, so the
+    // owner is not left wondering why the public page shows nothing.
+    final underReview = '${branch['status'] ?? ''}' == 'draft';
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: ListTile(
@@ -155,7 +158,13 @@ class _BranchesPageState extends ConsumerState<BranchesPage> {
               }),
               icon: const Icon(Icons.qr_code_2, size: 20),
             ),
-            const Icon(Icons.chevron_left, size: 18),
+            if (underReview)
+              const Text(
+                'قيد المراجعة',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              )
+            else
+              const Icon(Icons.chevron_left, size: 18),
           ],
         ),
       ),

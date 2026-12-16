@@ -19,6 +19,9 @@ class BusinessHomePage extends ConsumerStatefulWidget {
 class _BusinessHomePageState extends ConsumerState<BusinessHomePage> {
   String? _businessId;
   List<Map<String, dynamic>> _branches = const [];
+  /// The centre's own status, from the server. A centre waiting for review gets
+  /// that sentence at the top instead of a dashboard that looks ready to work.
+  String _status = '';
   Map<String, dynamic>? _subscription;
   bool _lapsed = false;
   /// What this account may actually do, straight from the server. A card that
@@ -49,11 +52,30 @@ class _BusinessHomePageState extends ConsumerState<BusinessHomePage> {
       ) as Map<String, dynamic>?;
       if (withBusiness == null) return;
       final businessId = withBusiness['businessId'] as String;
-      final res = await api.publicBranches(limit: 20);
-      final branches = ((res['data'] as List<dynamic>?) ?? const [])
-          .map((b) => (b as Map).cast<String, dynamic>())
-          .where((b) => b['businessId'] == businessId)
-          .toList();
+      // His own branches, drafts included. The public list answers with nothing
+      // at all while the centre is still waiting for review, which left an
+      // owner with an empty dashboard and no reason why.
+      var status = '';
+      var branches = <Map<String, dynamic>>[];
+      try {
+        final business = await api.business(businessId);
+        status = '${business['status'] ?? ''}';
+        branches = [
+          for (final row in (business['branches'] as List<dynamic>?) ?? const [])
+            if (row is Map) Map<String, dynamic>.from(row),
+        ];
+      } catch (_) {
+        // The dashboard still works without the record; the banner stays away
+        // rather than guessing a status.
+      }
+      if (branches.isEmpty) {
+        try {
+          branches = await api.ownerBranches(businessId);
+        } catch (_) {
+          // Same again: an empty list reads as "no branches yet", never as a
+          // screen that failed.
+        }
+      }
       Map<String, dynamic>? subscription;
       try {
         // The business's own subscription, not the first branch's: the trial
@@ -67,6 +89,7 @@ class _BusinessHomePageState extends ConsumerState<BusinessHomePage> {
       if (mounted) {
         setState(() {
           _businessId = businessId;
+          _status = status;
           _branches = branches;
           _subscription = subscription;
           _lapsed = _isLapsed(subscription);
@@ -104,6 +127,30 @@ class _BusinessHomePageState extends ConsumerState<BusinessHomePage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          // A centre under review hears it before anything else, so he does not
+          // read an empty dashboard as a broken app.
+          if (_status == 'pending_review')
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              decoration: BoxDecoration(
+                color: kTile,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: kGold),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.hourglass_top, size: 18, color: kGold),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'مركزك تحت المراجعة. هنبلغك أول ما يتفعّل، عادة خلال يوم.',
+                      style: TextStyle(fontSize: 13, color: kText),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           // The reminder, or the standing bar once the subscription lapses.
           // His bookings stay readable underneath either way.
           const SubscriptionNotice(),
