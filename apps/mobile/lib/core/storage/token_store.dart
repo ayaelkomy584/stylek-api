@@ -3,9 +3,20 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../push/push_service.dart';
 
+/// What the API client needs from the session: read the two tokens, save a
+/// renewed pair, and clear it when the session is over. The keychain is one
+/// implementation; a test supplies its own, so the renewal can be exercised
+/// without a phone.
+abstract class TokenSink {
+  Future<String?> readAccessToken();
+  Future<String?> readRefreshToken();
+  Future<void> save({required String accessToken, required String refreshToken});
+  Future<void> clear();
+}
+
 /// Tokens live in the platform keychain, never in shared preferences and never
 /// in the source tree.
-class TokenStore {
+class TokenStore implements TokenSink {
   /// Bumped on every save and every clear. A screen built before the session
   /// changed listens here instead of trusting the answer it read at boot, which
   /// is what left a person signed in but still looking like a guest.

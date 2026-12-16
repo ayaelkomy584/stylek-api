@@ -44,10 +44,10 @@ class ApiClient {
   /// refused and would sign the person out for no reason.
   static Future<bool>? _refreshing;
 
-  ApiClient(this._tokens)
+  ApiClient(this._tokens, {String? baseUrl})
       : _dio = Dio(
           BaseOptions(
-            baseUrl: kApiBaseUrl,
+            baseUrl: baseUrl ?? kApiBaseUrl,
             // The free host sleeps when idle and the first request after that
             // measured 22.9s from outside. Anything shorter fails while it is
             // still waking up, which is what a customer reads as "no internet".
@@ -189,7 +189,7 @@ class ApiClient {
     return method == 'GET' || method == 'HEAD';
   }
 
-  final TokenStore _tokens;
+  final TokenSink _tokens;
   final Dio _dio;
 
   /// The phone's address for push notifications. Registering it is best
@@ -511,7 +511,7 @@ class ApiClient {
     try {
       // A bare client: the interceptor that calls this must not see its own
       // request, or a refused refresh would loop.
-      final bare = Dio(BaseOptions(baseUrl: kApiBaseUrl, headers: {'content-type': 'application/json'}));
+      final bare = Dio(BaseOptions(baseUrl: _dio.options.baseUrl, headers: {'content-type': 'application/json'}));
       final res = await bare.post<Map<String, dynamic>>('/auth/refresh', data: {'refreshToken': refresh});
       final access = res.data?['accessToken'] as String?;
       final rotated = res.data?['refreshToken'] as String? ?? refresh;
