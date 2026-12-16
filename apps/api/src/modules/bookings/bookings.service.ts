@@ -632,8 +632,16 @@ export class BookingsService {
       },
     });
     // Project old completed bookings correctly without rewriting historical rows.
+    const nameIds = [...new Set(rows.flatMap((row) => row.serviceIds ?? []))];
+    const named = nameIds.length
+      ? await this.prisma.service.findMany({ where: { id: { in: nameIds } }, select: { id: true, nameAr: true } })
+      : [];
+    const nameById = new Map(named.map((row) => [row.id, row.nameAr]));
     const entries = rows.map((row) => ({
       ...row,
+      // Every service on the ticket, in the order it was picked; `service` stays
+      // the first one.
+      serviceNames: (row.serviceIds ?? []).map((id) => nameById.get(id)).filter(Boolean),
       // A barber calls a name, not a number. A walk-in's name is the one typed at
       // the counter; otherwise it is the account's own name. Null when neither
       // exists, and the app falls back to the ticket alone.
@@ -704,16 +712,18 @@ export class BookingsService {
   private async withLocalTimes<T extends { scheduledAt: Date | null; branch?: { timezone?: string } | null; serviceIds?: string[] }>(rows: T[]) {
     const ids = [...new Set(rows.flatMap((row) => row.serviceIds ?? []))];
     const found = ids.length
-      ? await this.prisma.service.findMany({ where: { id: { in: ids } }, select: { id: true, nameAr: true, priceEgp: true } })
+      ? await this.prisma.service.findMany({ where: { id: { in: ids } }, select: { id: true, nameAr: true } })
       : [];
     const byId = new Map(found.map((row) => [row.id, row]));
     return rows.map((row) => {
       const zone = row.branch?.timezone ?? 'Africa/Cairo';
-      const services = (row.serviceIds ?? []).map((id) => byId.get(id)).filter(Boolean);
-      if (!row.scheduledAt) return { ...row, services, localDate: null, localTime: null, timezone: zone };
+      // Plain names in the order the customer picked them. `service` stays the
+      // primary single object; this is only the list beside it.
+      const serviceNames = (row.serviceIds ?? []).map((id) => byId.get(id)?.nameAr).filter(Boolean);
+      if (!row.scheduledAt) return { ...row, serviceNames, localDate: null, localTime: null, timezone: zone };
       return {
         ...row,
-        services,
+        serviceNames,
         localDate: localDate(row.scheduledAt, zone),
         localTime: localTime(row.scheduledAt, zone),
         timezone: zone,
