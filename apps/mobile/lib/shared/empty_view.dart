@@ -4,7 +4,7 @@ import '../core/theme/app_theme.dart';
 
 /// Empty state: raised icon tile, one Arabic sentence and one way forward.
 class EmptyView extends StatelessWidget {
-  const EmptyView({super.key, required this.icon, required this.message, this.actionLabel = 'اكتشف المحلات', this.route = '/discover'});
+  const EmptyView({super.key, required this.icon, required this.message, this.actionLabel = 'اكتشف المراكز', this.route = '/discover'});
 
   final IconData icon;
   final String message;

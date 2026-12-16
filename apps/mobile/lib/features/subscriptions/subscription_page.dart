@@ -89,7 +89,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
                     for (final plan in _plans) PlanCard(plan: plan as Map<String, dynamic>),
                     const SizedBox(height: 6),
                     Text(
-                      'الدفع بتحويل، وفريق ستايلك هو اللي بيكّده. مفيش دفع ولا كارت من التطبيق.',
+                      'الدفع بتحويل، وفريق ستايلك هو اللي بيأكده. مفيش دفع ولا كارت من التطبيق.',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 12, color: kMuted),
                     ),
@@ -186,7 +186,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('تجديد الاشتراك'),
         content: Text(
-          'اختار الباقة اللي تناسبك، وفريق ستايلك بيكّد التحويل وبعدها الاشتراك بيرجع شغال.',
+          'اختار الباقة اللي تناسبك، وفريق ستايلك بيأكد التحويل وبعدها الاشتراك بيرجع شغال.',
           style: TextStyle(fontSize: 14, color: kText),
         ),
         actions: [

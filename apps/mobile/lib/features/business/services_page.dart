@@ -84,7 +84,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
       final ok = await showDialog<bool>(
         context: context,
         builder: (_) => AlertDialog(
-          content: const Text('الحجوزات هتقف والعملا مش هيقدروا يحجزوا. متأكد؟'),
+          content: const Text('الحجوزات هتقف والعملاء مش هيقدروا يحجزوا. متأكد؟'),
           actions: [
             TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('إلغاء')),
             FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('قفل الحجوزات')),
@@ -101,7 +101,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
       await ref.read(apiClientProvider).setBranchAccepting(_branchId, next);
       if (mounted) {
         setState(() => _accepting = next);
-        _say(next ? 'تم تشغيل الحجوزات.' : 'تم قفل الحجوزات.');
+        _say(next ? 'الحجوزات اتفتحت.' : 'الحجوزات اتقفلت.');
       }
     } catch (e) {
       if (mounted) setState(() => _error = arabicError(e));
@@ -144,7 +144,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
       await ref.read(apiClientProvider).setCancelWindowHours(_branchId, hours);
       if (mounted) {
         setState(() => _cancelHours = hours);
-        _say('تم حفظ سياسة الإلغاء.');
+        _say('اتحفظت سياسة الإلغاء.');
       }
     } catch (e) {
       if (mounted) setState(() => _error = arabicError(e));
@@ -158,7 +158,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
     );
     if (saved == true) {
       await _load();
-      if (mounted) _say('تمت إضافة الخدمة.');
+      if (mounted) _say('الخدمة اتضافت.');
     }
   }
 
@@ -170,7 +170,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
     if (saved == null || saved == false) return;
     await _load();
     if (!mounted) return;
-    _say(saved == 'deleted' ? 'تم الحذف.' : 'تم حفظ التعديل.');
+    _say(saved == 'deleted' ? 'اتحذف.' : 'اتحفظ التعديل.');
   }
 
   void _say(String text) {
@@ -317,7 +317,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
     try {
       await ref.read(apiClientProvider).deleteBranch(_branchId);
       if (!mounted) return;
-      _say('تم الحذف.');
+      _say('اتحذف.');
       Navigator.of(context).maybePop();
     } catch (e) {
       if (!mounted) return;

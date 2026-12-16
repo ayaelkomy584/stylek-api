@@ -137,7 +137,7 @@ class _BookPageState extends ConsumerState<BookPage> {
       if (e.response?.statusCode == 409) {
         // Someone took the slot between loading the day and tapping it: say so
         // and reload the day in the same action instead of a generic error.
-        setState(() => _error = 'الميعاد ده اتحجز قبل ما تأكده، اختر ميعاد تاني.');
+        setState(() => _error = 'الميعاد ده اتحجز قبل ما تأكده، اختار ميعاد تاني.');
         await _loadSlots();
       } else {
         setState(() => _error = arabicError(e));
@@ -169,7 +169,7 @@ class _BookPageState extends ConsumerState<BookPage> {
               Text('مطلوب ${widget.depositNote}'),
             ],
             const SizedBox(height: 8),
-            const Text('الطلب بيتبعت للمحل، والحجز مش نهائي لحد ما يوافق.', style: TextStyle(fontSize: 12)),
+            const Text('الطلب بيتبعت للمركز، والحجز مش نهائي لحد ما يوافق.', style: TextStyle(fontSize: 12)),
           ],
         ),
         actions: [
@@ -204,7 +204,7 @@ class _BookPageState extends ConsumerState<BookPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('تم إرسال طلبك',
+              Text('طلبك اتبعت',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: kText)),
               const SizedBox(height: 14),
@@ -214,7 +214,7 @@ class _BookPageState extends ConsumerState<BookPage> {
               if (price.isNotEmpty) _sentRow('السعر', '$price جنيه'),
               const SizedBox(height: 10),
               Text(
-                'المحل بيراجع الطلب، وهنبعتلك إشعار أول ما يوافق أو لو الطلب اتلغى.',
+                'المركز بيراجع الطلب، وهنبعتلك إشعار أول ما يوافق أو لو الطلب اتلغى.',
                 style: TextStyle(fontSize: 12.5, height: 1.6, color: kMuted),
               ),
               const SizedBox(height: 16),
@@ -266,7 +266,7 @@ class _BookPageState extends ConsumerState<BookPage> {
             serviceId: widget.serviceId,
             date: _dateText,
           );
-      setState(() => _done = 'تم إرسال طلب الدور، ورقمك بيصدر بعد موافقة المحل');
+      setState(() => _done = 'طلب الدور اتبعت، ورقمك بيصدر بعد موافقة المركز');
     } catch (e) {
       setState(() => _error = arabicError(e));
     } finally {
@@ -298,7 +298,7 @@ class _BookPageState extends ConsumerState<BookPage> {
         children: [
           ListTile(
             leading: const Icon(Icons.event),
-            title: Text('الموعد: $_dateLabel'),
+            title: Text('الميعاد: $_dateLabel'),
             trailing: const Icon(Icons.edit_calendar),
             onTap: () async {
               final picked = await showDatePicker(
@@ -336,7 +336,7 @@ class _BookPageState extends ConsumerState<BookPage> {
                     // The customer has to know before they tap a time that money
                     // moves outside the app and the app cannot confirm it.
                     Text(
-                      'العربون بيتدفع للمحل مباشرة، وستايلك مش طرف في العملية.',
+                      'العربون بيتدفع للمركز مباشرة، وستايلك مش طرف في العملية.',
                       style: TextStyle(color: kMuted, fontSize: 12),
                     ),
                   ],
@@ -378,7 +378,7 @@ class _BookPageState extends ConsumerState<BookPage> {
             if (_slots.isEmpty && !_busy)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
-                child: Text(_reason ?? 'لا توجد مواعيد متاحة في هذا اليوم'),
+                child: Text(_reason ?? 'مفيش مواعيد متاحة في اليوم ده'),
               ),
           ],
           if (!widget.asQueue) ...[
@@ -397,7 +397,7 @@ class _BookPageState extends ConsumerState<BookPage> {
             Padding(
               padding: EdgeInsets.only(top: 6),
               child: Text(
-                'الدور بيبقى في نفس اليوم، ورقمك بيصدر بعد ما المحل يوافق.',
+                'الدور بيبقى في نفس اليوم، ورقمك بيصدر بعد ما المركز يوافق.',
                 style: TextStyle(color: kMuted, fontSize: 12),
               ),
             ),

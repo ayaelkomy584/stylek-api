@@ -67,7 +67,7 @@ class NotificationText {
         final where = branch.isEmpty ? '' : ' في $branch';
         return NotificationText('حجز جديد', '$customer حجز $service$where، $when');
       case 'booking_confirmed':
-        return NotificationText('تم تأكيد حجزك', '$business أكد حجزك، $when');
+        return NotificationText('حجزك اتأكد', '$business أكد حجزك، $when');
       case 'booking_rejected':
         return NotificationText('الحجز مرفوض', '$business رفض حجز $service، $when');
       case 'booking_cancelled':
@@ -87,7 +87,7 @@ class NotificationText {
         final clock = time.isEmpty ? '' : ' الساعة $time';
         return NotificationText(
           'طلب الحجز اتلغى',
-          'المحل مردش على طلبك$where$day$clock، فالطلب اتلغى. جرّب تحجز ميعاد تاني.',
+          'المركز مردش على طلبك$where$day$clock، فالطلب اتلغى. جرّب تحجز ميعاد تاني.',
         );
       case 'appointment_reminder':
         final two = '${data['moment'] ?? ''}'.trim() == 'h2';

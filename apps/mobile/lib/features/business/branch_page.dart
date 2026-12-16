@@ -304,7 +304,7 @@ class _BranchPageState extends ConsumerState<BranchPage> {
             child: ListTile(
               leading: const Icon(Icons.star_border),
               title: const Text('التقييم'),
-              subtitle: Text(rating == null ? 'لا توجد تقييمات بعد' : '$rating'),
+              subtitle: Text(rating == null ? 'لسه مفيش تقييمات' : '$rating'),
             ),
           ),
           if (widget.teaser) ...[
@@ -328,7 +328,7 @@ class _BranchPageState extends ConsumerState<BranchPage> {
           Text('مواعيد العمل', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 6),
           if (hours.isEmpty)
-            const Text('لم تُحدد مواعيد بعد')
+            const Text('لسه مفيش مواعيد')
           else
             ...hours.map((h) {
               final day = (h as Map<String, dynamic>)['weekday'];
@@ -345,7 +345,7 @@ class _BranchPageState extends ConsumerState<BranchPage> {
           Text('الخدمات والأسعار', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 6),
           if (_services.isEmpty)
-            const Text('لا توجد خدمات مضافة')
+            const Text('لسه مفيش خدمات')
           else
             for (final group in _groupedServices()) ...[
               Padding(

@@ -133,13 +133,13 @@ class _DepositSheetState extends ConsumerState<DepositSheet> {
                   OutlinedButton.icon(
                     onPressed: () => _open(info['whatsappUrl'] as String?),
                     icon: const Icon(Icons.chat_bubble_outline),
-                    label: const Text('كلم المحل على واتساب'),
+                    label: const Text('كلم المركز على واتساب'),
                   ),
                   const SizedBox(height: 6),
                   OutlinedButton.icon(
                     onPressed: () => _open(info['callUrl'] as String?),
                     icon: const Icon(Icons.call_outlined),
-                    label: const Text('اتصل بالمحل'),
+                    label: const Text('اتصل بالمركز'),
                   ),
                   const SizedBox(height: 12),
                   if (_claimed)
@@ -156,7 +156,7 @@ class _DepositSheetState extends ConsumerState<DepositSheet> {
                           SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'تم تسجيل العربون، والمحل هيراجع ويأكد الحجز.',
+                              'العربون اتسجل، والمركز هيراجع ويأكد الحجز.',
                               style: TextStyle(fontSize: 13),
                             ),
                           ),

@@ -115,7 +115,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
             value: _branchId,
             decoration: const InputDecoration(labelText: 'الفرع'),
             items: [
-              const DropdownMenuItem<String?>(value: null, child: Text('كل فروع النشاط')),
+              const DropdownMenuItem<String?>(value: null, child: Text('كل فروع المركز')),
               ...widget.branches.map(
                 (b) => DropdownMenuItem<String?>(value: '${b['id']}', child: Text('${b['nameAr']}')),
               ),
@@ -151,7 +151,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
           }),
           if (_rows.isEmpty) const Padding(
             padding: EdgeInsets.only(top: 12),
-            child: Text('لا يوجد موظفون بعد'),
+            child: Text('لسه مفيش موظفين'),
           ),
         ],
       ),

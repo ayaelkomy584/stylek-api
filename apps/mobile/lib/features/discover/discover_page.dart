@@ -152,8 +152,8 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                   value: _sort,
                   items: const [
                     DropdownMenuItem(value: 'nearest', child: Text('الأقرب')),
-                    DropdownMenuItem(value: 'rating', child: Text('الأعلى تقييماً')),
-                    DropdownMenuItem(value: 'price', child: Text('الأقل سعراً')),
+                    DropdownMenuItem(value: 'rating', child: Text('الأعلى تقييمًا')),
+                    DropdownMenuItem(value: 'price', child: Text('الأقل سعرًا')),
                     DropdownMenuItem(value: 'newest', child: Text('الأحدث')),
                   ],
                   onChanged: (value) {

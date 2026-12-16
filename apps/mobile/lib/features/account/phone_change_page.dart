@@ -43,7 +43,7 @@ class _PhoneChangePageState extends ConsumerState<PhoneChangePage> {
     });
     try {
       final res = await ref.read(apiClientProvider).verifyPhoneChange(_phone.text.trim(), _code.text.trim());
-      setState(() => _done = 'تم تغيير الرقم إلى ${res['phone']}');
+      setState(() => _done = 'الرقم اتغير إلى ${res['phone']}');
     } on DioException catch (e) {
       setState(() => _error = e.error is ApiError ? (e.error as ApiError).message : 'تعذر تغيير الرقم');
     } finally {

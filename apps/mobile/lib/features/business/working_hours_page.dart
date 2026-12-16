@@ -97,7 +97,7 @@ class _WorkingHoursPageState extends ConsumerState<WorkingHoursPage> {
                     child: ListTile(
                       title: Text(_days[day]),
                       subtitle: _closed.contains(day)
-                          ? const Text('مغلق')
+                          ? const Text('مقفول')
                           : Text('${_format(_opens[day] ?? const TimeOfDay(hour: 10, minute: 0))} - ${_format(_closes[day] ?? const TimeOfDay(hour: 23, minute: 0))}'),
                       trailing: Switch(
                         value: !_closed.contains(day),
@@ -129,7 +129,7 @@ class _WorkingHoursPageState extends ConsumerState<WorkingHoursPage> {
                 ),
                 if (_saved) const Padding(
                   padding: EdgeInsets.only(top: 8),
-                  child: Text('تم الحفظ'),
+                  child: Text('اتحفظ'),
                 ),
                 const SizedBox(height: 12),
                 FilledButton(onPressed: _busy ? null : _save, child: const Text('حفظ المواعيد')),

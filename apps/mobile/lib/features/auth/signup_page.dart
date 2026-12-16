@@ -195,7 +195,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
             accountType: _accountType,
           );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم الإرسال.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اتبعت.')));
       _startResendWindow();
     } on DioException {
       if (!mounted) return;
