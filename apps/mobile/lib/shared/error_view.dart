@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/api/api_diagnostics.dart';
@@ -29,7 +30,10 @@ class ErrorView extends StatelessWidget {
               const SizedBox(height: 14),
               FilledButton(onPressed: () => onRetry!(), child: const Text('جرب تاني')),
             ],
-            if ((detail ?? lastFailureLine) case final line? when line.isNotEmpty) ...[
+            // Only in a debug build. A customer must never read a Latin
+            // diagnostic line on a product screen; it is for us in logcat.
+            if (kDebugMode)
+              if ((detail ?? lastFailureLine) case final line? when line.isNotEmpty) ...[
               const SizedBox(height: 10),
               // Latin, left to right, small and grey: a diagnostic for us, not
               // a sentence for the customer.
