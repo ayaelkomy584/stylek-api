@@ -89,6 +89,19 @@ export class CatalogService {
           isPublic: dto.isPublic ?? true,
         },
       });
+      // A service added after signup joins the branch's default employee, so a
+      // new service never comes back with no times. A branch with real staff
+      // has no default employee, and there the owner assigns people himself.
+      const defaultEmployee = await tx.employee.findFirst({
+        where: { branchId, isDefault: true, isActive: true },
+        select: { id: true },
+      });
+      if (defaultEmployee) {
+        await tx.employeeService.createMany({
+          data: [{ employeeId: defaultEmployee.id, serviceId: service.id }],
+          skipDuplicates: true,
+        });
+      }
       await this.audit.log(tx, {
         actorUserId: actorId,
         action: 'service.create',

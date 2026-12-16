@@ -609,6 +609,9 @@ model Employee {
   userId          String?  @map("user_id") @db.Uuid
   titleAr         String?  @map("title_ar") @db.VarChar(80)
   isActive        Boolean  @default(true) @map("is_active")
+  /// The chair the centre starts with: the owner, created at signup. A service
+  /// created later attaches to this one so it always has bookable times.
+  isDefault       Boolean  @default(false) @map("is_default")
   acceptsBookings Boolean  @default(true) @map("accepts_bookings")
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 

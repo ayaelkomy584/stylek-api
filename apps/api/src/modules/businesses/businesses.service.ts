@@ -172,6 +172,25 @@ export class BusinessesService {
             })),
           });
         }
+        // Most of his market is one chair and the owner in it. The owner is
+        // this branch's default employee from the first second, so a service he
+        // adds later already has somebody who can take it. No name is written
+        // here: the employee reads the owner's own name.
+        const alreadyStaffed = await tx.employee.findFirst({
+          where: { branchId: branch.id },
+          select: { id: true },
+        });
+        if (!alreadyStaffed) {
+          await tx.employee.create({
+            data: {
+              businessId: business.id,
+              branchId: branch.id,
+              userId: actorId,
+              isDefault: true,
+              acceptsBookings: true,
+            },
+          });
+        }
         await this.audit.log(tx, {
           actorUserId: actorId,
           action: 'branch.create',
