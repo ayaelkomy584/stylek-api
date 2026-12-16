@@ -38,7 +38,9 @@ class NotificationText {
     final raw = _pick(data, const ['localTime', 'time']);
     if (raw.isEmpty) return '';
     final short = raw.length >= 5 ? raw.substring(0, 5) : raw;
-    return '$_lri$short$_pdi';
+    // The sentence carries صباحاً or مساءً, so the hour goes on a twelve-hour
+    // clock like every other line in the app.
+    return '$_lri${clockTime(short)}$_pdi';
   }
 
   static NotificationText? of(String type, Map<String, dynamic> data) {

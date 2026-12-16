@@ -105,6 +105,11 @@ class _ReviewSheetState extends ConsumerState<ReviewSheet> {
             controller: _comment,
             maxLines: 3,
             maxLength: 1000,
+            // Latin digits, like every other number in the app; the default
+            // counter speaks in Arabic-Indic ones.
+            buildCounter: (context, {required currentLength, required isFocused, maxLength}) =>
+                Text('$currentLength / ${maxLength ?? 0}',
+                    style: TextStyle(fontSize: 11, color: kMuted)),
             decoration: const InputDecoration(labelText: 'اكتب رأيك (اختياري)'),
           ),
           if (_error != null)
