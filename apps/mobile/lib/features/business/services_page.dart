@@ -325,7 +325,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
 
   Widget _tile(Map<String, dynamic> row) {
     final active = row['isActive'] != false;
-    final price = row['priceEgp'] == null ? '—' : '${row['priceEgp']} جنيه';
+    final price = row['priceEgp'] == null ? '' : '${row['priceEgp']} جنيه';
     final minutes = row['durationMinutes'] == null ? '—' : '${row['durationMinutes']} دقيقة';
     return Card(
       child: ListTile(
