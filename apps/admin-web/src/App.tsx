@@ -11,8 +11,9 @@ import BookingsPage from './pages/Bookings';
 import OverviewPage from './pages/Overview';
 import PlansPage from './pages/Plans';
 import AdsPage from './pages/Ads';
+import ServicesPage from './pages/Services';
 
-type Tab = 'overview' | 'businesses' | 'branches' | 'bookings' | 'staff' | 'preview' | 'users' | 'plans' | 'ads' | 'audit';
+type Tab = 'overview' | 'businesses' | 'branches' | 'services' | 'bookings' | 'staff' | 'preview' | 'users' | 'plans' | 'ads' | 'audit';
 
 /**
  * Each tab names the permission it needs, so an account only sees the screens it
@@ -22,6 +23,7 @@ const TABS: { key: Tab; label: string; permission: string | null }[] = [
   { key: 'overview', label: 'نظرة عامة', permission: null },
   { key: 'businesses', label: 'الأنشطة', permission: 'business.read' },
   { key: 'branches', label: 'الفروع', permission: 'branch.read' },
+  { key: 'services', label: 'الخدمات', permission: 'service.read' },
   { key: 'bookings', label: 'الحجوزات', permission: 'booking.read' },
   { key: 'staff', label: 'الموظفون', permission: 'user.manage' },
   { key: 'preview', label: 'معاينة العميل', permission: 'business.read' },
@@ -73,6 +75,7 @@ export default function App() {
         )}
         {tab === 'businesses' && <BusinessesPage />}
         {tab === 'branches' && <BranchesPage />}
+        {tab === 'services' && <ServicesPage />}
         {tab === 'staff' && <StaffPage />}
         {tab === 'bookings' && <BookingsPage focus={focus} onFocusDone={() => setFocus(null)} />}
         {tab === 'preview' && <PreviewPage />}

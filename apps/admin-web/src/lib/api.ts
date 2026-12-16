@@ -55,6 +55,16 @@ export type AdRow = {
   branch: { id: string; nameAr: string; city: string; area: string | null; businessId: string } | null;
 };
 
+export type ServiceRow = {
+  id: string;
+  nameAr: string;
+  priceEgp: string | null;
+  durationMinutes: number;
+  isActive: boolean;
+  /** Whether the service shows on the branch's public page. The centre decides. */
+  isPublic: boolean;
+};
+
 export type AuditRow = { id: string; action: string; entityType: string; entityId: string | null; createdAt: string; actorUserId: string | null; actorPhone?: string | null; ip?: string | null; before?: any; after?: any; entityMissing?: boolean };
 export type Me = { user: { id: string; fullName: string; phone: string }; roles: { roleCode: string; scope: string }[]; permissions: string[] };
 
@@ -187,6 +197,10 @@ export const api = {
   me: () => call<Me>('/auth/me'),
   businesses: () => call<Page<Business>>('/businesses?limit=50'),
   branches: () => call<Page<Branch>>('/branches?limit=50'),
+  services: (branchId: string) => call<Page<ServiceRow>>(`/branches/${branchId}/services?limit=200`),
+  /** Only the visibility flag is sent, so nothing else about the service changes. */
+  setServiceVisibility: (serviceId: string, isPublic: boolean) =>
+    call<ServiceRow>(`/services/${serviceId}`, { method: 'PATCH', body: JSON.stringify({ isPublic }) }),
   users: () => call<Page<{ id: string; fullName: string; phone: string; status: string; avatarUrl: string | null }>>('/users?limit=50'),
   audit: () => call<Page<AuditRow>>('/platform/audit-logs?limit=100'),
   plans: () => call<Plan[]>('/subscription-plans'),
