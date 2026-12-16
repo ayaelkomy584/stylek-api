@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/l10n/ar.dart';
+import '../../core/storage/token_store.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_mode.dart';
 
@@ -21,6 +22,11 @@ class _AccountPageState extends ConsumerState<AccountPage> {
   /// not drawn for a customer, who has nothing behind it.
   String? _businessId;
 
+  /// Whether there is a session on this device. A signed-in person was being
+  /// offered «دخول» on his own account screen, which reads as the app having
+  /// forgotten him.
+  bool _signedIn = false;
+
   @override
   void initState() {
     super.initState();
@@ -28,6 +34,8 @@ class _AccountPageState extends ConsumerState<AccountPage> {
   }
 
   Future<void> _load() async {
+    final token = await TokenStore().readAccessToken();
+    if (mounted) setState(() => _signedIn = token != null);
     try {
       final me = await ref.read(apiClientProvider).me();
       final roles = (me['roles'] as List<dynamic>? ?? const []);
@@ -163,11 +171,12 @@ class _AccountPageState extends ConsumerState<AccountPage> {
             trailing: const Icon(Icons.chevron_left),
             onTap: () => _pickTheme(context, ref),
           ),
-          ListTile(
-            leading: const Icon(Icons.login),
-            title: const Text(Ar.login),
-            onTap: () => context.push('/login'),
-          ),
+          if (!_signedIn)
+            ListTile(
+              leading: const Icon(Icons.login),
+              title: const Text(Ar.login),
+              onTap: () => context.push('/login'),
+            ),
           ListTile(
             leading: const Icon(Icons.person_add_alt),
             title: const Text('حساب جديد'),

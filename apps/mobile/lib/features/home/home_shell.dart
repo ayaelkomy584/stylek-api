@@ -35,10 +35,21 @@ class _HomeShellState extends State<HomeShell> {
   bool? _signedIn;
 
 
+  /// The announcement sheet belongs to the first open of the app, not to every
+  /// session change: signing out must not put it back on the screen.
+  bool _gateShown = false;
+
   @override
   void initState() {
     super.initState();
+    TokenStore.revision.addListener(_boot);
     _boot();
+  }
+
+  @override
+  void dispose() {
+    TokenStore.revision.removeListener(_boot);
+    super.dispose();
   }
 
   Future<void> _boot() async {
@@ -49,6 +60,8 @@ class _HomeShellState extends State<HomeShell> {
         name: 'stylek.session');
     if (!mounted) return;
     setState(() => _signedIn = token != null);
+    if (_gateShown) return;
+    _gateShown = true;
     // First open, one thing at a time: the announcement sheet is the only thing
     // on screen. The location permission is asked only after it is gone, and
     // only once in the app's life, whether it was granted or denied.
