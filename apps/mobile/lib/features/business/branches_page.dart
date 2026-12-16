@@ -142,12 +142,7 @@ class _BranchesPageState extends ConsumerState<BranchesPage> {
               ),
           ],
         ),
-        trailing: '${branch['status'] ?? ''}' == 'draft'
-            ? const Text(
-                'قيد المراجعة',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-              )
-            : const Icon(Icons.chevron_left, size: 18),
+        trailing: const Icon(Icons.chevron_left, size: 18),
       ),
     );
   }

@@ -21,9 +21,6 @@ class _BusinessHomePageState extends ConsumerState<BusinessHomePage> {
   List<Map<String, dynamic>> _branches = const [];
   Map<String, dynamic>? _subscription;
   bool _lapsed = false;
-  /// The business's own status, straight from the server: a centre waiting for
-  /// review sees that instead of a dashboard that looks ready.
-  String _status = '';
   /// What this account may actually do, straight from the server. A card that
   /// 403s when tapped reads as a broken product, so cards he cannot use are
   /// not drawn at all.
@@ -52,25 +49,11 @@ class _BusinessHomePageState extends ConsumerState<BusinessHomePage> {
       ) as Map<String, dynamic>?;
       if (withBusiness == null) return;
       final businessId = withBusiness['businessId'] as String;
-      // His own branches, including ones still in draft: the public list would
-      // show him nothing at all while the centre waits for review.
-      List<Map<String, dynamic>> branches = const [];
-      String status = '';
-      try {
-        final business = await api.business(businessId);
-        status = '${business['status'] ?? ''}';
-        final rows = ((business['branches'] as List<dynamic>?) ?? const []);
-        if (rows.isNotEmpty) {
-          branches = rows.map((b) => (b as Map).cast<String, dynamic>()).toList();
-        }
-      } catch (_) {
-        // Fall back to the owner's branch list below; the dashboard still works.
-      }
-      if (branches.isEmpty) {
-        try {
-          branches = await api.ownerBranches(businessId);
-        } catch (_) {}
-      }
+      final res = await api.publicBranches(limit: 20);
+      final branches = ((res['data'] as List<dynamic>?) ?? const [])
+          .map((b) => (b as Map).cast<String, dynamic>())
+          .where((b) => b['businessId'] == businessId)
+          .toList();
       Map<String, dynamic>? subscription;
       try {
         // The business's own subscription, not the first branch's: the trial
@@ -84,7 +67,6 @@ class _BusinessHomePageState extends ConsumerState<BusinessHomePage> {
       if (mounted) {
         setState(() {
           _businessId = businessId;
-          _status = status;
           _branches = branches;
           _subscription = subscription;
           _lapsed = _isLapsed(subscription);
@@ -125,28 +107,6 @@ class _BusinessHomePageState extends ConsumerState<BusinessHomePage> {
           // The reminder, or the standing bar once the subscription lapses.
           // His bookings stay readable underneath either way.
           const SubscriptionNotice(),
-          if (_status == 'pending_review')
-            Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-              decoration: BoxDecoration(
-                color: kTile,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: kGold),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.hourglass_top, size: 18, color: kGold),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'مركزك تحت المراجعة. هنبلغك أول ما يتفعّل، عادة خلال يوم.',
-                      style: TextStyle(fontSize: 13, color: kText),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           if (_subscription != null && !_lapsed && !reminderIsShowing(_subscription)) ...[
             Container(
               margin: const EdgeInsets.only(bottom: 12),
