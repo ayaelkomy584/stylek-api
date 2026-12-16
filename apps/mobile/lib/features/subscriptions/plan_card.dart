@@ -18,7 +18,12 @@ class PlanCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final payable = (plan['payablePriceEgp'] as num?) ?? (plan['priceEgp'] as num?) ?? 0;
+    // The server names the amount he pays payableEgp; priceEgp is the list
+    // price beside it. Reading the old name showed a centre on 199 the 299.
+    final payable = (plan['payableEgp'] as num?) ??
+        (plan['payablePriceEgp'] as num?) ??
+        (plan['priceEgp'] as num?) ??
+        0;
     final listPrice = (plan['priceEgp'] as num?) ?? payable;
     final perMonth = plan['payableMonthlyEquivalentEgp'] ?? payable;
     final best = plan['isBestValue'] == true;

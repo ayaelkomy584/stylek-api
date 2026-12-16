@@ -43,6 +43,28 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     super.dispose();
   }
 
+  Future<void> _signOut() async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تسجيل الخروج'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('تمام')),
+        ],
+      ),
+    );
+    if (sure != true) return;
+    await TokenStore().clear();
+    if (!mounted) return;
+    setState(() {
+      _me = null;
+      _businessId = null;
+      _signedIn = false;
+    });
+    if (mounted) context.go('/');
+  }
+
   Future<void> _load() async {
     final token = await TokenStore().readAccessToken();
     if (mounted) setState(() => _signedIn = token != null);
@@ -148,6 +170,15 @@ class _AccountPageState extends ConsumerState<AccountPage> {
               leading: Icon(Icons.person),
               title: Text('بيانات الحساب'),
               subtitle: Text('تظهر بعد تسجيل الدخول'),
+            ),
+          // The way out, right under the account details. It asks first: a tap
+          // that ends a session by accident is a person locked out until he
+          // finds his code again.
+          if (_signedIn)
+            ListTile(
+              leading: const Icon(Icons.logout),
+              title: const Text('تسجيل الخروج'),
+              onTap: _signOut,
             ),
           // The dashboard belongs to a centre's owner: a customer pressing it
           // would land on an empty screen with nothing of his on it.

@@ -379,6 +379,10 @@ class _ServiceSheetState extends ConsumerState<_ServiceSheet> {
       text: widget.row?['durationMinutes'] == null ? '' : '${widget.row!['durationMinutes']}');
 
   String? _error;
+  final _nameFocus = FocusNode();
+  final _priceFocus = FocusNode();
+  final _minutesFocus = FocusNode();
+
   bool _busy = false;
 
   bool get _isNew => widget.row == null;
@@ -389,6 +393,9 @@ class _ServiceSheetState extends ConsumerState<_ServiceSheet> {
     _name.dispose();
     _price.dispose();
     _minutes.dispose();
+    _nameFocus.dispose();
+    _priceFocus.dispose();
+    _minutesFocus.dispose();
     super.dispose();
   }
 
@@ -399,12 +406,22 @@ class _ServiceSheetState extends ConsumerState<_ServiceSheet> {
     // centre that prices by conversation should not be blocked by the app.
     final price = priceText.isEmpty ? null : double.tryParse(priceText);
     final minutes = int.tryParse(_minutes.text.trim());
-    if (name.length < 2 || minutes == null || minutes < 1) {
-      setState(() => _error = 'اكتب اسم الخدمة والسعر والمدة.');
+    final nameMissing = name.isEmpty;
+    final minutesMissing = minutes == null || minutes < 1;
+    if (nameMissing || minutesMissing) {
+      // Each line names the field it is about, and the field itself takes the
+      // focus so it scrolls into view instead of leaving the person to hunt.
+      setState(() => _error = nameMissing && minutesMissing
+          ? 'اكتب اسم الخدمة والمدة.'
+          : nameMissing
+              ? 'اكتب اسم الخدمة.'
+              : 'اكتب مدة الخدمة بالدقايق.');
+      (nameMissing ? _nameFocus : _minutesFocus).requestFocus();
       return;
     }
     if (priceText.isNotEmpty && (price == null || price <= 0)) {
-      setState(() => _error = 'اكتب سعر أكبر من صفر.');
+      setState(() => _error = 'السعر لازم يكون أكبر من صفر، أو سيب الخانة فاضية.');
+      _priceFocus.requestFocus();
       return;
     }
     setState(() {
@@ -506,17 +523,20 @@ class _ServiceSheetState extends ConsumerState<_ServiceSheet> {
           children: [
             TextField(
               controller: _name,
+              focusNode: _nameFocus,
               decoration: const InputDecoration(labelText: 'اسم الخدمة'),
               textInputAction: TextInputAction.next,
             ),
             TextField(
               controller: _price,
+              focusNode: _priceFocus,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
               decoration: const InputDecoration(labelText: 'السعر', suffixText: 'جنيه'),
             ),
             TextField(
               controller: _minutes,
+              focusNode: _minutesFocus,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: const InputDecoration(labelText: 'المدة', suffixText: 'دقيقة'),
