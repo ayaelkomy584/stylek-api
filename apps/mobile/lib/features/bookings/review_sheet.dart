@@ -88,21 +88,32 @@ class _ReviewSheetState extends ConsumerState<ReviewSheet> {
         children: [
           const Text('إيه رأيك في الخدمة؟', style: TextStyle(fontSize: 14)),
           const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var i = 1; i <= 5; i++)
-                IconButton(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  constraints: const BoxConstraints(),
-                  onPressed: _busy ? null : () => setState(() => _stars = i),
-                  icon: Icon(
-                    i <= _stars ? Icons.star : Icons.star_border,
-                    color: kGold,
-                    size: 28,
+          // Named for a screen reader, which otherwise announced five unlabelled
+          // buttons: the group is «التقييم» and each star says which one it is.
+          Semantics(
+            label: 'التقييم',
+            container: true,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var i = 1; i <= 5; i++)
+                  Semantics(
+                    button: true,
+                    selected: i <= _stars,
+                    label: 'نجمة $i',
+                    child: IconButton(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      constraints: const BoxConstraints(),
+                      onPressed: _busy ? null : () => setState(() => _stars = i),
+                      icon: Icon(
+                        i <= _stars ? Icons.star : Icons.star_border,
+                        color: kGold,
+                        size: 28,
+                      ),
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
           TextField(
             controller: _comment,
