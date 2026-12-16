@@ -30,7 +30,17 @@ class _AccountPageState extends ConsumerState<AccountPage> {
   @override
   void initState() {
     super.initState();
+    // This tab is built once and kept, so a session that arrives after it was
+    // built has to wake it: signing in from the first-open sheet used to leave
+    // «زائر» and «دخول» on the screen of a person who had just signed in.
+    TokenStore.revision.addListener(_load);
     _load();
+  }
+
+  @override
+  void dispose() {
+    TokenStore.revision.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load() async {
