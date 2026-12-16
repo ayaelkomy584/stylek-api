@@ -409,8 +409,8 @@ export class BusinessesService {
       let activated = 0;
       if (dto.decision === 'approved') {
         const rows = await tx.branch.updateMany({
-          where: { businessId: id, deletedAt: null, status: { not: 'active' } },
-          data: { status: 'active' },
+          where: { businessId: id, deletedAt: null },
+          data: { status: 'active', acceptingBookings: true },
         });
         activated = rows.count;
       }
