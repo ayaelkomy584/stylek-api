@@ -35,9 +35,9 @@ export class DeliveryService {
       // ALLOW_CONSOLE_OTP=true, or by running with DEMO_LOGIN=true, which is what
       // makes the whole signup flow testable with no e-mail provider connected.
       // Without one of those flags production never logs or returns codes.
-      const demoConsoleAllowed =
-        process.env.ALLOW_CONSOLE_OTP === 'true' || process.env.DEMO_LOGIN === 'true';
-      if (channel.name === 'console' && process.env.NODE_ENV === 'production' && !demoConsoleAllowed) {
+      // No flag can make production print a login code to its logs: a code in a
+      // log is a code someone else can read.
+      if (channel.name === 'console' && process.env.NODE_ENV === 'production') {
         continue;
       }
       const result = await channel.send(input);

@@ -115,7 +115,9 @@ export class AuthController {
       'Enabled only when DEMO_APP_LOGIN=true. The phone must be on the fixed allowlist (demo owner, demo customer, demo employee), and an account holding any platform role is refused even if it were added.',
   })
   async appDemoLogin(@Body() dto: AppDemoLoginDto, @Req() req: ReqMeta) {
-    if (process.env.DEMO_APP_LOGIN !== 'true') {
+    // Production can never serve this route, whatever the environment says: a
+    // demo session on a real business is a way in, not a convenience.
+    if (process.env.NODE_ENV === 'production' || process.env.DEMO_APP_LOGIN !== 'true') {
       throw new NotFoundException({ code: 'NOT_AVAILABLE', message: 'Not found' });
     }
     const phone = dto.phone ?? '+201000000002';
@@ -149,8 +151,8 @@ export class AuthController {
   })
   config() {
     return {
-      demoLogin: process.env.DEMO_LOGIN === 'true',
-      appDemoLogin: process.env.DEMO_APP_LOGIN === 'true',
+      demoLogin: process.env.NODE_ENV !== 'production' && process.env.DEMO_LOGIN === 'true',
+      appDemoLogin: process.env.NODE_ENV !== 'production' && process.env.DEMO_APP_LOGIN === 'true',
     };
   }
 
@@ -162,7 +164,8 @@ export class AuthController {
       'Available only when DEMO_LOGIN=true. It can sign in fixture accounts only (e-mail on @fixture.invalid), never a real user. Remove it before a real launch.',
   })
   async demoLogin(@Body() dto: DemoLoginDto, @Req() req: ReqMeta) {
-    if (process.env.DEMO_LOGIN !== 'true') {
+    // Same rule as the app demo route: never in production.
+    if (process.env.NODE_ENV === 'production' || process.env.DEMO_LOGIN !== 'true') {
       throw new NotFoundException({ code: 'NOT_AVAILABLE', message: 'Not found' });
     }
     const phone = dto.phone ?? '+201000000001';
