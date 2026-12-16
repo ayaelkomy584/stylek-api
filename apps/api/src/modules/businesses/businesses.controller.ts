@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query, Req, Delete} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { BusinessStatus } from '@prisma/client';
 import { ArrayMaxSize, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, Length, Matches, Max, Min, MinLength, ValidateNested } from 'class-validator';
@@ -148,6 +148,13 @@ class CreateBusinessDto {
   categoryCodes?: string[];
 }
 
+class DeleteBusinessDto {
+  /** The business name, typed back exactly. Destructive, so a slip must not do it. */
+  @IsString()
+  @Length(2, 160)
+  confirmName!: string;
+}
+
 class UpdateBusinessDto {
   @IsOptional()
   @IsString()
@@ -271,6 +278,17 @@ export class BusinessesController {
   @ApiOperation({ summary: 'Update business profile fields' })
   update(@CurrentUser() user: RequestUser, @Param('id') id: string, @Body() dto: UpdateBusinessDto, @Req() req: { access: Access }) {
     return this.businesses.update(user.id, req.access, id, dto);
+  }
+
+  @Delete('businesses/:id')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Close a business for good: its owner deletes it, with everything under it',
+    description:
+      'Requires the owner session and the business name sent back exactly. Removes its branches, services, working hours, holidays, staff, bookings, queue, photos and subscriptions.',
+  })
+  remove(@CurrentUser() user: RequestUser, @Param('id') id: string, @Body() dto: DeleteBusinessDto, @Req() req: { access: Access }) {
+    return this.businesses.remove(user.id, req.access, id, dto);
   }
 
   @Post('businesses/:id/submit')

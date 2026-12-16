@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Post, Delete} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsEmail, IsIn, IsISO8601, IsOptional, IsString, Length, MinLength } from 'class-validator';
 import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
@@ -48,6 +48,13 @@ class SignupVerifyDto {
   @IsString()
   @Length(2, 40)
   inviteCode?: string;
+}
+
+class DeleteAccountDto {
+  /** The phone on the account, typed back exactly. */
+  @IsString()
+  @Length(7, 20)
+  confirmPhone!: string;
 }
 
 class UpdateProfileDto {
@@ -105,6 +112,17 @@ export class AccountsController {
   @ApiOperation({ summary: 'My profile' })
   me(@CurrentUser() user: RequestUser) {
     return this.accounts.getProfile(user.id);
+  }
+
+  @Delete('users/me')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Delete your own account',
+    description:
+      'Requires the phone number sent back exactly. An account that still owns a business is refused until that business is deleted.',
+  })
+  deleteMe(@CurrentUser() user: RequestUser, @Body() dto: DeleteAccountDto) {
+    return this.accounts.deleteAccount(user.id, dto);
   }
 
   @Patch('users/me')

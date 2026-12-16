@@ -213,6 +213,61 @@ export class BusinessesService {
     });
   }
 
+  /**
+   * A centre closing for good. Only its owner can do this, and only after
+   * sending the business name back exactly: it takes everything with it, so a
+   * slip of the finger must not be enough.
+   */
+  async remove(actorId: string, access: Access, businessId: string, dto: { confirmName: string }) {
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: { id: true, nameAr: true, ownerUserId: true },
+    });
+    if (!business) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Unknown business' });
+    if (business.ownerUserId !== actorId) {
+      throw new ForbiddenException({ code: 'NOT_BUSINESS_OWNER', message: 'Only the owner can delete this business' });
+    }
+    this.access.assertBusiness(access, businessId);
+    if ((dto.confirmName ?? '').trim() !== business.nameAr.trim()) {
+      throw new BadRequestException({
+        code: 'CONFIRMATION_REQUIRED',
+        message: 'Send the business name exactly as it is written to confirm',
+      });
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const branches = await tx.branch.findMany({ where: { businessId }, select: { id: true } });
+      const branchIds = branches.map((b) => b.id);
+      // Explicit order, deepest first: nothing is left behind and nothing the
+      // database refuses to cascade stops the delete halfway.
+      await tx.queueEntry.deleteMany({ where: { businessId } });
+      await tx.booking.deleteMany({ where: { businessId } });
+      await tx.appointmentSlot.deleteMany({ where: { businessId } });
+      await tx.employee.deleteMany({ where: { businessId } });
+      await tx.service.deleteMany({ where: { businessId } });
+      if (branchIds.length) {
+        await tx.branchWorkingHours.deleteMany({ where: { branchId: { in: branchIds } } });
+        await tx.branchHoliday.deleteMany({ where: { branchId: { in: branchIds } } });
+        await tx.favorite.deleteMany({ where: { branchId: { in: branchIds } } });
+        await tx.$executeRaw`DELETE FROM branch_categories WHERE branch_id = ANY(${branchIds}::uuid[])`;
+        await tx.$executeRaw`DELETE FROM branch_subscriptions WHERE branch_id = ANY(${branchIds}::uuid[])`;
+      }
+      await tx.businessPhoto.deleteMany({ where: { businessId } });
+      await tx.$executeRaw`DELETE FROM business_categories WHERE business_id = ${businessId}::uuid`;
+      await tx.businessSubscription.deleteMany({ where: { businessId } });
+      await tx.branch.deleteMany({ where: { businessId } });
+      await tx.business.delete({ where: { id: businessId } });
+      await this.audit.log(tx, {
+        actorUserId: actorId,
+        action: 'business.delete',
+        entityType: 'business',
+        entityId: businessId,
+        businessId: null,
+        before: { nameAr: business.nameAr, branches: branchIds.length },
+      });
+      return { deleted: true, id: businessId, branches: branchIds.length };
+    });
+  }
+
   async list(
     access: Access,
     params: { search?: string; status?: BusinessStatus; category?: string; limit: number; offset: number },

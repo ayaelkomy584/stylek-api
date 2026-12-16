@@ -122,6 +122,53 @@ export class AccountsService {
     return this.auth.issue(user.id);
   }
 
+  /**
+   * A person closing their own account. The phone must be typed back exactly,
+   * and an account that still owns a business is refused: the business goes
+   * first, so a shop is never left with no owner.
+   */
+  async deleteAccount(userId: string, dto: { confirmPhone: string }) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, phone: true, fullName: true, deletedAt: true },
+    });
+    if (!user || user.deletedAt) throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'Unknown account' });
+    if (normalisePhone((dto.confirmPhone ?? '').trim()) !== user.phone) {
+      throw new BadRequestException({
+        code: 'CONFIRMATION_REQUIRED',
+        message: 'Send your phone number exactly as it is on the account to confirm',
+      });
+    }
+    const owned = await this.prisma.business.count({ where: { ownerUserId: userId } });
+    if (owned > 0) {
+      throw new ConflictException({
+        code: 'OWNS_BUSINESS',
+        message: 'Delete the business first: an account that still runs a centre cannot be removed',
+      });
+    }
+    return this.prisma.$transaction(async (tx) => {
+      await tx.queueEntry.deleteMany({ where: { customerUserId: userId } });
+      await tx.booking.deleteMany({ where: { customerUserId: userId } });
+      await tx.favorite.deleteMany({ where: { userId } });
+      await tx.deviceToken.deleteMany({ where: { userId } });
+      await tx.refreshToken.deleteMany({ where: { userId } });
+      await tx.notification.deleteMany({ where: { userId } });
+      await tx.complaint.deleteMany({ where: { userId } });
+      await tx.userRole.deleteMany({ where: { userId } });
+      // An employee row outlives the account: the shop keeps its staff list.
+      await tx.employee.updateMany({ where: { userId }, data: { userId: null } });
+      await tx.user.delete({ where: { id: userId } });
+      await this.audit.log(tx, {
+        actorUserId: null,
+        action: 'account.delete',
+        entityType: 'user',
+        entityId: userId,
+        before: { phone: user.phone },
+      });
+      return { deleted: true, id: userId };
+    });
+  }
+
   async updateProfile(userId: string, dto: { fullName?: string; email?: string }) {
     const before = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
     return this.prisma.$transaction(async (tx) => {
