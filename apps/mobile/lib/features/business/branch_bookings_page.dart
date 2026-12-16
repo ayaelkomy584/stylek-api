@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:url_launcher/url_launcher.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -279,6 +281,8 @@ class _BranchBookingsPageState extends ConsumerState<BranchBookingsPage> {
 
   Widget _card(Map<String, dynamic> row) {
     final customer = row['customer'] as Map<String, dynamic>?;
+    // Only the number: no email, no history, nothing else from the record.
+    final phone = '${customer?['phone'] ?? ''}'.trim();
     final service = row['service'] as Map<String, dynamic>?;
     final status = '${row['status']}';
     final label = _statusLabels[status] ?? status;
@@ -303,8 +307,12 @@ class _BranchBookingsPageState extends ConsumerState<BranchBookingsPage> {
             Row(
               children: [
                 Expanded(
-                  child: Text('${customer?['fullName'] ?? ''}',
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                  child: Text(
+                    '${customer?['fullName'] ?? ''}'.trim().isEmpty
+                        ? 'عميل'
+                        : '${customer?['fullName']}'.replaceAll('[بيانات تجريبية]', '').trim(),
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                  ),
                 ),
                 Text(label,
                     style: TextStyle(
@@ -315,6 +323,19 @@ class _BranchBookingsPageState extends ConsumerState<BranchBookingsPage> {
                     )),
               ],
             ),
+            // The number he calls to confirm the appointment. It is the whole
+            // reason a name alone was not enough on this card.
+            if (phone.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: GestureDetector(
+                  onTap: () => launchUrl(Uri.parse('tel:$phone'), mode: LaunchMode.externalApplication),
+                  child: Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Text(phone, style: TextStyle(fontSize: 13, color: kMuted)),
+                  ),
+                ),
+              ),
             const SizedBox(height: 4),
             Text('${service?['nameAr'] ?? ''}',
                 style: TextStyle(fontSize: 13, color: kMuted)),

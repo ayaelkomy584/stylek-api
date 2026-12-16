@@ -978,7 +978,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
     final value = offer['discountValue'];
     final String big;
     if (type == 'percent' && value != null) {
-      big = '%${'$value'.split('.').first}';
+      big = '${'$value'.split('.').first}%';
     } else if (value != null) {
       big = '${'$value'.split('.').first} جنيه';
     } else {
