@@ -106,6 +106,13 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
     final trialEndsAt = sub?['trialEndsAt'] as String?;
     final endsAt = sub?['endsAt'] as String?;
     final canReactivate = sub?['canReactivate'] == true;
+    // The number he actually pays, not the list price: payableEgp while the
+    // launch price runs, and the locked price once the subscription is active.
+    final plan = sub?['plan'] as Map?;
+    final listPrice = plan?['priceEgp'] as num?;
+    final payable = (plan?['payableEgp'] as num?) ?? listPrice;
+    final locked = status == 'active' ? (plan?['priceLockedEgp'] as num?) : null;
+    final shownPrice = locked ?? payable;
     final expired = sub != null && status != 'trialing' && status != 'active';
 
     final title = switch (status) {
@@ -136,6 +143,26 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(line, style: TextStyle(fontSize: 13, color: kMuted)),
+            ),
+          if (shownPrice != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text('${shownPrice.toInt()} جنيه',
+                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: kText)),
+                  if (listPrice != null && listPrice > shownPrice) ...[
+                    const SizedBox(width: 8),
+                    Text('${listPrice.toInt()} جنيه',
+                        style: TextStyle(
+                            fontSize: 13,
+                            color: kMutedFaint,
+                            decoration: TextDecoration.lineThrough)),
+                  ],
+                ],
+              ),
             ),
           if (expired && canReactivate) ...[
             const SizedBox(height: 12),
