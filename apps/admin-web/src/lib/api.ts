@@ -197,7 +197,7 @@ export const api = {
   me: () => call<Me>('/auth/me'),
   businesses: () => call<Page<Business>>('/businesses?limit=50'),
   branches: () => call<Page<Branch>>('/branches?limit=50'),
-  services: (branchId: string) => call<Page<ServiceRow>>(`/branches/${branchId}/services?limit=200`),
+  services: (branchId: string) => call<Page<ServiceRow>>(`/branches/${branchId}/services?limit=100`),
   /** Only the visibility flag is sent, so nothing else about the service changes. */
   setServiceVisibility: (serviceId: string, isPublic: boolean) =>
     call<ServiceRow>(`/services/${serviceId}`, { method: 'PATCH', body: JSON.stringify({ isPublic }) }),
