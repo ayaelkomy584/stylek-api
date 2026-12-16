@@ -43,7 +43,20 @@ String _partOfDay(String time) {
 String bookingLine(String localDate, String localTime) {
   final time = localTime.length >= 5 ? localTime.substring(0, 5) : localTime;
   if (time.isEmpty) return _dateOnly(localDate);
-  return '${_dateOnly(localDate)}، $time ${_partOfDay(time)}';
+  // Twelve-hour clock, because the line already says صباحاً or مساءً and a
+  // twenty-four hour number beside it said the same thing twice: 15:00 مساءً.
+  return '${_dateOnly(localDate)}، ${clockTime(time)} ${_partOfDay(time)}';
+}
+
+/// `15:00` -> `3:00`, `00:20` -> `12:20`, `12:05` -> `12:05`. Latin digits, and
+/// the meridiem is the caller's business.
+String clockTime(String time) {
+  final parts = time.split(':');
+  final hour = int.tryParse(parts.first);
+  if (hour == null) return time;
+  final minute = parts.length > 1 ? parts[1] : '00';
+  final shown = hour % 12 == 0 ? 12 : hour % 12;
+  return '$shown:$minute';
 }
 
 String? bookingPair(String? localDate, String? localTime, String? scheduledAt) {
