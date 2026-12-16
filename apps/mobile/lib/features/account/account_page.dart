@@ -48,6 +48,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('تسجيل الخروج'),
+        content: const Text('هتخرج من حسابك. تقدر تدخل تاني في أي وقت بنفس الرقم.'),
         actions: [
           TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('إلغاء')),
           FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('تمام')),
