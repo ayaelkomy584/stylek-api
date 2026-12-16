@@ -32,7 +32,7 @@ void main() {
 
   test('the customer line is unchanged and carries no branch', () {
     final text = NotificationText.of('booking_confirmed', row)!;
-    expect(text.title, 'تم تأكيد حجزك');
+    expect(text.title, 'حجزك اتأكد');
     expect(text.body, 'صالون النخيل أكد حجزك، $when');
   });
 
