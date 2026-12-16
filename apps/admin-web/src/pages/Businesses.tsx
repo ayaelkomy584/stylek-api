@@ -28,6 +28,32 @@ const ROUTE_LABEL: { value: 'bank_transfer' | 'wallet' | 'cash' | 'other'; label
   { value: 'other', label: 'أخرى' },
 ];
 
+type ReviewAction = { decision: 'approved' | 'needs_info' | 'rejected'; label: string; gold?: boolean };
+
+/**
+ * What can be done to a business from the state it is in. An approved one has no
+ * actions left: the status column already says «مقبول».
+ */
+export function reviewActions(status: string): ReviewAction[] {
+  const approve: ReviewAction = { decision: 'approved', label: 'اعتماد', gold: true };
+  const askMore: ReviewAction = { decision: 'needs_info', label: 'استكمال' };
+  const reject: ReviewAction = { decision: 'rejected', label: 'رفض' };
+  switch (status) {
+    case 'approved':
+      return [];
+    case 'pending_review':
+      return [approve, askMore, reject];
+    case 'needs_info':
+      return [approve, reject];
+    case 'rejected':
+      return [approve, askMore];
+    case 'suspended':
+      return [approve];
+    default:
+      return [approve, reject];
+  }
+}
+
 export default function BusinessesPage() {
   const [rows, setRows] = useState<Business[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -213,10 +239,21 @@ export default function BusinessesPage() {
                 </td>
                 <td>{b._count?.branches ?? 0}</td>
                 <td>
+                  {/* Only the actions that make sense from this state, so an
+                      approved row never offers اعتماد again and nobody presses
+                      it twice wondering whether the first press landed. */}
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    <button className="badge gold" style={{ border: 0 }} disabled={busyId === b.id} onClick={() => onReview(b.id, 'approved')}>اعتماد</button>
-                    <button className="badge" style={{ border: 0 }} disabled={busyId === b.id} onClick={() => onReview(b.id, 'needs_info')}>استكمال</button>
-                    <button className="badge" style={{ border: 0 }} disabled={busyId === b.id} onClick={() => onReview(b.id, 'rejected')}>رفض</button>
+                    {reviewActions(b.status).map((action) => (
+                      <button
+                        key={action.decision}
+                        className={action.gold ? 'badge gold' : 'badge'}
+                        style={{ border: 0 }}
+                        disabled={busyId === b.id}
+                        onClick={() => onReview(b.id, action.decision)}
+                      >
+                        {action.label}
+                      </button>
+                    ))}
                   </div>
                 </td>
               </tr>
