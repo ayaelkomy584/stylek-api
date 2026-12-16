@@ -115,7 +115,19 @@ export class ReviewsService {
         orderBy: { createdAt: 'desc' },
         take: q.limit,
         skip: q.offset,
-        select: { id: true, rating: true, comment: true, status: true, createdAt: true, customerUserId: true },
+        select: {
+          id: true,
+          rating: true,
+          comment: true,
+          status: true,
+          createdAt: true,
+          customerUserId: true,
+          bookingId: true,
+          // Who wrote it, so the owner reads a name against the rating instead
+          // of a bare number. Name and phone only: the review list needs
+          // nothing else from the customer record.
+          customer: { select: { fullName: true, phone: true } },
+        },
       }),
       this.prisma.review.count({ where }),
     ]);

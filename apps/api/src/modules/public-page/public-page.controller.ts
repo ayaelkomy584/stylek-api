@@ -52,10 +52,12 @@ export class BranchPageController {
   @Get(':branchId')
   @ApiOperation({ summary: 'The branch page: name, logo, photos, address, hours, services and the two actions' })
   async page(@Param('branchId') branchId: string, @Res() res: Response) {
-    const html = await this.pages.page(branchId);
+    const { html, live } = await this.pages.page(branchId);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=60');
-    res.status(200).send(html);
+    // A branch that is gone answers as gone, with the same readable sentence,
+    // so a client following an old code is not told the page still works.
+    res.status(live ? 200 : 404).send(html);
   }
 }
 

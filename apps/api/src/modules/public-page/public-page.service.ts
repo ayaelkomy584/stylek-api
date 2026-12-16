@@ -80,7 +80,7 @@ export class PublicPageService {
   }
 
   /** Everything the page shows, in one query, so it renders in a single round trip. */
-  async page(branchId: string): Promise<string> {
+  async page(branchId: string): Promise<{ html: string; live: boolean }> {
     const base = publicBase();
     const branch = await this.prisma.branch.findFirst({
       // The same gate as the PNG: a branch that is not live shows the page's
@@ -120,7 +120,9 @@ export class PublicPageService {
       },
     });
     if (!branch || branch.business?.status !== 'approved') {
-      return renderBranchPage({
+      // The one sentence, and live:false so the route answers as gone rather
+      // than as a page that still works.
+      return { live: false, html: renderBranchPage({
         branchId,
         branchName: '',
         businessName: '',
@@ -132,7 +134,7 @@ export class PublicPageService {
         services: [],
         mapUrl: null,
         unavailable: true,
-      } as PageData);
+      } as PageData) };
     }
     const businessId = branch.business.id;
     const data: PageData = {
@@ -163,7 +165,7 @@ export class PublicPageService {
       weekdays: [0, 1, 2, 3, 4, 5, 6].map((i) => WEEKDAY_AR[i]),
       leadMinutes: GUEST_LEAD_HOURS * 60,
     };
-    return renderBranchPage(data);
+    return { live: true, html: renderBranchPage(data) };
   }
 
   /**
