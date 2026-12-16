@@ -83,21 +83,40 @@ export class OtpService {
     }
 
     // The sending account is shared with another project and allows 300 a day in
-    // total. STYLEK keeps its own small ceiling so it can never eat the whole
-    // allowance: at most OTP_EMAIL_DAILY_CAP codes by e-mail in any 24 hours.
+    // total, so STYLEK keeps its own ceiling. It counts codes that were actually
+    // SENT in the last 24 hours, not requests: a send that failed, or a request
+    // refused before sending, must not spend the allowance. The ceiling is set
+    // for real traffic (ten centres signing up in one morning), and abuse is
+    // held down per phone instead of service-wide.
     const target = options.email ?? user?.email ?? null;
-    const emailCap = Number(process.env.OTP_EMAIL_DAILY_CAP ?? 50);
-    if (target && emailCap > 0) {
-      const since24 = new Date(Date.now() - 24 * 60 * 60 * 1000);
-      const sentToday = await this.prisma.otpChallenge.count({
-        where: { email: { not: null }, createdAt: { gte: since24 } },
+    const since24 = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const dailyCap = Number(process.env.OTP_EMAIL_DAILY_CAP ?? 400);
+    const phoneDailyCap = Number(process.env.OTP_PHONE_DAILY_CAP ?? 10);
+    if (phoneDailyCap > 0) {
+      const sentToPhoneToday = await this.prisma.otpChallenge.count({
+        where: { phone, deliveredAt: { gte: since24 } },
       });
-      if (sentToday >= emailCap) {
+      if (sentToPhoneToday >= phoneDailyCap) {
+        throw new HttpException(
+          {
+            code: 'OTP_RATE_LIMITED',
+            message: 'Too many codes requested for this number. Try again tomorrow.',
+            details: { cap: phoneDailyCap, windowHours: 24 },
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+    }
+    if (target && dailyCap > 0) {
+      const sentToday = await this.prisma.otpChallenge.count({
+        where: { deliveredAt: { gte: since24 } },
+      });
+      if (sentToday >= dailyCap) {
         throw new HttpException(
           {
             code: 'OTP_EMAIL_BUDGET',
-            message: 'The daily e-mail budget for this service is used up. Try again tomorrow.',
-            details: { cap: emailCap },
+            message: 'The daily budget for this service is used up. Try again tomorrow.',
+            details: { cap: dailyCap },
           },
           HttpStatus.TOO_MANY_REQUESTS,
         );
@@ -124,6 +143,14 @@ export class OtpService {
       body: `رمز التحقق الخاص بك هو ${code}. صالح لمدة ${OTP_TTL_SECONDS / 60} دقائق.`,
       code,
     });
+
+    // Record the send, and only a real one: this is what the daily budget counts.
+    if (result.delivered) {
+      await this.prisma.otpChallenge.update({
+        where: { id: challenge.id },
+        data: { deliveredAt: new Date() },
+      });
+    }
 
     return {
       challengeId: challenge.id,

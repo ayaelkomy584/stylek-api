@@ -323,9 +323,13 @@ model OtpChallenge {
   expiresAt   DateTime    @map("expires_at") @db.Timestamptz(6)
   consumedAt  DateTime?   @map("consumed_at") @db.Timestamptz(6)
   ip          String?     @db.VarChar(45)
+  /// Set only when the code actually went out. The service-wide budget counts
+  /// these rows, so a failed send never spends the allowance.
+  deliveredAt DateTime?   @map("delivered_at") @db.Timestamptz(6)
   createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([phone, purpose, createdAt(sort: Desc)])
+  @@index([deliveredAt(sort: Desc)])
   @@map("otp_challenges")
 }
 
