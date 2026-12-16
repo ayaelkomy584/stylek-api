@@ -66,7 +66,13 @@ export class DiscoveryService {
 
   private shape(branch: any, origin?: { lat: number; lng: number }) {
     const services = (branch.services ?? []).filter((s: any) => s.isActive);
-    const prices = services.map((s: any) => Number(s.priceEgp)).filter((n: number) => Number.isFinite(n));
+    // Only priced services count towards "from". Number(null) is 0, which used
+    // to make a branch that prices at the counter look free; with no priced
+    // service at all the answer is null, and the card shows no price text,
+    // exactly like a branch with no services.
+    const prices = services
+      .map((s: any) => (s.priceEgp == null ? null : Number(s.priceEgp)))
+      .filter((n: number | null): n is number => n != null && Number.isFinite(n));
     const rawKm = origin && branch.lat != null && branch.lng != null ? distanceKm(origin, { lat: Number(branch.lat), lng: Number(branch.lng) }) : null;
     const distance = rawKm == null ? null : Number(rawKm.toFixed(2));
     return {
