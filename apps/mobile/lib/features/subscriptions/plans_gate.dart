@@ -18,7 +18,7 @@ const _title = 'اشترك في ستايلك';
 const _pricesLine = 'الأسعار دي اشتراك المراكز على ستايلك، مش رسوم على العملاء.';
 const _signup = 'اعمل حساب';
 const _browse = 'اتفرج الأول';
-const _lockLine = 'اعمل حساب عشان تحجز وتحفظ محلاتك المفضلة';
+const _lockLine = 'اعمل حساب عشان تحجز وتحفظ مراكزك المفضلة';
 const _renew = 'جدد الاشتراك';
 
 /// The announcement sheet: shown to a guest on the first open, and to a centre
