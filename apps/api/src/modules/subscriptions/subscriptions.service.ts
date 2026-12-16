@@ -165,8 +165,15 @@ export class SubscriptionsService {
         code: row.plan.code,
         nameAr: row.plan.nameAr,
         durationMonths: row.plan.durationMonths,
+        // What the centre pays today. The list price rides beside it, and the
+        // locked amount is what an activation actually recorded.
+        payableEgp: Number(payableBusinessPlanPrice(row.plan, now).amount),
+        launchPriceEgp: row.plan.launchPriceEgp == null ? null : Number(row.plan.launchPriceEgp),
         priceEgp: Number(row.plan.priceEgp),
-        monthlyEquivalentEgp: Number((Number(row.plan.priceEgp) / row.plan.durationMonths).toFixed(2)),
+        priceLockedEgp: row.priceLockedEgp == null ? null : Number(row.priceLockedEgp),
+        monthlyEquivalentEgp: Number(
+          (Number(payableBusinessPlanPrice(row.plan, now).amount) / row.plan.durationMonths).toFixed(2),
+        ),
       },
       trialEndsAt: row.trialEndsAt,
       startedAt: row.startedAt,
@@ -456,13 +463,16 @@ export class SubscriptionsService {
     if (!plan) return null;
     const now = new Date();
     const trialEndsAt = new Date(now.getTime() + 14 * 86_400_000);
+    // The row records what activation would charge today, not the list price, so
+    // a stored subscription never disagrees with the amount the centre will pay.
+    const { amount } = payableBusinessPlanPrice(plan, now);
     return tx.businessSubscription.create({
       data: {
         businessId,
         planId: plan.id,
         status: 'trialing',
         trialEndsAt,
-        priceLockedEgp: plan.priceEgp,
+        priceLockedEgp: amount,
       },
     });
   }
