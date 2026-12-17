@@ -1,4 +1,4 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication, RequestMethod, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
@@ -22,7 +22,10 @@ export type Fixtures = {
 export async function bootApp(): Promise<Fixtures> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = moduleRef.createNestApplication();
-  app.setGlobalPrefix('api');
+  // Same prefix and the same one exclusion as main.ts: the branch page lives at
+  // /b/<id> outside the api prefix because that is the address a printed code
+  // points at. A test app that mounts it under /api proves nothing about it.
+  app.setGlobalPrefix('api', { exclude: [{ path: 'b/:branchId', method: RequestMethod.GET }] });
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
   );
