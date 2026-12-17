@@ -1,0 +1,56 @@
+name: reminder-scans
+
+# Why this exists: the two reminder scans have no lazy fallback. Booking expiry
+# is covered when somebody opens a screen, but a reminder that never goes out is
+# simply lost, and a customer who books on Friday and hears nothing before a
+# Sunday appointment is the first failure anyone would notice. So the caller has
+# to live somewhere that does not depend on a person, and does not depend on any
+# one session of anything staying alive.
+#
+# Tokens: each scan takes the token derived from JWT_SECRET for its own scope
+# (apps/api/src/common/job-token.ts). The derived tokens are stored as repo
+# secrets, so JWT_SECRET itself never sits in GitHub, and a leaked one can only
+# trigger an idempotent scan. Both scans mark a row sent only after it goes out,
+# so an extra call sends nothing twice.
+#
+# Hourly, on the hour plus five minutes. GitHub can delay a scheduled run under
+# load, which is fine here: a reminder an hour late is still before the visit.
+#
+# GitHub disables scheduled workflows on a public repository after 60 days with
+# no repository activity. Any commit keeps them alive; check the Actions tab if
+# this has been quiet for a couple of months.
+on:
+  schedule:
+    - cron: '5 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: reminder-scans
+  cancel-in-progress: false
+
+jobs:
+  reminders:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Subscription reminders
+        env:
+          TOKEN: ${{ secrets.STYLEK_JOBS_TOKEN_SUBSCRIPTION_REMINDERS }}
+        run: |
+          code=$(curl -sS -o /tmp/sub.json -w '%{http_code}' --max-time 120 -X POST \
+            https://stylek-api.onrender.com/api/internal/jobs/subscription-reminders \
+            -H "x-jobs-token: $TOKEN")
+          echo "subscription-reminders answered $code: $(head -c 300 /tmp/sub.json)"
+          test "$code" = "201"
+
+      - name: Appointment reminders
+        env:
+          TOKEN: ${{ secrets.STYLEK_JOBS_TOKEN_APPOINTMENT_REMINDERS }}
+        run: |
+          code=$(curl -sS -o /tmp/appt.json -w '%{http_code}' --max-time 120 -X POST \
+            https://stylek-api.onrender.com/api/internal/jobs/appointment-reminders \
+            -H "x-jobs-token: $TOKEN")
+          echo "appointment-reminders answered $code: $(head -c 300 /tmp/appt.json)"
+          test "$code" = "201"
