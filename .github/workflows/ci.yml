@@ -45,9 +45,12 @@ jobs:
       - run: npm --workspace apps/admin-web run build
 
   # The app is where the written rule lived: docs/build-mobile.md said green
-  # tests are required and nothing checked. This checks, on every push that
-  # touches the app, including the branch the app agent pushes to.
+  # tests are required and nothing checked. The app source lives on phase1-app,
+  # so that is where this runs: main carries an older copy of apps/mobile that
+  # nobody builds from, and failing main on it only teaches people to ignore
+  # the colour.
   mobile:
+    if: github.ref == 'refs/heads/phase1-app'
     runs-on: ubuntu-latest
     defaults:
       run:

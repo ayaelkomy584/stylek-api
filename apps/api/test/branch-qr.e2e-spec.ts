@@ -12,6 +12,20 @@ describe('The branch QR and the ticket behind it', () => {
     staffToken = await f.tokenFor('manager.a1@fixture.invalid');
     serviceId = (await f.prisma.service.findFirstOrThrow({ where: { branchId: f.ids.branchA1, nameAr: 'حلاقة شعر' } })).id;
     await f.prisma.queueEntry.deleteMany({ where: { branchId: f.ids.branchA1 } });
+    // The page is live only for an approved business on a running subscription.
+    // State it here rather than inheriting whatever an earlier suite left: a
+    // page test that depends on another suite's leftovers proves nothing.
+    await f.prisma.business.update({ where: { id: f.ids.businessA }, data: { status: 'approved' } });
+    const plan = await f.prisma.subscriptionPlan.findFirstOrThrow({ where: { code: 'monthly' } });
+    const running = await f.prisma.businessSubscription.findFirst({ where: { businessId: f.ids.businessA } });
+    const trialEndsAt = new Date(Date.now() + 14 * 86_400_000);
+    if (running) {
+      await f.prisma.businessSubscription.update({ where: { id: running.id }, data: { status: 'trialing', trialEndsAt } });
+    } else {
+      await f.prisma.businessSubscription.create({
+        data: { businessId: f.ids.businessA, planId: plan.id, status: 'trialing', trialEndsAt, priceLockedEgp: plan.priceEgp },
+      });
+    }
   });
 
   afterAll(async () => {
@@ -82,10 +96,13 @@ describe('The branch QR and the ticket behind it', () => {
     expect(listed.body.data[0].qrImageUrl).toContain('/qr.png');
   });
 
-  it('says the branch is not available instead of showing an empty page', async () => {
+  it('answers as gone for a branch that is not available, not as a page that works', async () => {
+    // A printed code can outlive the centre it points at. The page says the one
+    // sentence and answers 404, so a customer is never shown an empty page that
+    // still looks live.
     const res = await request(f.app.getHttpServer())
       .get('/b/00000000-0000-0000-0000-000000000000')
-      .expect(200);
+      .expect(404);
     expect(res.text).toContain('المركز مش متاح دلوقتي. جرّب تاني بعد شوية.');
   });
 
@@ -130,7 +147,10 @@ describe('The branch QR and the ticket behind it', () => {
       .post(`/api/public/branches/${f.ids.branchA1}/queue/ticket`)
       .send({ name: ' ' })
       .expect(400);
-    expect(noName.body.error.code).toBe('NAME_REQUIRED');
+    // A blank or one-character name never reaches the server's own checks: the
+    // validation layer refuses it first, and the page maps that code to "write
+    // your name" rather than to the centre-unavailable sentence.
+    expect(noName.body.error.code).toBe('VALIDATION_FAILED');
 
     const otherService = await f.prisma.service.findFirstOrThrow({ where: { branchId: f.ids.branchB1 } });
     const wrong = await request(f.app.getHttpServer())

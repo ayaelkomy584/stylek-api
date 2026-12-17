@@ -306,8 +306,12 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
     SERVICE_NOT_FOUND: 'المركز مش متاح دلوقتي. جرّب تاني بعد شوية.',
     NOT_ACCEPTING: 'المركز مش متاح دلوقتي. جرّب تاني بعد شوية.',
     // The number already belongs to an account, so the page cannot book for it.
-    // The words are the app's own, from its sign-up screen, not new Arabic.
-    PHONE_HAS_ACCOUNT: 'الرقم ده متسجل قبل كده.'
+    // It sits right above the button that opens the app, so the two read as one
+    // instruction: sign in there, then book.
+    PHONE_HAS_ACCOUNT: 'الرقم ده عليه حساب. سجّل دخولك من التطبيق عشان تحجز.',
+    // A name that is blank or one character never reaches the server's own
+    // checks; the validation layer refuses it first.
+    VALIDATION_FAILED: 'اكتب اسمك.'
   };
 
   var bOpenApp = document.getElementById('b-open-app');
