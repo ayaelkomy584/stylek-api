@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Delete, Get, NotFoundException, Param, Post, Req, Res } from '@nestjs/common';
+import { BadRequestException, Controller, Delete, Get, NotFoundException, Param, Post, Query, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
@@ -31,7 +31,13 @@ export class IdCardController {
     summary: 'Upload or replace the business ID card photo (private)',
     description: `Raw image body (png, jpeg or webp), max 5 MB. Stored in the database; readable only by the owner and platform staff.`,
   })
-  async upload(@CurrentUser() user: RequestUser, @Param('id') id: string, @Req() req: Request & { access: Access }) {
+  async upload(
+    @CurrentUser() user: RequestUser,
+    @Param('id') id: string,
+    @Req() req: Request & { access: Access },
+    @Query('side') sideRaw?: string,
+  ) {
+    const side = parseSide(sideRaw);
     await this.requireOwned(req.access, id);
     const body = req.body as Buffer;
     if (!Buffer.isBuffer(body) || body.length === 0) {
@@ -48,15 +54,33 @@ export class IdCardController {
     if (!contentType || !ALLOWED.includes(contentType)) {
       throw new BadRequestException({ code: 'IMAGE_TYPE', message: 'Only png, jpeg or webp images are accepted' });
     }
+    // One update, one shape: both sides' columns come back whichever side was
+    // written, so the response below never has to know which branch ran.
     const updated = await this.prisma.business.update({
       where: { id },
-      data: { idCardBytes: new Uint8Array(body), idCardContentType: contentType, idCardUpdatedAt: new Date() },
-      select: { id: true, idCardUpdatedAt: true, idCardContentType: true },
+      data:
+        side === 'back'
+          ? {
+              idCardBackBytes: new Uint8Array(body),
+              idCardBackContentType: contentType,
+              idCardBackUpdatedAt: new Date(),
+            }
+          : { idCardBytes: new Uint8Array(body), idCardContentType: contentType, idCardUpdatedAt: new Date() },
+      select: {
+        id: true,
+        idCardUpdatedAt: true,
+        idCardContentType: true,
+        idCardBackUpdatedAt: true,
+        idCardBackContentType: true,
+      },
     });
+    const uploadedAt = side === 'back' ? updated.idCardBackUpdatedAt : updated.idCardUpdatedAt;
+    const storedType = side === 'back' ? updated.idCardBackContentType : updated.idCardContentType;
     return {
       businessId: updated.id,
-      uploadedAt: updated.idCardUpdatedAt,
-      contentType: updated.idCardContentType,
+      side,
+      uploadedAt,
+      contentType: storedType,
       bytes: body.length,
       actor: user.id,
     };
@@ -67,31 +91,53 @@ export class IdCardController {
   @ApiBearerAuth('access-token')
   @ApiProduces('image/jpeg')
   @ApiOperation({ summary: 'Read the business ID card photo (owner or platform staff only)' })
-  async serve(@Param('id') id: string, @Req() req: Request & { access: Access }, @Res() res: Response) {
+  async serve(
+    @Param('id') id: string,
+    @Req() req: Request & { access: Access },
+    @Res() res: Response,
+    @Query('side') sideRaw?: string,
+  ) {
+    const side = parseSide(sideRaw);
     await this.requireOwned(req.access, id);
     const row = await this.prisma.business.findUnique({
       where: { id },
-      select: { idCardBytes: true, idCardContentType: true, idCardUpdatedAt: true },
+      select: {
+        idCardBytes: true,
+        idCardContentType: true,
+        idCardUpdatedAt: true,
+        idCardBackBytes: true,
+        idCardBackContentType: true,
+        idCardBackUpdatedAt: true,
+      },
     });
-    if (!row?.idCardBytes || !row.idCardContentType) {
-      throw new NotFoundException({ code: 'ID_CARD_NOT_SET', message: 'No ID card photo uploaded for this business' });
+    const bytes = side === 'back' ? row?.idCardBackBytes : row?.idCardBytes;
+    const storedType = side === 'back' ? row?.idCardBackContentType : row?.idCardContentType;
+    if (!bytes || !storedType) {
+      throw new NotFoundException({
+        code: 'ID_CARD_NOT_SET',
+        message: `No ID card ${side} photo uploaded for this business`,
+      });
     }
-    res.setHeader('Content-Type', row.idCardContentType);
+    res.setHeader('Content-Type', storedType);
     res.setHeader('Cache-Control', 'private, no-store');
-    res.status(200).send(Buffer.from(row.idCardBytes));
+    res.status(200).send(Buffer.from(bytes));
   }
 
   @Delete(':id/id-card')
   @Permissions(PERMISSIONS.businessUpdate)
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Delete the business ID card photo' })
-  async remove(@Param('id') id: string, @Req() req: Request & { access: Access }) {
+  async remove(@Param('id') id: string, @Req() req: Request & { access: Access }, @Query('side') sideRaw?: string) {
+    const side = parseSide(sideRaw);
     await this.requireOwned(req.access, id);
     await this.prisma.business.update({
       where: { id },
-      data: { idCardBytes: null, idCardContentType: null, idCardUpdatedAt: null },
+      data:
+        side === 'back'
+          ? { idCardBackBytes: null, idCardBackContentType: null, idCardBackUpdatedAt: null }
+          : { idCardBytes: null, idCardContentType: null, idCardUpdatedAt: null },
     });
-    return { businessId: id, deleted: true };
+    return { businessId: id, side, deleted: true };
   }
 
   private async requireOwned(access: Access, id: string) {
@@ -99,6 +145,17 @@ export class IdCardController {
     if (!business) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Unknown business' });
     this.access.assertBusiness(access, id);
   }
+}
+
+/**
+ * Which side of the card a request is about. No parameter means the front, so
+ * every caller written before the back existed keeps working unchanged.
+ */
+function parseSide(raw: string | undefined): 'front' | 'back' {
+  if (raw === undefined || raw === '') return 'front';
+  const value = raw.toLowerCase();
+  if (value === 'front' || value === 'back') return value;
+  throw new BadRequestException({ code: 'ID_CARD_SIDE', message: 'side must be front or back' });
 }
 
 function detectImage(body: Buffer): string | null {
