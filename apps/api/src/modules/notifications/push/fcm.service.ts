@@ -1,14 +1,21 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { createSign } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 /**
  * FCM HTTP v1, the current API: the legacy server key endpoint was retired in
  * 2024, so nothing here talks to it.
  *
- * Credentials come from one environment variable, FCM_SERVICE_ACCOUNT_JSON: the
- * service account key file, either raw JSON or base64 of it. With it absent every
- * call is a no-op that reports "not configured", so the API behaves exactly as it
- * does today and simply never sends.
+ * Credentials come from one of two places, checked in this order:
+ *
+ *   FCM_SERVICE_ACCOUNT_FILE  the path of the key file on disk, which is what a
+ *                             Render Secret File is: mounted at boot, kept across
+ *                             deploys, never typed into a masked field.
+ *   FCM_SERVICE_ACCOUNT_JSON  the key itself, raw JSON or base64 of it. Kept for
+ *                             a local run, not for the dashboard.
+ *
+ * With neither present every call is a no-op that reports "not configured", so
+ * the API behaves exactly as it does today and simply never sends.
  */
 /** Data-only, all values strings: FCM rejects anything else. */
 export type PushPayload = Record<string, string>;
@@ -28,7 +35,7 @@ export class FcmService {
   /** Reads the key once; null means pushes are off in this environment. */
   private credentials(): ServiceAccount | null {
     if (this.account !== undefined) return this.account;
-    const raw = process.env.FCM_SERVICE_ACCOUNT_JSON?.trim();
+    const raw = this.rawCredentials();
     if (!raw) {
       this.account = null;
       return null;
@@ -50,6 +57,20 @@ export class FcmService {
       this.account = null;
       return null;
     }
+  }
+
+  /** The key as text: from the mounted file when there is one, else the env. */
+  private rawCredentials(): string | null {
+    const path = process.env.FCM_SERVICE_ACCOUNT_FILE?.trim();
+    if (path) {
+      try {
+        return readFileSync(path, 'utf8');
+      } catch (error) {
+        this.logger.warn(`FCM_SERVICE_ACCOUNT_FILE ${path} could not be read: ${(error as Error).message}`);
+      }
+    }
+    const inline = process.env.FCM_SERVICE_ACCOUNT_JSON?.trim();
+    return inline || null;
   }
 
   isConfigured(): boolean {

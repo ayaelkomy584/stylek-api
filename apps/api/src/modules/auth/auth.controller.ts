@@ -6,6 +6,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { AccessService } from '../rbac/access.service';
 import { AuthService } from './auth.service';
 import { OtpService } from './otp.service';
+import { PushService } from '../notifications/push/push.service';
 import type { Access } from '../../common/types/access.types';
 import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
 import { clientIp } from '../../common/http/request-context';
@@ -72,6 +73,7 @@ export class AuthController {
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
     private readonly otp: OtpService,
+    private readonly push: PushService,
   ) {}
 
   @Public()
@@ -153,6 +155,10 @@ export class AuthController {
     return {
       demoLogin: process.env.NODE_ENV !== 'production' && process.env.DEMO_LOGIN === 'true',
       appDemoLogin: process.env.NODE_ENV !== 'production' && process.env.DEMO_APP_LOGIN === 'true',
+      // Whether this deployment can actually reach FCM. The app asks instead of
+      // assuming: a build with push compiled in still has to be told that the
+      // server has a credential, and a build without one is told the truth too.
+      pushConfigured: this.push.isConfigured(),
     };
   }
 
