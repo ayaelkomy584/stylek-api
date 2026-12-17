@@ -63,9 +63,17 @@ export class AvailabilityService {
       take: 200,
       select: { id: true, slotId: true, branchId: true },
     });
+    let expired = 0;
     for (const booking of stale) {
-      await this.prisma.$transaction(async (tx) => {
-        await tx.booking.update({ where: { id: booking.id }, data: { status: BookingStatus.expired } });
+      // Conditional on the row still being pending: the scheduled sweep and the
+      // lazy sweep inside a read can both pick up the same hold, and only the
+      // one whose update matches may decrement the slot and tell the customer.
+      const claimed = await this.prisma.$transaction(async (tx) => {
+        const moved = await tx.booking.updateMany({
+          where: { id: booking.id, status: BookingStatus.pending },
+          data: { status: BookingStatus.expired },
+        });
+        if (moved.count === 0) return false;
         await tx.bookingEvent.create({
           data: { bookingId: booking.id, fromStatus: BookingStatus.pending, toStatus: BookingStatus.expired, reason: 'hold expired' },
         });
@@ -75,13 +83,16 @@ export class AvailabilityService {
             data: { bookedCount: { decrement: 1 } },
           });
         }
+        return true;
       });
+      if (!claimed) continue;
+      expired += 1;
       // After the row is committed, so a notice never describes a lapse that
       // rolled back. The customer is the one who needs to hear it.
       const lapsed = await this.prisma.booking.findUnique({ where: { id: booking.id }, include: EXPIRY_INCLUDE });
       if (lapsed) await this.push.bookingChanged(lapsed, null);
     }
-    return stale.length;
+    return expired;
   }
 
   async availability(params: {

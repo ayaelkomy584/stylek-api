@@ -251,7 +251,10 @@ export class SubscriptionsService {
     for (const reminder of due) {
       const isLatest = latestByBusiness.get(reminder.businessId) === reminder.id;
       if (!isLatest) {
-        await this.prisma.subscriptionReminder.update({ where: { id: reminder.id }, data: { sentAt: now, channel: 'skipped' } });
+        await this.prisma.subscriptionReminder.updateMany({
+          where: { id: reminder.id, sentAt: null },
+          data: { sentAt: now, channel: 'skipped' },
+        });
         result.skippedStale += 1;
         continue;
       }
@@ -285,14 +288,32 @@ export class SubscriptionsService {
         result.skippedNoEmail += 1;
         continue;
       }
+
+      // Claim the row before anything leaves the building. Three callers can now
+      // fire this scan in the same minute (the repository workflow, the cron
+      // service and the agent's own wake), and all three see the same row as due.
+      // Only the one whose conditional update matches gets to send, so the owner
+      // never receives the same reminder twice.
+      const claim = await this.prisma.subscriptionReminder.updateMany({
+        where: { id: reminder.id, sentAt: null },
+        data: { sentAt: now, channel: 'sending' },
+      });
+      if (claim.count === 0) {
+        result.skippedStale += 1;
+        continue;
+      }
+
       const sent = await this.delivery.send({ to: email, subject: text.subject, body: text.body });
       if (sent.delivered) {
-        await this.prisma.subscriptionReminder.update({
-          where: { id: reminder.id },
-          data: { sentAt: new Date(), channel: sent.channel },
-        });
+        await this.prisma.subscriptionReminder.update({ where: { id: reminder.id }, data: { channel: sent.channel } });
         result.sent += 1;
       } else {
+        // Release the claim: a failed send must be retried by the next run, not
+        // swallowed because one attempt marked it.
+        await this.prisma.subscriptionReminder.update({
+          where: { id: reminder.id },
+          data: { sentAt: null, channel: null },
+        });
         result.failed += 1;
       }
     }
