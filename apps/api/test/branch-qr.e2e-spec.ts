@@ -29,6 +29,9 @@ describe('The branch QR and the ticket behind it', () => {
   });
 
   afterAll(async () => {
+    // The tickets this suite takes are real queue rows, and another suite counts
+    // them. Leave the branch as it was found.
+    await f.prisma.queueEntry.deleteMany({ where: { branchId: f.ids.branchA1 } });
     await f.app.close();
   });
 
