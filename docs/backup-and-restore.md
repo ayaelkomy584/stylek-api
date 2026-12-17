@@ -114,3 +114,49 @@ curl -s -X POST https://stylek-api.onrender.com/api/internal/jobs/booking-expiry
 
 A wrong or missing token answers 404. The lazy sweep inside the availability and
 my-bookings reads stays as the safety net between runs.
+
+## The reminder scans
+
+Two more jobs run on the same clock and the same token scheme, and both are
+called by the accounts agent's own schedule, not by GitHub:
+
+| Job | Endpoint | Scope in the token | Cadence |
+| --- | --- | --- | --- |
+| Appointment reminders | `POST /api/internal/jobs/appointment-reminders` | `stylek-jobs:appointment-reminders` | hourly |
+| Subscription reminders | `POST /api/internal/jobs/subscription-reminders` | `stylek-jobs:subscription-reminders` | hourly |
+
+Each scan is idempotent, so a manual run or a retry never sends the same
+reminder twice, and the two share one schedule entry because they are due at
+the same moment.
+
+The caller derives the token per job; a token derived for one scope is refused
+by the others, and a wrong or missing token answers 404:
+
+```bash
+token() { printf "stylek-jobs:$1" | openssl dgst -sha256 -hmac "$JWT_SECRET" -r | cut -d' ' -f1; }
+curl -s -X POST https://stylek-api.onrender.com/api/internal/jobs/appointment-reminders -H "x-jobs-token: $(token appointment-reminders)"
+curl -s -X POST https://stylek-api.onrender.com/api/internal/jobs/subscription-reminders -H "x-jobs-token: $(token subscription-reminders)"
+```
+
+Both answer `201` with a small count object (`{"due":n,"sent":n,...}` and
+`{"due":n,"sent":n,"skipped":n,"failed":n,"pushConfigured":bool}`). A `201` with
+`due: 0` means the scan ran and found nothing to send; it does not prove a
+reminder would go out, which is why the first real one is watched by hand.
+
+**What the numbers mean.** `pushConfigured: false` on the appointment scan means
+push is not configured on this service, so that scan finds its reminders and
+cannot deliver them. Until push is configured, appointment reminders are
+computed and silent.
+
+**When a scan has not run.** Nothing breaks immediately: the reads that matter
+(appointment lists, subscription state) compute the same facts when a screen
+loads, so a missed run delays a notice rather than losing it. But a long gap
+means a centre can lapse with no warning and drop off every public surface, and
+customers can miss their times. Check the schedule first, then run the scan by
+hand with the curl above and read the counts.
+
+**The schedule lives on one agent.** All three scans, and the daily backup, run
+as wakes on the accounts agent. They live exactly as long as that agent does. If
+the agent is retired, these jobs stop silently, and the recovery is the same as
+for the backup: run them by hand from a machine that holds `JWT_SECRET`, and put
+them somewhere that outlives the agent before relying on them.
