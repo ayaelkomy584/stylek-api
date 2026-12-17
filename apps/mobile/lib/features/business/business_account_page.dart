@@ -401,7 +401,7 @@ class _BusinessAccountPageState extends ConsumerState<BusinessAccountPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('بيانات الحساب')),
+      appBar: AppBar(title: const Text('بيانات المركز')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(

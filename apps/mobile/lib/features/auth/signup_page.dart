@@ -75,7 +75,11 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   double? _businessLat;
   double? _businessLng;
 
-  XFile? _idCard;
+  /// The card has two sides and a centre photographs both. Each side is its own
+  /// field so nobody has to guess which photo goes where; the front is enough to
+  /// finish, the back is extra.
+  XFile? _idCardFront;
+  XFile? _idCardBack;
   String? _devCode;
   String? _error;
   String? _note;
@@ -287,7 +291,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
       }
       if (mounted) context.go('/');
     } on DioException catch (e) {
-      setState(() => _error = _message(e, 'تعذر إنشاء الحساب'));
+      setState(() => _error = _message(e, _accountType == 'business' ? 'تعذر إنشاء المركز' : 'تعذر إنشاء الحساب'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -329,10 +333,23 @@ class _SignupPageState extends ConsumerState<SignupPage> {
       ],
     );
     final businessId = '${business['id']}';
-    if (_idCard != null && businessId.isNotEmpty) {
-      final bytes = await _idCard!.readAsBytes();
-      final mime = _idCard!.mimeType ?? _mimeFromName(_idCard!.name);
-      await api.uploadIdCard(businessId, bytes, mime);
+    if (_idCardFront != null && businessId.isNotEmpty) {
+      final bytes = await _idCardFront!.readAsBytes();
+      final mime = _idCardFront!.mimeType ?? _mimeFromName(_idCardFront!.name);
+      await api.uploadIdCard(businessId, bytes, mime, side: 'front');
+    }
+    if (_idCardBack != null && businessId.isNotEmpty) {
+      // The back is the extra side: if that one upload fails, the centre still
+      // exists and its front is on file, so the signup finishes instead of
+      // throwing away an account that was created a moment ago.
+      try {
+        final bytes = await _idCardBack!.readAsBytes();
+        final mime = _idCardBack!.mimeType ?? _mimeFromName(_idCardBack!.name);
+        await api.uploadIdCard(businessId, bytes, mime, side: 'back');
+      } on DioException {
+        // Deliberately silent: the front went up, and the centre can add the
+        // back from its own page later.
+      }
     }
     return true;
   }
@@ -355,7 +372,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     });
   }
 
-  Future<void> _pickIdCard() async {
+  Future<void> _pickIdCard({required bool back}) async {
     final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 2400);
     if (picked == null) return;
     final bytes = await picked.readAsBytes();
@@ -364,7 +381,11 @@ class _SignupPageState extends ConsumerState<SignupPage> {
       return;
     }
     setState(() {
-      _idCard = picked;
+      if (back) {
+        _idCardBack = picked;
+      } else {
+        _idCardFront = picked;
+      }
       _error = null;
     });
   }
@@ -395,6 +416,44 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     );
   }
 
+  /// One card side. The empty box carries the icon and nothing else, so the
+  /// label above it is the only thing that says what it wants; once a photo is
+  /// chosen the file name replaces the icon.
+  Widget _cardBox(XFile? file, {required VoidCallback onTap}) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        height: 96,
+        decoration: BoxDecoration(
+          color: kTile,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: kTile),
+        ),
+        child: Center(
+          child: file == null
+              ? Icon(Icons.add_photo_alternate_outlined, size: 30, color: kGold)
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.check_circle_outline, size: 20, color: kGold),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        file.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textDirection: TextDirection.ltr,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+
   Widget _field(TextEditingController controller, String label,
       {TextInputType? keyboard, bool ltr = false, bool optional = false, int lines = 1}) {
     return Column(
@@ -406,7 +465,13 @@ class _SignupPageState extends ConsumerState<SignupPage> {
           keyboardType: keyboard,
           maxLines: lines,
           textDirection: ltr ? TextDirection.ltr : null,
-          decoration: const InputDecoration(),
+          decoration: InputDecoration(
+            // The label above can scroll out of view while the field stays on
+            // screen, which leaves an empty box nobody can name. The same words
+            // inside the box keep it named at every scroll position.
+            hintText: label,
+            hintStyle: TextStyle(fontSize: 14, color: kMutedFaint),
+          ),
         ),
       ],
     );
@@ -416,7 +481,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   Widget build(BuildContext context) {
     final isBusiness = _accountType == 'business';
     return Scaffold(
-      appBar: AppBar(title: const Text('حساب جديد')),
+      appBar: AppBar(title: Text(isBusiness ? 'مركز جديد' : 'حساب جديد')),
       body: ListView(
         controller: _scroll,
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
@@ -550,45 +615,16 @@ class _SignupPageState extends ConsumerState<SignupPage> {
             const Text('ساعات العمل', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             WorkingHoursEditor(controller: _hours),
-            _label('صورة البطاقة'),
-            InkWell(
-              onTap: _pickIdCard,
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                height: 96,
-                decoration: BoxDecoration(
-                  color: kTile,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: kTile),
-                ),
-                child: Center(
-                  child: _idCard == null
-                      ? Icon(Icons.badge_outlined, size: 30, color: kGold)
-                      : Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.check_circle_outline, size: 20, color: kGold),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                _idCard!.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textDirection: TextDirection.ltr,
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                            ),
-                          ],
-                        ),
-                ),
-              ),
-            ),
+            _label('صورة البطاقة - الوش'),
+            _cardBox(_idCardFront, onTap: () => _pickIdCard(back: false)),
+            _label('صورة البطاقة - الظهر', optional: true),
+            _cardBox(_idCardBack, onTap: () => _pickIdCard(back: true)),
           ],
           const SizedBox(height: 18),
           FilledButton(
             onPressed: _busy ? null : _verify,
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-            child: const Text('إنشاء الحساب'),
+            child: Text(isBusiness ? 'إنشاء المركز' : 'إنشاء الحساب'),
           ),
           if (_note != null) ...[
             const SizedBox(height: 12),

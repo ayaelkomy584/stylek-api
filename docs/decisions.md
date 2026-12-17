@@ -104,3 +104,24 @@
 الكيو ار بيتولد 1024 افتراضياً و2048 للمشاركة والطباعة، أسود على أبيض بمساحة فاضية حواليه، ومن غير لوجو جواه عشان يتقرأ.
 
 ولما يجي دومين خاص، المسار بيفضل زي ما هو والتحويل بيتظبط على السيرفر، فالأكواد المطبوعة متتغيرش.
+
+## The ID card has two sides
+
+Ahmed asked for the card photo as front and back. The API stored one image on
+the business (`id_card_bytes`), so the second side got its own nullable columns
+(`id_card_back_*`) and the existing `/businesses/:id/id-card` endpoint took a
+`side=front|back` query parameter instead of a second endpoint. No parameter
+means front, so every caller written before the back existed still works.
+
+The front stays optional, as it was; the back is extra. The app uploads the
+front first and then the back in its own try/catch: if the back fails (the API
+without the migration, a bad image), the centre still exists with its front on
+file and the signup finishes instead of discarding an account created a moment
+earlier.
+
+## The create-centre screen says «مركز», not «حساب»
+
+The signup screen serves both account types, so its title and its button follow
+the type the person picked: «مركز جديد» / «إنشاء المركز» for a centre,
+«حساب جديد» / «إنشاء الحساب» for a customer. The failure line under the form
+follows the same rule. The centre's own data page is «بيانات المركز».
