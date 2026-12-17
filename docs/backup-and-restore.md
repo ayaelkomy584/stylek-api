@@ -159,6 +159,17 @@ is claimed with a conditional update before anything is sent, a failed send
 releases the claim, and the guest purge deletes by condition so running it twice
 removes the same row once.
 
+The claim is never allowed to become the reason a reminder disappears. On the
+subscription path a row still marked `sending` fifteen minutes later is given
+back to unsent and retried by the next scan: a send is one mail round trip and
+the scan runs hourly, so fifteen minutes is far longer than any send still in
+flight and far shorter than the next scan. The appointment path claims its
+moment by inserting the row, so when the push fails it deletes that row and the
+next scan claims it again; when the push went out but the row could not be
+marked, the claim stays on purpose, because releasing it there is how the same
+push goes out twice. The scan's answer carries `reaped` so a released claim is
+visible in the response rather than only in the log.
+
 1. cron-job.org, the primary. Account: the STYLEK monitor entry in the vault.
    - STYLEK subscription reminders, POST /api/internal/jobs/subscription-reminders,
      hourly at :05, header `x-jobs-token` derived for `stylek-jobs:subscription-reminders`.

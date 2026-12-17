@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AccessService } from '../rbac/access.service';
@@ -64,6 +64,8 @@ export class SubscriptionsService {
     { kind: 'd1', days: 1 },
     { kind: 'd0', days: 0 },
   ] as const;
+
+  private readonly logger = new Logger(SubscriptionsService.name);
 
   constructor(
     private readonly prisma: PrismaService,
@@ -229,12 +231,37 @@ export class SubscriptionsService {
   }
 
   /**
+   * How long a claim may stay 'sending' before it is treated as abandoned.
+   * A send is one mail round trip, seconds at most; the scan runs hourly. Fifteen
+   * minutes is far above any send still in flight and far below the next scan, so
+   * a row released here is retried by the very next scan rather than a day later.
+   */
+  static readonly STALE_CLAIM_MINUTES = 15;
+
+  /**
+   * A crash between claiming a row and sending it leaves the claim set and the
+   * row never due again, which loses that reminder silently. Give it back.
+   */
+  private async releaseStaleClaims(now: Date): Promise<number> {
+    const cutoff = new Date(now.getTime() - SubscriptionsService.STALE_CLAIM_MINUTES * 60_000);
+    const { count } = await this.prisma.subscriptionReminder.updateMany({
+      where: { channel: 'sending', sentAt: { lt: cutoff } },
+      data: { sentAt: null, channel: null },
+    });
+    if (count > 0) {
+      this.logger.warn(`released ${count} reminder claim(s) stuck in 'sending' for over ${SubscriptionsService.STALE_CLAIM_MINUTES} minutes`);
+    }
+    return count;
+  }
+
+  /**
    * Send every reminder that is due. Idempotent: a row is marked sent only after
    * a channel accepted it, so a failed send is retried on the next run.
    */
   async runReminders(now: Date = new Date()) {
+    const reaped = await this.releaseStaleClaims(now);
     const due = await this.dueReminders(now);
-    const result = { due: due.length, sent: 0, skippedNoText: 0, skippedNoEmail: 0, skippedStale: 0, failed: 0 };
+    const result = { due: due.length, sent: 0, skippedNoText: 0, skippedNoEmail: 0, skippedStale: 0, failed: 0, reaped };
 
     // A missed day must not turn into two notices at once, and a seven-day
     // warning that arrives after the period ended is worse than no warning. Per

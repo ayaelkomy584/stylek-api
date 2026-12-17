@@ -63,14 +63,30 @@ export class AppointmentReminderService {
         }
         try {
           await this.push.appointmentReminder(booking, moment.kind);
+        } catch (error) {
+          // Release the claim so the next scan retries this moment. Keeping it
+          // would swallow the reminder for good: the customer would hear nothing
+          // and nothing would say so. A failed push is the moment to try again,
+          // not the moment to give up quietly.
+          await this.prisma.appointmentReminder
+            .deleteMany({ where: { bookingId: booking.id, kind: moment.kind, sentAt: null } })
+            .catch(() => undefined);
+          this.logger.warn(`appointment reminder failed for ${booking.id}: ${(error as Error).message}`);
+          result.failed += 1;
+          continue;
+        }
+        try {
           await this.prisma.appointmentReminder.update({
             where: { bookingId_kind: { bookingId: booking.id, kind: moment.kind } },
             data: { sentAt: new Date() },
           });
           result.sent += 1;
         } catch (error) {
-          this.logger.warn(`appointment reminder failed for ${booking.id}: ${(error as Error).message}`);
-          result.failed += 1;
+          // The push went out; the row stays claimed on purpose, because releasing
+          // it here is how the same reminder gets sent twice. Counted as sent,
+          // since it was.
+          this.logger.warn(`appointment reminder sent but not marked for ${booking.id}: ${(error as Error).message}`);
+          result.sent += 1;
         }
       }
     }

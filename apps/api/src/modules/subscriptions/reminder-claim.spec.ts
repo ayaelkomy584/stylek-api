@@ -21,9 +21,24 @@ describe('subscription reminder scan with two callers at once', () => {
     ];
     const prisma = {
       subscriptionReminder: {
-        findMany: async () => rows.map((r) => ({ ...r })),
+        findMany: async ({ where }: any = {}) =>
+          rows
+            .filter((r) => !where || !('sentAt' in where) || r.sentAt === where.sentAt)
+            .filter((r) => !where?.dueAt?.lte || r.dueAt <= where.dueAt.lte)
+            .map((r) => ({ ...r })),
         // Mirrors the conditional update: only a row still unsent can be claimed.
         updateMany: async ({ where, data }: any) => {
+          // The reaper's sweep: everything still 'sending' and older than the cutoff.
+          if (where.channel === 'sending' && where.sentAt?.lt) {
+            let count = 0;
+            for (const row of rows) {
+              if (row.channel === 'sending' && row.sentAt && row.sentAt < where.sentAt.lt) {
+                Object.assign(row, data);
+                count += 1;
+              }
+            }
+            return { count };
+          }
           const row = rows.find((r) => r.id === where.id);
           if (!row) return { count: 0 };
           if ('sentAt' in where && where.sentAt === null && row.sentAt !== null) return { count: 0 };
@@ -68,5 +83,33 @@ describe('subscription reminder scan with two callers at once', () => {
     expect(result.failed).toBe(1);
     expect(rows[0].sentAt).toBeNull();
     expect(rows[0].channel).toBeNull();
+  });
+
+  // A claim is set before the send, so a process that dies mid-send leaves the row
+  // claimed and never due again. Without the reaper that reminder is lost in
+  // silence, which is worse than a duplicate because nobody finds out.
+  it('gives back a claim left in sending by a crash, and sends it on the same run', async () => {
+    const { service, delivery, rows } = harness();
+    rows[0].sentAt = new Date(Date.now() - 20 * 60_000);
+    rows[0].channel = 'sending';
+
+    const result = await service.runReminders(new Date());
+
+    expect(result.reaped).toBe(1);
+    expect(delivery.send).toHaveBeenCalledTimes(1);
+    expect(result.sent).toBe(1);
+    expect(rows[0].channel).toBe('email');
+  });
+
+  it('leaves a claim alone while its send could still be in flight', async () => {
+    const { service, delivery, rows } = harness();
+    rows[0].sentAt = new Date(Date.now() - 60_000);
+    rows[0].channel = 'sending';
+
+    const result = await service.runReminders(new Date());
+
+    expect(result.reaped).toBe(0);
+    expect(delivery.send).not.toHaveBeenCalled();
+    expect(rows[0].channel).toBe('sending');
   });
 });
