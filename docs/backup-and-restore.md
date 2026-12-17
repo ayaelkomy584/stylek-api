@@ -151,6 +151,39 @@ curl -s -X POST https://stylek-api.onrender.com/api/internal/jobs/appointment-re
 curl -s -X POST https://stylek-api.onrender.com/api/internal/jobs/subscription-reminders -H "x-jobs-token: $(token subscription-reminders)"
 ```
 
+## Who calls the scans
+
+Three callers, on purpose, because a scan that nobody triggers is a customer who
+hears nothing. All of them are safe to run at the same moment: each reminder row
+is claimed with a conditional update before anything is sent, a failed send
+releases the claim, and the guest purge deletes by condition so running it twice
+removes the same row once.
+
+1. cron-job.org, the primary. Account: the STYLEK monitor entry in the vault.
+   - STYLEK subscription reminders, POST /api/internal/jobs/subscription-reminders,
+     every 15 minutes, header `x-jobs-token` derived for `stylek-jobs:subscription-reminders`.
+   - STYLEK appointment reminders, POST /api/internal/jobs/appointment-reminders,
+     every 15 minutes, token derived for `stylek-jobs:appointment-reminders`.
+   - STYLEK guest purge, POST /api/internal/jobs/guest-purge, hourly, token
+     derived for `stylek-jobs:guest-purge`.
+   - STYLEK API keep-awake, GET /api/auth/config, every 5 minutes. That route
+     answers from memory and never touches the database, which is deliberate:
+     the database is allowed to suspend so the free compute allowance lasts.
+2. GitHub Actions, `.github/workflows/reminder-scans.yml`, hourly at :05, the same
+   three endpoints with the derived tokens in repository secrets. It is the
+   second caller and not the only one because GitHub's scheduler on this
+   repository runs late: a */10 workflow measured at 16:24, 17:10 and 17:52, and
+   the first scheduled reminder fire never arrived at all.
+3. The accounts agent's own schedule, hourly, for the same three scans plus the
+   uptime check.
+
+Evidence that any of them ran is `public.job_runs`: one row per call with the
+counts the scan produced. Silence there is the failure to look for.
+
+Rotating `JWT_SECRET` breaks every one of these at once, because every token is
+derived from it: recompute the three tokens, update the cron-job.org headers and
+the GitHub secrets, then let one fire and check `job_runs` before walking away.
+
 ## The push credential
 
 Firebase Cloud Messaging needs the service account key, and the key never lives
