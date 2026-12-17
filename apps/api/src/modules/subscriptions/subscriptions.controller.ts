@@ -2,6 +2,7 @@ import { Body, Controller, Get, Headers, NotFoundException, Param, Patch, Post, 
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsIn, IsNumber, IsOptional, IsString, Length, MinLength, Min } from 'class-validator';
 import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
+import { jobTokenAccepted } from '../../common/job-token';
 import { Permissions } from '../../common/decorators/permissions.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import type { Access } from '../../common/types/access.types';
@@ -58,8 +59,9 @@ class UpdatePlanDto {
 }
 
 /**
- * The reminder scan. Any scheduler can call it with the shared token; nothing
- * else can. It is idempotent, so calling it twice sends nothing twice.
+ * The reminder scans. Any scheduler can call them with the token derived from
+ * JWT_SECRET for that scan; nothing else can. They are idempotent, so calling
+ * one twice sends nothing twice.
  */
 @ApiTags('subscriptions')
 @Controller('internal/jobs')
@@ -73,8 +75,7 @@ export class SubscriptionJobsController {
   @Post('subscription-reminders')
   @ApiOperation({ summary: 'Send every subscription reminder that is due' })
   run(@Headers('x-jobs-token') token: string) {
-    const expected = process.env.JOBS_TOKEN;
-    if (!expected || token !== expected) {
+    if (!jobTokenAccepted(token, 'subscription-reminders')) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     }
     return this.subscriptions.runReminders();
@@ -84,8 +85,7 @@ export class SubscriptionJobsController {
   @Post('appointment-reminders')
   @ApiOperation({ summary: 'Push the reminders for appointments coming up' })
   runAppointments(@Headers('x-jobs-token') token: string) {
-    const expected = process.env.JOBS_TOKEN;
-    if (!expected || token !== expected) {
+    if (!jobTokenAccepted(token, 'appointment-reminders')) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     }
     return this.appointmentReminders.run();

@@ -1,6 +1,6 @@
 import { Controller, Headers, NotFoundException, Post } from '@nestjs/common';
-import { createHmac, timingSafeEqual } from 'node:crypto';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { jobTokenAccepted } from '../../common/job-token';
 import { Public } from '../../common/decorators/public.decorator';
 import { AvailabilityService } from './availability.service';
 
@@ -15,26 +15,14 @@ export class BookingJobsController {
   constructor(private readonly availability: AvailabilityService) {}
 
   /**
-   * The token the scheduled job presents. It is derived from JWT_SECRET, which
-   * the service already holds, so no plaintext job token lives in the
-   * environment, in a repository secret or in a dashboard field. Compared in
-   * constant time and never logged.
+   * The token the scheduled job presents, derived from JWT_SECRET (see
+   * common/job-token.ts). No plaintext job token exists anywhere.
    */
-  private tokenAccepted(given: string | undefined): boolean {
-    if (!given) return false;
-    const secret = process.env.JWT_SECRET;
-    if (!secret) return false;
-    const derived = createHmac('sha256', secret).update('stylek-jobs:booking-expiry').digest('hex');
-    const a = Buffer.from(given);
-    const b = Buffer.from(derived);
-    return a.length === b.length && timingSafeEqual(a, b);
-  }
-
   @Public()
   @Post('booking-expiry')
   @ApiOperation({ summary: 'Expire every request the branch never answered, and tell the customer' })
   async run(@Headers('x-jobs-token') token: string) {
-    if (!this.tokenAccepted(token)) {
+    if (!jobTokenAccepted(token, 'booking-expiry')) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     }
     const expired = await this.availability.expireStale();

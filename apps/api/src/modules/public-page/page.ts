@@ -304,7 +304,10 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
     SLOT_TAKEN: 'الميعاد ده اتحجز قبلك بلحظة. اختار ميعاد تاني.',
     BRANCH_NOT_FOUND: 'المركز مش متاح دلوقتي. جرّب تاني بعد شوية.',
     SERVICE_NOT_FOUND: 'المركز مش متاح دلوقتي. جرّب تاني بعد شوية.',
-    NOT_ACCEPTING: 'المركز مش متاح دلوقتي. جرّب تاني بعد شوية.'
+    NOT_ACCEPTING: 'المركز مش متاح دلوقتي. جرّب تاني بعد شوية.',
+    // The number already belongs to an account, so the page cannot book for it.
+    // The words are the app's own, from its sign-up screen, not new Arabic.
+    PHONE_HAS_ACCOUNT: 'الرقم ده متسجل قبل كده.'
   };
 
   var bOpenApp = document.getElementById('b-open-app');

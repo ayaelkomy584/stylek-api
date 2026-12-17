@@ -1,6 +1,12 @@
+import { createHmac } from 'node:crypto';
 import request from 'supertest';
 import { bootApp, type Fixtures } from './helpers';
 import { requestExpiresAt } from '../src/modules/bookings/request-window';
+
+// The scheduled job presents a token derived from JWT_SECRET; there is no
+// plaintext job token anywhere, so the test derives it the same way.
+const jobToken = (): string =>
+  createHmac('sha256', process.env.JWT_SECRET as string).update('stylek-jobs:booking-expiry').digest('hex');
 
 const HOUR = 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
@@ -39,7 +45,6 @@ describe('A request the branch never answered', () => {
     let date = dayOffset(3);
 
     beforeAll(async () => {
-      process.env.JOBS_TOKEN = 'test-jobs-token';
       f = await bootApp();
       customerToken = await f.tokenFor('customer@fixture.invalid');
       customerId = (await f.prisma.user.findFirstOrThrow({ where: { email: 'customer@fixture.invalid' } })).id;
@@ -80,7 +85,7 @@ describe('A request the branch never answered', () => {
       // Nothing has touched the app: the only call now is the scheduled job.
       const run = await request(f.app.getHttpServer())
         .post('/api/internal/jobs/booking-expiry')
-        .set('x-jobs-token', 'test-jobs-token')
+        .set('x-jobs-token', jobToken())
         .expect(201);
       expect(run.body.expired).toBeGreaterThanOrEqual(1);
 
@@ -113,6 +118,16 @@ describe('A request the branch never answered', () => {
 
     it('refuses the job without the token', async () => {
       await request(f.app.getHttpServer()).post('/api/internal/jobs/booking-expiry').expect(404);
+    });
+
+    it('refuses a token derived for a different job', async () => {
+      const other = createHmac('sha256', process.env.JWT_SECRET as string)
+        .update('stylek-jobs:subscription-reminders')
+        .digest('hex');
+      await request(f.app.getHttpServer())
+        .post('/api/internal/jobs/booking-expiry')
+        .set('x-jobs-token', other)
+        .expect(404);
     });
   });
 });
