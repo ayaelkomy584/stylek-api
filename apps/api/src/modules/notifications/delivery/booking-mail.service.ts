@@ -18,13 +18,13 @@ export const HOLD_LINE = 'الطلب مستني موافقتك. عندك 12 سا
 
 const TEXT = {
   /** A request landed on the centre and nobody has answered it. */
-  requested: { subject: 'حجز جديد', body: '{customer} حجز {service} في {branch}، {when}.' },
+  requested: { subject: 'حجز جديد', body: '{customer} حجز {service} في {branch}{whenClause}.' },
   /** The customer cancelled, so the centre must know a slot came free. */
-  cancelledByCustomer: { subject: 'العميل لغى حجزه', body: '{customer} لغى حجز {service}، {when}.' },
+  cancelledByCustomer: { subject: 'العميل لغى حجزه', body: '{customer} لغى حجز {service}{whenClause}.' },
   /** The centre cancelled, so the customer must know before they turn up. */
-  cancelledByOwner: { subject: 'الحجز اتلغى', body: '{business} لغى حجزك، {when}.' },
+  cancelledByOwner: { subject: 'الحجز اتلغى', body: '{business} لغى حجزك{whenClause}.' },
   /** The centre turned the request down. In practice this is the same news. */
-  rejectedByOwner: { subject: 'الحجز مرفوض', body: '{business} رفض حجز {service}، {when}.' },
+  rejectedByOwner: { subject: 'الحجز مرفوض', body: '{business} رفض حجز {service}{whenClause}.' },
 } as const;
 
 type Kind = keyof typeof TEXT;
@@ -116,13 +116,16 @@ export class BookingMailService {
         ? `${localDate(booking.expiresAt, timezone)} الساعة ${localTime(booking.expiresAt, timezone)}`
         : '';
 
+      // A queue request has a day, not a time, so the clause is left out rather
+      // than rendered empty: "… في الفرع، ." is a sentence nobody wrote.
+      const whenClause = when ? `، ${when}` : '';
       const fill = (template: string): string =>
         template
           .replace('{customer}', booking.customer?.fullName?.trim() || 'عميل')
           .replace('{service}', booking.service?.nameAr ?? '')
           .replace('{branch}', booking.branch?.nameAr ?? '')
           .replace('{business}', booking.branch?.business?.nameAr ?? '')
-          .replace('{when}', when)
+          .replace('{whenClause}', whenClause)
           .replace('{deadline}', deadline);
 
       let body = fill(text.body);
