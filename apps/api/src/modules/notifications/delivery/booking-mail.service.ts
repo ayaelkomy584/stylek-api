@@ -1,0 +1,145 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { localDate, localTime } from '../../../common/tz';
+import { PrismaService } from '../../../common/prisma/prisma.service';
+import { DeliveryService } from './delivery.service';
+
+/**
+ * The words a centre receives. Like the subscription reminders, they are the
+ * product owner's sentences, taken from the app's own notification copy so the
+ * e-mail says what the bell says. A kind with no text sends nothing at all,
+ * because a message in wording nobody chose is worse than no message.
+ *
+ * `hold` is the only line here that the app does not already say: it tells the
+ * owner the request is waiting and for how long. It is deliberately separate so
+ * it can be replaced without touching the rest.
+ */
+export const HOLD_LINE = 'الطلب مستني موافقتك لغاية {deadline}. افتح التطبيق عشان تأكده أو ترفضه.';
+
+const TEXT = {
+  /** A request landed on the centre and nobody has answered it. */
+  requested: { subject: 'حجز جديد', body: '{customer} حجز {service} في {branch}، {when}.' },
+  /** The customer cancelled, so the centre must know a slot came free. */
+  cancelledByCustomer: { subject: 'العميل لغى حجزه', body: '{customer} لغى حجز {service}، {when}.' },
+  /** The centre cancelled, so the customer must know before they turn up. */
+  cancelledByOwner: { subject: 'الحجز اتلغى', body: '{business} لغى حجزك، {when}.' },
+} as const;
+
+type Kind = keyof typeof TEXT;
+
+/**
+ * The e-mail a centre and its customer get when something happens to a booking.
+ * It exists because push is not configured in any build yet: without this the
+ * owner only finds out when he next opens the app, and a customer who has had a
+ * booking cancelled finds out at the door.
+ *
+ * Every send happens after the booking is committed and never inside its
+ * transaction, and a mail failure is logged rather than thrown: a booking must
+ * not fail because a mailbox did.
+ */
+@Injectable()
+export class BookingMailService {
+  private readonly logger = new Logger(BookingMailService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly delivery: DeliveryService,
+  ) {}
+
+  /** A new request, told to the business owner. */
+  async requested(bookingId: string): Promise<void> {
+    await this.sendFor(bookingId, 'requested');
+  }
+
+  /**
+   * A booking changed state. The side that did not do it hears about it, the
+   * same rule the in-app bell follows: a customer learns the centre cancelled,
+   * and the centre learns the customer did.
+   */
+  async changed(bookingId: string, actorUserId: string | null): Promise<void> {
+    const booking = await this.load(bookingId);
+    if (!booking || booking.status !== 'cancelled') return;
+    const byCustomer = actorUserId != null && actorUserId === booking.customerUserId;
+    await this.sendFor(bookingId, byCustomer ? 'cancelledByCustomer' : 'cancelledByOwner');
+  }
+
+  private async load(bookingId: string) {
+    return this.prisma.booking.findUnique({
+      where: { id: bookingId },
+      select: {
+        id: true,
+        status: true,
+        customerUserId: true,
+        scheduledAt: true,
+        expiresAt: true,
+        businessId: true,
+        service: { select: { nameAr: true } },
+        branch: { select: { nameAr: true, timezone: true, business: { select: { nameAr: true } } } },
+        customer: { select: { fullName: true, email: true } },
+      },
+    });
+  }
+
+  private async sendFor(bookingId: string, kind: Kind): Promise<void> {
+    try {
+      const booking = await this.load(bookingId);
+      if (!booking) return;
+      const text = TEXT[kind];
+      if (!text) return;
+
+      const timezone = booking.branch?.timezone ?? 'Africa/Cairo';
+      const when = booking.scheduledAt
+        ? `${localDate(booking.scheduledAt, timezone)} الساعة ${localTime(booking.scheduledAt, timezone)}`
+        : '';
+      const deadline = booking.expiresAt
+        ? `${localDate(booking.expiresAt, timezone)} الساعة ${localTime(booking.expiresAt, timezone)}`
+        : '';
+
+      const fill = (template: string): string =>
+        template
+          .replace('{customer}', booking.customer?.fullName?.trim() || 'عميل')
+          .replace('{service}', booking.service?.nameAr ?? '')
+          .replace('{branch}', booking.branch?.nameAr ?? '')
+          .replace('{business}', booking.branch?.business?.nameAr ?? '')
+          .replace('{when}', when)
+          .replace('{deadline}', deadline);
+
+      let body = fill(text.body);
+      if (kind === 'requested' && HOLD_LINE && deadline) body = `${body}\n\n${fill(HOLD_LINE)}`;
+
+      const to =
+        kind === 'cancelledByOwner'
+          ? await this.customerEmail(booking.customerUserId)
+          : await this.ownerEmail(booking.businessId);
+      if (!to) {
+        this.logger.warn(`no address for ${kind} on booking ${bookingId}`);
+        return;
+      }
+
+      const result = await this.delivery.send({ to, subject: text.subject, body });
+      if (!result.delivered) this.logger.warn(`${kind} e-mail for booking ${bookingId} was not delivered`);
+    } catch (error) {
+      this.logger.warn(`booking mail failed: ${(error as Error).message}`);
+    }
+  }
+
+  /** The owner of the business the booking landed on. */
+  private async ownerEmail(businessId: string): Promise<string | null> {
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: { ownerUserId: true },
+    });
+    if (!business?.ownerUserId) return null;
+    const owner = await this.prisma.user.findUnique({
+      where: { id: business.ownerUserId },
+      select: { email: true },
+    });
+    return owner?.email?.trim() || null;
+  }
+
+  /** A guest has no address, and that is fine: the centre is the one who needs this. */
+  private async customerEmail(userId: string | null): Promise<string | null> {
+    if (!userId) return null;
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+    return user?.email?.trim() || null;
+  }
+}
