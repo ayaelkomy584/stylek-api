@@ -11,6 +11,9 @@ plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+    // After the Flutter plugin, per the FlutterFire docs: it turns
+    // google-services.json into the Firebase resources the SDK reads.
+    id("com.google.gms.google-services")
 }
 
 // `version: 0.2.0+2` in pubspec.yaml is name plus build number, and both go on

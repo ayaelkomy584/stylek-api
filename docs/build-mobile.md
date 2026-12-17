@@ -66,3 +66,17 @@ above is preceded by `flutter pub get`.
 - `flutter analyze` fails on warnings even with `--no-fatal-infos`; that flag
   only forgives infos. CI therefore runs `flutter test` first and analyze
   after it, so a lint can never skip the tests.
+
+## Push is on from 0.2.25
+
+`android/app/google-services.json` is in the tree (project stylek-push, package
+com.stylek.stylek), the `com.google.gms.google-services` plugin is applied in
+`settings.gradle.kts` and `app/build.gradle.kts`, and every build now passes two
+defines, not one. The `-Pdart-defines` value is a comma-separated list of the
+base64 of each `KEY=VALUE`:
+
+  -Pdart-defines=U1RZTEVLX0FQSV9CQVNFPWh0dHBzOi8vc3R5bGVrLWFwaS5vbnJlbmRlci5jb20vYXBp,U1RZTEVLX1BVU0g9dHJ1ZQ==
+
+The first is `STYLEK_API_BASE=https://stylek-api.onrender.com/api`, the second is
+`STYLEK_PUSH=true`. Drop the second and push compiles out again, which is what
+every build before 0.2.25 did.
