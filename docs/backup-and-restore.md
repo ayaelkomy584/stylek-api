@@ -151,6 +151,25 @@ curl -s -X POST https://stylek-api.onrender.com/api/internal/jobs/appointment-re
 curl -s -X POST https://stylek-api.onrender.com/api/internal/jobs/subscription-reminders -H "x-jobs-token: $(token subscription-reminders)"
 ```
 
+## The guest purge
+
+`POST /api/internal/jobs/guest-purge` deletes guest customer rows that never
+became a booking, older than 30 days. It is the third step of the same hourly
+workflow, with its own token scope (`stylek-jobs:guest-purge`) and its own
+repository secret.
+
+Why it exists: a guest row is written moments before a QR booking so a person
+can book without an account. If that booking never happens, the row belongs to
+nobody, no screen shows it, no route can delete it, and nothing would ever
+remove it. Why 30 days: the row is created seconds before its booking, so a
+month is far past any race, and still short enough that one centre trying the
+app once does not leave rows behind forever. Rows that own a business or hold a
+queue entry are never touched.
+
+How a person sees it: `job_runs` has a `guest-purge` row after every run with
+`{"deleted":n,"cutoff":...}`, so a purge that stops running shows up as a stale
+job rather than as silence.
+
 Both answer `201` with a small count object (`{"due":n,"sent":n,...}` and
 `{"due":n,"sent":n,"skipped":n,"failed":n,"pushConfigured":bool}`). A `201` with
 `due: 0` means the scan ran and found nothing to send; it does not prove a

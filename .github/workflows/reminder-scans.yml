@@ -1,6 +1,7 @@
 name: reminder-scans
 
-# Why this exists: the two reminder scans have no lazy fallback. Booking expiry
+# Why this exists: the two reminder scans have no lazy fallback, and the guest
+# purge has no other caller at all. Booking expiry
 # is covered when somebody opens a screen, but a reminder that never goes out is
 # simply lost, and a customer who books on Friday and hears nothing before a
 # Sunday appointment is the first failure anyone would notice. So the caller has
@@ -43,6 +44,16 @@ jobs:
             https://stylek-api.onrender.com/api/internal/jobs/subscription-reminders \
             -H "x-jobs-token: $TOKEN")
           echo "subscription-reminders answered $code: $(head -c 300 /tmp/sub.json)"
+          test "$code" = "201"
+
+      - name: Guest purge
+        env:
+          TOKEN: ${{ secrets.STYLEK_JOBS_TOKEN_GUEST_PURGE }}
+        run: |
+          code=$(curl -sS -o /tmp/guests.json -w '%{http_code}' --max-time 120 -X POST \
+            https://stylek-api.onrender.com/api/internal/jobs/guest-purge \
+            -H "x-jobs-token: $TOKEN")
+          echo "guest-purge answered $code: $(head -c 300 /tmp/guests.json)"
           test "$code" = "201"
 
       - name: Appointment reminders

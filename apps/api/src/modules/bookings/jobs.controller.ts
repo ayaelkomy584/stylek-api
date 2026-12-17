@@ -34,4 +34,36 @@ export class BookingJobsController {
     await recordJobRun(this.prisma, 'booking-expiry', { expired });
     return { expired };
   }
+
+  /**
+   * Guest rows exist only to hold a QR booking made without an account. One that
+   * never became a booking is a row nobody can log into, that no screen shows
+   * and that no route can delete, so it would sit in the table forever. Thirty
+   * days because a guest row is written moments before its booking: a month is
+   * far past any race, and still short enough that the table does not fill with
+   * rows from a centre that tried the app once.
+   */
+  @Public()
+  @Post('guest-purge')
+  @ApiOperation({ summary: 'Remove guest rows that never became a booking' })
+  async purgeGuests(@Headers('x-jobs-token') token: string) {
+    if (!jobTokenAccepted(token, 'guest-purge')) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
+    }
+    const cutoff = new Date(Date.now() - GUEST_PURGE_AFTER_DAYS * 86_400_000);
+    const gone = await this.prisma.user.deleteMany({
+      where: {
+        isGuest: true,
+        createdAt: { lt: cutoff },
+        bookings: { none: {} },
+        ownedBusinesses: { none: {} },
+        queueEntries: { none: {} },
+      },
+    });
+    await recordJobRun(this.prisma, 'guest-purge', { deleted: gone.count, cutoff });
+    return { deleted: gone.count, cutoff };
+  }
 }
+
+/** Days a guest row with no booking is kept before the purge job removes it. */
+export const GUEST_PURGE_AFTER_DAYS = 30;

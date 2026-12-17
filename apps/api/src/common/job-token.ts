@@ -6,7 +6,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
  * plaintext lives in the environment, in a repository secret or in a dashboard
  * field, and a token for one job is not a token for another.
  */
-export type JobScope = 'booking-expiry' | 'subscription-reminders' | 'appointment-reminders';
+export type JobScope = 'booking-expiry' | 'subscription-reminders' | 'appointment-reminders' | 'guest-purge';
 
 /** The token a caller must present for one job. Null when the secret is missing. */
 export function jobToken(scope: JobScope, secret: string | undefined = process.env.JWT_SECRET): string | null {
