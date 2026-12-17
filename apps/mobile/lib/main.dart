@@ -23,6 +23,10 @@ void main() {
   // The server is woken here, at the first frame, not by whichever screen
   // happens to load first.
   warmUpServer();
+  // A link that opened the app decides the first screen. Read before the first
+  // frame, because the router takes its starting point once.
+  stylekInitialLocation =
+      resolveInitialLocation(WidgetsBinding.instance.platformDispatcher.defaultRouteName);
   runApp(const ProviderScope(child: PushBootstrap(child: StylekApp())));
 }
 
