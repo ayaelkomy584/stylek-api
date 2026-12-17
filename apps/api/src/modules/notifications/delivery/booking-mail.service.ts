@@ -9,11 +9,12 @@ import { DeliveryService } from './delivery.service';
  * e-mail says what the bell says. A kind with no text sends nothing at all,
  * because a message in wording nobody chose is worse than no message.
  *
- * `hold` is the only line here that the app does not already say: it tells the
- * owner the request is waiting and for how long. It is deliberately separate so
- * it can be replaced without touching the rest.
+ * The hold line is the product owner's sentence, in his words, and it is
+ * deliberately separate so it can be replaced without touching the rest. It
+ * names the clock as a duration rather than a timestamp: what the owner needs to
+ * know is that twelve hours are running, not the minute they end.
  */
-export const HOLD_LINE = 'الطلب مستني موافقتك لغاية {deadline}. افتح التطبيق عشان تأكده أو ترفضه.';
+export const HOLD_LINE = 'الطلب مستني موافقتك. عندك 12 ساعة ترد فيها، وبعدها بيتلغي لوحده. افتح التطبيق وردّ عليه.';
 
 const TEXT = {
   /** A request landed on the centre and nobody has answered it. */
@@ -104,7 +105,7 @@ export class BookingMailService {
           .replace('{deadline}', deadline);
 
       let body = fill(text.body);
-      if (kind === 'requested' && HOLD_LINE && deadline) body = `${body}\n\n${fill(HOLD_LINE)}`;
+      if (kind === 'requested' && HOLD_LINE) body = `${body}\n\n${fill(HOLD_LINE)}`;
 
       const to =
         kind === 'cancelledByOwner'
