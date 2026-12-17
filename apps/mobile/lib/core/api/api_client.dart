@@ -143,7 +143,7 @@ class ApiClient {
                 requestOptions: failure.requestOptions,
                 response: failure.response,
                 type: failure.type,
-                error: ApiError(code: '$code', message: '$message'),
+                error: ApiError(code: '$code', message: message),
               ),
             );
           }

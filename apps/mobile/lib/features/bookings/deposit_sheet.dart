@@ -153,8 +153,8 @@ class _DepositSheetState extends ConsumerState<DepositSheet> {
                       child: Row(
                         children: [
                           Icon(Icons.check_circle_outline, size: 20, color: kSuccessLight),
-                          SizedBox(width: 8),
-                          Expanded(
+                          const SizedBox(width: 8),
+                          const Expanded(
                             child: Text(
                               'العربون اتسجل، والمركز هيراجع ويأكد الحجز.',
                               style: TextStyle(fontSize: 13),

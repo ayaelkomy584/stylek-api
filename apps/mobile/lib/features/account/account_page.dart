@@ -163,7 +163,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
               leading: const Icon(Icons.person),
               title: const Text('بيانات الحساب'),
               subtitle: Text(
-                '${(user?['email'] as String?) ?? (user?['phone'] as String?) ?? ''}',
+                (user?['email'] as String?) ?? (user?['phone'] as String?) ?? '',
               ),
             )
           else

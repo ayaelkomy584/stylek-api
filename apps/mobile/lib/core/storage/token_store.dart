@@ -26,16 +26,20 @@ class TokenStore implements TokenSink {
   static const _refreshKey = 'stylek.refresh';
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
+  @override
   Future<void> save({required String accessToken, required String refreshToken}) async {
     await _storage.write(key: _accessKey, value: accessToken);
     await _storage.write(key: _refreshKey, value: refreshToken);
     revision.value++;
   }
 
+  @override
   Future<String?> readAccessToken() => _storage.read(key: _accessKey);
 
+  @override
   Future<String?> readRefreshToken() => _storage.read(key: _refreshKey);
 
+  @override
   Future<void> clear() async {
     // The device token belongs to the session that is ending, so it goes with
     // it. Push is off unless Firebase is configured, and this is a no-op then.

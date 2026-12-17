@@ -166,7 +166,7 @@ class _HomePageState extends ConsumerState<HomePage>
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: kPage,
-      shape: RoundedRectangleBorder(
+      shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(rHero)),
       ),
       builder: (sheetContext) => SafeArea(

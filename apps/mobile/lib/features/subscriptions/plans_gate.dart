@@ -178,7 +178,7 @@ class _PlansSheetState extends ConsumerState<_PlansSheet> {
               ),
             ),
             Padding(
-              padding: EdgeInsets.fromLTRB(18, 0, 18, 10),
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
               child: Text(_pricesLine, style: TextStyle(fontSize: 12, color: kMuted)),
             ),
             Expanded(

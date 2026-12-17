@@ -299,7 +299,7 @@ class _BookPageState extends ConsumerState<BookPage> {
         appBar: AppBar(title: Text(widget.serviceName)),
         body: Center(
           child: Padding(
-            padding: EdgeInsets.all(24),
+            padding: const EdgeInsets.all(24),
             child: Text(
               'الحجوزات مقفولة دلوقتي في الفرع ده.',
               textAlign: TextAlign.center,
@@ -362,7 +362,7 @@ class _BookPageState extends ConsumerState<BookPage> {
               ),
             if (_employees.length > 1) ...[
               Padding(
-                padding: EdgeInsets.only(top: 16, bottom: 6),
+                padding: const EdgeInsets.only(top: 16, bottom: 6),
                 child: Text('الكوافير', style: TextStyle(fontSize: 13, color: kMuted)),
               ),
               Wrap(
@@ -413,7 +413,7 @@ class _BookPageState extends ConsumerState<BookPage> {
               ),
             ),
             Padding(
-              padding: EdgeInsets.only(top: 6),
+              padding: const EdgeInsets.only(top: 6),
               child: Text(
                 'الدور بيبقى في نفس اليوم، ورقمك بيصدر بعد ما المركز يوافق.',
                 style: TextStyle(color: kMuted, fontSize: 12),

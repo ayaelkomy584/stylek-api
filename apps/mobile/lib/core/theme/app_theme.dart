@@ -201,7 +201,7 @@ TextStyle tWordmark() => TextStyle(
       fontSize: 14.5,
       letterSpacing: 3.6,
       fontWeight: FontWeight.w600,
-      fontVariations: [FontVariation('wght', 600)],
+      fontVariations: const [FontVariation('wght', 600)],
       color: kText,
     );
 
