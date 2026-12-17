@@ -209,6 +209,13 @@ Do not remove or lengthen the keep-awake as part of trimming database cost. It
 trades a slow first open for nothing, and the slow first open is the worse
 failure at launch.
 
+The cold start itself is documented by Render at about 50 seconds rather than
+measured here. That is deliberate: measuring it means disabling the keep-awake
+and leaving a window where the first person to open the app waits, and the
+number would not change any decision, because the keep-awake stays either way.
+An unmeasured number with an honest reason is better than one bought at that
+price.
+
 Rotating `JWT_SECRET` breaks every one of these at once, because every token is
 derived from it: recompute the three tokens, update the cron-job.org headers and
 the GitHub secrets, then let one fire and check `job_runs` before walking away.
