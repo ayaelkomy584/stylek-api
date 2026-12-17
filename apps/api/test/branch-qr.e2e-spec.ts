@@ -65,8 +65,9 @@ describe('The branch QR and the ticket behind it', () => {
     expect(html).toContain('العنوان');
     expect(html).toContain('اسمك');
     expect(html).toContain('خد رقمك');
-    // No booking button until guest booking exists: a dead button is worse than none.
-    expect(html).not.toContain('احجز ميعاد');
+    // Guest booking exists now, so the page offers it: the button that was
+    // deliberately absent is present, and it opens the booking form.
+    expect(html).toContain('احجز ميعاد');
     // The two codes that used to fall through to the centre-unavailable
     // sentence carry their own words now, and the taken-number sentence sits
     // right above the button that opens the app.
