@@ -39,23 +39,21 @@ masked environment variable nor a secret file persisted a value through the
 dashboard (two routes, both "saved", both wrong, proven by the check below). Do
 not describe Render as holding the key, and do not spend another evening on it.
 
-## Checking a key without reading it
+## Checking the key
 
-`POST /api/internal/jobs/backup-key-check` (header `x-jobs-token`) takes an
-OpenSSL-format blob and the SHA-256 of the plaintext it should decrypt to, and
-answers pass or fail. It never returns the passphrase or the plaintext. Use it
-whenever a key is in doubt:
+`scripts/backup-key-check.sh` in the repo. It runs on the box that holds the key,
+needs no network, and prints PASS or FAIL:
 
 ```bash
-printf 'STYLEK-BACKUP-KEY-CHECK-%s' "$(date -u +%Y%m%dT%H%M%SZ)" > /tmp/check.txt
-openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in /tmp/check.txt -out /tmp/check.enc -pass file:/downloads/backups/stylek-backup.key
-curl -s -X POST https://stylek-api.onrender.com/api/internal/jobs/backup-key-check \
-  -H 'content-type: application/json' -H "x-jobs-token: $JOBS_TOKEN" \
-  -d "{\"blobBase64\":\"$(base64 -w0 /tmp/check.enc)\",\"expectSha256\":\"$(sha256sum /tmp/check.txt | cut -d' ' -f1)\"}"
+scripts/backup-key-check.sh                                  # the working key against the newest dump
+scripts/backup-key-check.sh /path/to/other.key /path/to/dump.sql.gz
 ```
 
-`{"ok":true}` means the key this deployment holds is the key that encrypted the
-file. `{"ok":false,"reason":"decrypt_failed"}` means it is not.
+It decrypts the newest `.enc` and `cmp`s the result against the `.sql.gz` it came
+from, so PASS means the key really is the key that encrypted that dump. There is
+no HTTP route for this and there should not be: a route that answers "does this
+key decrypt this blob" is a decryption oracle for anyone who can reach it, and
+nothing off this box needs to ask the question.
 
 ## Restoring
 
