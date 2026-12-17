@@ -125,8 +125,23 @@ export class BookingMailService {
         return;
       }
 
+      // Booking mail has its own ceiling. It shares one Brevo account with the
+      // login codes, and a quiet failure at the shared ceiling would mean a
+      // cancellation notice nobody ever saw.
+      const cap = Number(process.env.BOOKING_MAIL_DAILY_CAP ?? 200);
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const sentRecently = await this.prisma.outboundMail.count({ where: { kind: 'booking', sentAt: { gte: since } } });
+      if (sentRecently >= cap) {
+        this.logger.warn(`booking mail ceiling reached (${sentRecently}/${cap} in 24h); ${kind} for ${bookingId} not sent`);
+        return;
+      }
+
       const result = await this.delivery.send({ to, subject: text.subject, body });
-      if (!result.delivered) this.logger.warn(`${kind} e-mail for booking ${bookingId} was not delivered`);
+      if (!result.delivered) {
+        this.logger.warn(`${kind} e-mail for booking ${bookingId} was not delivered`);
+        return;
+      }
+      await this.prisma.outboundMail.create({ data: { kind: 'booking' } });
     } catch (error) {
       this.logger.warn(`booking mail failed: ${(error as Error).message}`);
     }

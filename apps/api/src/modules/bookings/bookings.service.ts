@@ -293,7 +293,7 @@ export class BookingsService {
     if (!service) throw new NotFoundException({ code: 'SERVICE_NOT_FOUND', message: 'This service is not offered here' });
     if (dto.employeeId) await this.assertEmployeeForService(dto.branchId, dto.serviceId, dto.employeeId);
 
-    return this.prisma.$transaction(async (tx) => {
+    const created = await this.prisma.$transaction(async (tx) => {
       const booking = await tx.booking.create({
         data: {
           businessId: branch.businessId,
@@ -328,6 +328,11 @@ export class BookingsService {
       });
       return booking;
     });
+    // A queue request is a booking request: with push off, the e-mail is the
+    // only thing that tells a walk-in shop somebody is waiting. After the
+    // commit, never inside it, exactly like the appointment path.
+    void this.mail.requested(created.id).catch(() => undefined);
+    return created;
   }
 
   private async loadForActor(actorId: string, access: Access | null, bookingId: string) {
