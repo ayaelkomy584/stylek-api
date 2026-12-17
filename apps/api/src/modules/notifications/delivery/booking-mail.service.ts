@@ -14,13 +14,33 @@ import { DeliveryService } from './delivery.service';
  * names the clock as a duration rather than a timestamp: what the owner needs to
  * know is that twelve hours are running, not the minute they end.
  */
-export const HOLD_LINE = 'الطلب مستني موافقتك. عندك 12 ساعة ترد فيها، وبعدها بيتلغي لوحده. افتح التطبيق وردّ عليه.';
+export const HOLD_LINE = 'الطلب مستني موافقتك. عندك {duration} ترد فيها، وبعدها بيتلغي لوحده. افتح التطبيق وردّ عليه.';
+
+/**
+ * How long the owner has, in his Egyptian forms. The number is the real time
+ * left at the moment of sending, taken from expiresAt, never a rounded ceiling:
+ * the app prints a live countdown from the same field and the two must agree.
+ */
+export function holdDurationArabic(minutesLeft: number): string {
+  const minutes = Math.max(1, Math.floor(minutesLeft));
+  if (minutes < 60) {
+    if (minutes === 1) return 'دقيقة واحدة';
+    if (minutes === 2) return 'دقيقتين';
+    if (minutes <= 10) return `${minutes} دقايق`;
+    return `${minutes} دقيقة`;
+  }
+  const hours = Math.floor(minutes / 60);
+  if (hours === 1) return 'ساعة واحدة';
+  if (hours === 2) return 'ساعتين';
+  if (hours <= 10) return `${hours} ساعات`;
+  return `${hours} ساعة`;
+}
 
 const TEXT = {
   /** A request landed on the centre and nobody has answered it. */
   requested: { subject: 'حجز جديد', body: '{customer} حجز {service} في {branch}{whenClause}.' },
   /** A queue spot, which has a day but no slot. Its own sentence, in his words. */
-  queueRequested: { subject: 'حجز جديد', body: '{customer} طلب دور ل{service} في {branch}{dayClause}.' },
+  queueRequested: { subject: 'طلب دور', body: '{customer} طلب دور ل{service} في {branch}{dayClause}.' },
   /** The customer cancelled, so the centre must know a slot came free. */
   cancelledByCustomer: { subject: 'العميل لغى حجزه', body: '{customer} لغى حجز {service}{whenClause}.' },
   /** The centre cancelled, so the customer must know before they turn up. */
@@ -142,13 +162,14 @@ export class BookingMailService {
           .replace('{deadline}', deadline);
 
       let body = fill(text.body);
-      // The line names twelve hours, and twelve hours is the ceiling, not the
-      // rule: a request for a slot inside the cut-off holds for less. Sending it
-      // unchanged would contradict the countdown the owner sees in the app.
-      const holdHours = booking.expiresAt
-        ? Math.floor((booking.expiresAt.getTime() - Date.now()) / 3_600_000)
-        : 0;
-      if (kind === 'requested' && HOLD_LINE && holdHours >= 12) body = `${body}\n\n${fill(HOLD_LINE)}`;
+      // The line carries the real time left, read from the same expiresAt the
+      // app counts down from, so the mail can never name a deadline the screen
+      // disagrees with a minute later.
+      const isRequest = kind === 'requested' || kind === 'queueRequested';
+      const minutesLeft = booking.expiresAt ? (booking.expiresAt.getTime() - Date.now()) / 60000 : 0;
+      if (isRequest && HOLD_LINE && minutesLeft > 0) {
+        body = `${body}\n\n${fill(HOLD_LINE).replace('{duration}', holdDurationArabic(minutesLeft))}`;
+      }
 
       const to =
         kind === 'cancelledByOwner' || kind === 'rejectedByOwner'

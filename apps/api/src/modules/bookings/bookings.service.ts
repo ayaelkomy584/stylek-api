@@ -5,6 +5,7 @@ import { AccessService } from '../rbac/access.service';
 import { AuditService } from '../audit/audit.service';
 import type { Access } from '../../common/types/access.types';
 import { AvailabilityService } from './availability.service';
+import { zonedToUtc } from '../../common/tz';
 import { requestExpiresAt } from './request-window';
 import { ACTIVE_STATUSES, canTransition } from './booking-status';
 import { localDate, localDayRange, localTime } from '../../common/tz';
@@ -69,6 +70,7 @@ export class BookingsService {
         noShowGraceMinutes: true,
         maxConcurrentBookings: true,
         acceptingBookings: true,
+        timezone: true,
         business: {
           select: {
             subscriptions: { orderBy: { createdAt: 'desc' }, take: 1, select: { status: true, trialEndsAt: true, endsAt: true } },
@@ -304,9 +306,12 @@ export class BookingsService {
           type: BookingType.queue,
           status: BookingStatus.pending,
           priceSnapshot: service.priceEgp,
-          // A queue ticket has no appointment time, so the appointment window
-          // does not apply to it: it keeps the branch's own hold.
-          expiresAt: new Date(Date.now() + branch.pendingHoldMinutes * 60000),
+          // A queue request that names a day holds like an appointment on that
+          // day: twelve hours, or two hours before the day starts if that comes
+          // sooner, with the fifteen-minute floor as a floor and never as the
+          // rule. The branch's own short hold made a request for Sunday dead
+          // before the shop had looked at its phone.
+          expiresAt: requestExpiresAt(zonedToUtc(dto.date, 0, branch.timezone), new Date()),
           // The day the customer asked for. Without it the shop cannot tell
           // which day a walk-in wants, which is the first thing the mail is for.
           requestedDate: new Date(`${dto.date}T00:00:00.000Z`),
