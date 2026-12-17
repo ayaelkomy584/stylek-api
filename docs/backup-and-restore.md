@@ -161,14 +161,21 @@ removes the same row once.
 
 1. cron-job.org, the primary. Account: the STYLEK monitor entry in the vault.
    - STYLEK subscription reminders, POST /api/internal/jobs/subscription-reminders,
-     every 15 minutes, header `x-jobs-token` derived for `stylek-jobs:subscription-reminders`.
+     hourly at :05, header `x-jobs-token` derived for `stylek-jobs:subscription-reminders`.
    - STYLEK appointment reminders, POST /api/internal/jobs/appointment-reminders,
-     every 15 minutes, token derived for `stylek-jobs:appointment-reminders`.
-   - STYLEK guest purge, POST /api/internal/jobs/guest-purge, hourly, token
+     hourly at :05, token derived for `stylek-jobs:appointment-reminders`.
+   - STYLEK guest purge, POST /api/internal/jobs/guest-purge, hourly at :05, token
      derived for `stylek-jobs:guest-purge`.
+   All three fire in the same minute on purpose: the database compute wakes once
+   for the three calls instead of three times, and each wake costs about five
+   minutes of the free Neon allowance. An earlier version ran the two reminder
+   scans every fifteen minutes, which alone measured at four CU-hours a day.
    - STYLEK API keep-awake, GET /api/auth/config, every 5 minutes. That route
      answers from memory and never touches the database, which is deliberate:
      the database is allowed to suspend so the free compute allowance lasts.
+     Any liveness check on this service must use /api/auth/config and never
+     /api/health, because /api/health runs SELECT 1 and every such touch keeps
+     the Neon compute awake for about five minutes.
 2. GitHub Actions, `.github/workflows/reminder-scans.yml`, hourly at :05, the same
    three endpoints with the derived tokens in repository secrets. It is the
    second caller and not the only one because GitHub's scheduler on this
