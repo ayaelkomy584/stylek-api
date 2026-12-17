@@ -15,22 +15,16 @@ export class BookingJobsController {
   constructor(private readonly availability: AvailabilityService) {}
 
   /**
-   * A token for the scheduled job that is not stored anywhere in plain text: it
-   * is derived from JWT_SECRET, which the service already holds. The old
-   * JOBS_TOKEN is still accepted while the caller moves over; once nothing uses
-   * it, it goes. Compared in constant time, and never logged.
+   * The token the scheduled job presents. It is derived from JWT_SECRET, which
+   * the service already holds, so no plaintext job token lives in the
+   * environment, in a repository secret or in a dashboard field. Compared in
+   * constant time and never logged.
    */
-  private tokenAccepted(given: string | undefined, job: string): boolean {
+  private tokenAccepted(given: string | undefined): boolean {
     if (!given) return false;
-    const legacy = process.env.JOBS_TOKEN;
-    if (legacy) {
-      const a = Buffer.from(given);
-      const b = Buffer.from(legacy);
-      if (a.length === b.length && timingSafeEqual(a, b)) return true;
-    }
     const secret = process.env.JWT_SECRET;
     if (!secret) return false;
-    const derived = createHmac('sha256', secret).update(`stylek-jobs:${job}`).digest('hex');
+    const derived = createHmac('sha256', secret).update('stylek-jobs:booking-expiry').digest('hex');
     const a = Buffer.from(given);
     const b = Buffer.from(derived);
     return a.length === b.length && timingSafeEqual(a, b);
@@ -40,7 +34,7 @@ export class BookingJobsController {
   @Post('booking-expiry')
   @ApiOperation({ summary: 'Expire every request the branch never answered, and tell the customer' })
   async run(@Headers('x-jobs-token') token: string) {
-    if (!this.tokenAccepted(token, 'booking-expiry')) {
+    if (!this.tokenAccepted(token)) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     }
     const expired = await this.availability.expireStale();

@@ -96,3 +96,21 @@ live production table for table.
   given every copy back so far, but it has no retention guarantee.
 - A proper offsite store (Backblaze B2 at $6.95/TB with the first 10 GB free, or
   S3) would cost about nothing at our size and needs a card on file. Not bought.
+
+## The lapse sweep
+
+`POST /api/internal/jobs/booking-expiry` expires holds the branch never answered
+and tells the customer. It is called by the accounts agent's own schedule every
+ten minutes, not by GitHub: the workflow that used to do it was deleted with the
+repository secret it needed, so no plaintext job token exists in the environment,
+in a repository secret, or in a dashboard field.
+
+The caller computes the token instead of storing it:
+
+```bash
+TOKEN=$(printf 'stylek-jobs:booking-expiry' | openssl dgst -sha256 -hmac "$JWT_SECRET" -r | cut -d' ' -f1)
+curl -s -X POST https://stylek-api.onrender.com/api/internal/jobs/booking-expiry -H "x-jobs-token: $TOKEN"
+```
+
+A wrong or missing token answers 404. The lazy sweep inside the availability and
+my-bookings reads stays as the safety net between runs.
