@@ -19,7 +19,14 @@ jobs:
         with:
           channel: stable
       - run: flutter pub get
-      - name: Analyze (errors fail the build)
-        run: flutter analyze --no-fatal-infos
-      - name: Tests, including the session renewal
+
+      # The tests come first, on purpose: they are the gate. If they fail the
+      # job fails here, before anything else can make it look green.
+      - name: Tests (the gate)
         run: flutter test
+
+      # Then the linter, for information. Info-level lints in this project are
+      # style notes (mostly the material.dart deprecation notice), so they are
+      # reported without blocking; errors and warnings still fail the job.
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
