@@ -160,3 +160,25 @@ as wakes on the accounts agent. They live exactly as long as that agent does. If
 the agent is retired, these jobs stop silently, and the recovery is the same as
 for the backup: run them by hand from a machine that holds `JWT_SECRET`, and put
 them somewhere that outlives the agent before relying on them.
+
+## Asking the database whether a job ran
+
+Each of the three scans writes a row to `job_runs` when it runs: the job name,
+when, and the counts it answered. So "did it run" is a query, not a memory:
+
+```sql
+-- Last run per job, and how long ago that was.
+SELECT job, max(ran_at) AS last_run, now() - max(ran_at) AS ago, count(*) AS runs_today
+FROM job_runs
+WHERE ran_at > now() - interval '1 day'
+GROUP BY job ORDER BY job;
+```
+
+Expected cadence: `booking-expiry` every ten minutes, `subscription-reminders`
+and `appointment-reminders` every hour. A job whose last run is older than twice
+its cadence is not running. The uptime check runs this query on every wake and
+reports a job that has gone quiet, which is what turns "it ran once" into "it
+still runs".
+
+A refusal never writes a row: a wrong token answers 404 and leaves no trace,
+because the caller was not the job. A row means the scan actually executed.

@@ -1,6 +1,8 @@
 import { Controller, Headers, NotFoundException, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { jobTokenAccepted } from '../../common/job-token';
+import { recordJobRun } from '../../common/job-run';
+import { PrismaService } from '../../common/prisma/prisma.service';
 import { Public } from '../../common/decorators/public.decorator';
 import { AvailabilityService } from './availability.service';
 
@@ -12,7 +14,10 @@ import { AvailabilityService } from './availability.service';
 @ApiTags('internal')
 @Controller('internal/jobs')
 export class BookingJobsController {
-  constructor(private readonly availability: AvailabilityService) {}
+  constructor(
+    private readonly availability: AvailabilityService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   /**
    * The token the scheduled job presents, derived from JWT_SECRET (see
@@ -26,6 +31,7 @@ export class BookingJobsController {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     }
     const expired = await this.availability.expireStale();
+    await recordJobRun(this.prisma, 'booking-expiry', { expired });
     return { expired };
   }
 }

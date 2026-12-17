@@ -1121,3 +1121,18 @@ model AppointmentReminder {
   @@index([sentAt])
   @@map("appointment_reminders")
 }
+
+/// One row per scheduled job run. The jobs answer and forget, so without this
+/// the only evidence a scan ever ran is whoever happened to be watching. With it
+/// the database can be asked when each job last ran and what it answered.
+model JobRun {
+  id        String   @id @default(uuid()) @db.Uuid
+  job       String   @db.VarChar(40)
+  ranAt     DateTime @default(now()) @map("ran_at") @db.Timestamptz(6)
+  ok        Boolean
+  counts    Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([job, ranAt])
+  @@map("job_runs")
+}

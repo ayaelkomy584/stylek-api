@@ -3,6 +3,8 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsIn, IsNumber, IsOptional, IsString, Length, MinLength, Min } from 'class-validator';
 import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
 import { jobTokenAccepted } from '../../common/job-token';
+import { recordJobRun } from '../../common/job-run';
+import { PrismaService } from '../../common/prisma/prisma.service';
 import { Permissions } from '../../common/decorators/permissions.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import type { Access } from '../../common/types/access.types';
@@ -69,26 +71,31 @@ export class SubscriptionJobsController {
   constructor(
     private readonly subscriptions: SubscriptionsService,
     private readonly appointmentReminders: AppointmentReminderService,
+    private readonly prisma: PrismaService,
   ) {}
 
   @Public()
   @Post('subscription-reminders')
   @ApiOperation({ summary: 'Send every subscription reminder that is due' })
-  run(@Headers('x-jobs-token') token: string) {
+  async run(@Headers('x-jobs-token') token: string) {
     if (!jobTokenAccepted(token, 'subscription-reminders')) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     }
-    return this.subscriptions.runReminders();
+    const counts = await this.subscriptions.runReminders();
+    await recordJobRun(this.prisma, 'subscription-reminders', counts);
+    return counts;
   }
 
   @Public()
   @Post('appointment-reminders')
   @ApiOperation({ summary: 'Push the reminders for appointments coming up' })
-  runAppointments(@Headers('x-jobs-token') token: string) {
+  async runAppointments(@Headers('x-jobs-token') token: string) {
     if (!jobTokenAccepted(token, 'appointment-reminders')) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     }
-    return this.appointmentReminders.run();
+    const counts = await this.appointmentReminders.run();
+    await recordJobRun(this.prisma, 'appointment-reminders', counts);
+    return counts;
   }
 }
 
