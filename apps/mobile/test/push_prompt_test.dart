@@ -32,13 +32,13 @@ class _FakeGate extends PushPermissionGate {
 const _line = 'تفعيل الإشعارات عشان تعرف بالحجوزات الجديدة أول ما تيجي.';
 
 void main() {
-  Future<void> pump(WidgetTester tester, _FakeGate gate, {VoidCallback? onGranted}) async {
+  Future<void> pump(WidgetTester tester, _FakeGate gate, {Future<void> Function()? onGranted}) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: PushPrompt(
             gate: gate,
-            onGranted: () async => onGranted?.call(),
+            onGranted: onGranted,
           ),
         ),
       ),
@@ -49,7 +49,7 @@ void main() {
   testWidgets('not asked: the line and the button, and a yes registers and hides it', (tester) async {
     final gate = _FakeGate(PushPermission.notAsked);
     var registered = 0;
-    await pump(tester, gate, onGranted: () => registered++);
+    await pump(tester, gate, onGranted: () async => registered++);
 
     expect(find.text(_line), findsOneWidget);
     expect(find.text('تفعيل الإشعارات'), findsOneWidget);
@@ -93,5 +93,23 @@ void main() {
 
     expect(find.text(_line), findsNothing);
     expect(find.text('تفعيل الإشعارات'), findsNothing);
+  });
+
+  testWidgets('permission yes but the API call failed: the card stays and the button retries', (tester) async {
+    final gate = _FakeGate(PushPermission.granted);
+    var calls = 0;
+    await pump(tester, gate, onGranted: () async {
+      calls++;
+      if (calls == 1) throw Exception('api down');
+    });
+
+    expect(find.text(_line), findsOneWidget, reason: 'a phone that cannot be notified must not look like one that can');
+    expect(gate.asked, 0, reason: 'nothing is asked of the person: the phone already said yes');
+
+    await tester.tap(find.text('تفعيل الإشعارات'));
+    await tester.pumpAndSettle();
+
+    expect(calls, 2, reason: 'the press retried the API call');
+    expect(find.text(_line), findsNothing, reason: 'it is gone once the token reached the API');
   });
 }

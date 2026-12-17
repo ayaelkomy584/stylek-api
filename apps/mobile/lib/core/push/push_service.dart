@@ -58,6 +58,10 @@ class PushService {
   /// API client or the router.
   Future<void> Function(String token, String platform)? onRegister;
   Future<void> Function(String token)? onUnregister;
+
+  /// True only when this phone's token reached the API. A granted permission
+  /// with no registration is still a phone that will never be notified.
+  bool get isRegistered => _registered != null;
   void Function(String route)? onOpen;
 
   bool _started = false;

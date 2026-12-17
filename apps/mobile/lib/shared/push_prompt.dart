@@ -33,6 +33,9 @@ class PushPrompt extends StatefulWidget {
 class _PushPromptState extends State<PushPrompt> with WidgetsBindingObserver {
   PushPermission? _state;
   bool _busy = false;
+  /// Permission is there but the token did not reach the API. The card stays,
+  /// because a phone that cannot be notified must not look like one that can.
+  bool _registrationFailed = false;
 
   @override
   void initState() {
@@ -58,16 +61,26 @@ class _PushPromptState extends State<PushPrompt> with WidgetsBindingObserver {
     final next = await widget.gate.query();
     if (!mounted) return;
     setState(() => _state = next);
-    if (next == PushPermission.granted) await _registered();
+    if (next == PushPermission.granted) {
+      await _registered();
+    } else if (PushService.instance.isRegistered) {
+      // Permission was taken away in the system settings while signed in, so
+      // the server is told to stop pushing to this phone instead of holding a
+      // token that can never be delivered.
+      await PushService.instance.unregister();
+    }
   }
 
   Future<void> _registered() async {
-    final register = widget.onGranted ?? PushService.instance.sessionChanged;
+    final register = widget.onGranted ?? PushService.instance.permissionGranted;
+    var failed = false;
     try {
       await register();
     } catch (_) {
-      // A token that does not reach the API is retried on the next launch.
+      failed = true;
     }
+    if (!mounted) return;
+    setState(() => _registrationFailed = failed);
   }
 
   Future<void> _press() async {
@@ -77,6 +90,12 @@ class _PushPromptState extends State<PushPrompt> with WidgetsBindingObserver {
     try {
       if (current == PushPermission.refusedForGood) {
         await widget.gate.openSettings();
+        return;
+      }
+      if (current == PushPermission.granted && _registrationFailed) {
+        // The phone already allows notifications; what failed was the API call,
+        // so this press retries exactly that and asks nothing of the person.
+        await _registered();
         return;
       }
       final result = await widget.gate.ask();
@@ -91,7 +110,8 @@ class _PushPromptState extends State<PushPrompt> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final current = _state;
-    if (current == null || current == PushPermission.granted) return const SizedBox.shrink();
+    if (current == null) return const SizedBox.shrink();
+    if (current == PushPermission.granted && !_registrationFailed) return const SizedBox.shrink();
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
