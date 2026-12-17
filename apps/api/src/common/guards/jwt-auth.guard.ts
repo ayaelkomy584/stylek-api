@@ -36,8 +36,14 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException({ code: 'AUTH_INVALID_TOKEN', message: 'Token has no subject' });
     }
 
+    const access = await this.access.load(payload.sub);
+    if (!access) {
+      // Deleted or suspended since the token was signed. The signature is still
+      // good, so this is the only place the account's current state is checked.
+      throw new UnauthorizedException({ code: 'AUTH_ACCOUNT_INACTIVE', message: 'This account is no longer active' });
+    }
     req.user = { id: payload.sub };
-    req.access = await this.access.load(payload.sub);
+    req.access = access;
     return true;
   }
 }

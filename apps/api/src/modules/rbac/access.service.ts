@@ -8,7 +8,14 @@ export const EMPTY_SCOPE_ID = '00000000-0000-0000-0000-000000000000';
 export class AccessService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async load(userId: string): Promise<Access> {
+  /**
+   * Null when the account is gone: a deleted or suspended row keeps a valid
+   * signature until the token expires, and no route should honour that. The
+   * guard turns null into 401.
+   */
+  async load(userId: string): Promise<Access | null> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { status: true, deletedAt: true } });
+    if (!user || user.deletedAt !== null || user.status !== 'active') return null;
     const rows = await this.prisma.userRole.findMany({
       where: {
         userId,
