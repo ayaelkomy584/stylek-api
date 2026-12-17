@@ -112,6 +112,20 @@ class _BookPageState extends ConsumerState<BookPage> {
     }
   }
 
+  /// The idempotency key for a slot. Minted once and kept until that booking
+  /// succeeds: if the answer is lost after the server committed, the retry
+  /// carries the same key and the server refuses it as a duplicate instead of
+  /// creating a second booking on a different employee.
+  String? _idemKey;
+  String? _idemSlot;
+
+  String _keyFor(String slot) {
+    if (_idemSlot == slot && _idemKey != null) return _idemKey!;
+    _idemSlot = slot;
+    _idemKey = 'app-${DateTime.now().microsecondsSinceEpoch}';
+    return _idemKey!;
+  }
+
   Future<void> _book(String startsAt, String employeeId) async {
     setState(() {
       _busy = true;
@@ -123,12 +137,16 @@ class _BookPageState extends ConsumerState<BookPage> {
             serviceId: widget.serviceId,
             startsAt: startsAt,
             employeeId: employeeId,
-            idempotencyKey: 'app-${DateTime.now().microsecondsSinceEpoch}',
+            idempotencyKey: _keyFor(startsAt),
           );
       final needsDeposit = created['depositAmount'] != null && double.tryParse('${created['depositAmount']}') != null;
       if (needsDeposit && mounted) {
         await DepositSheet.show(context, '${created['id']}');
       }
+      // The booking is in: the next tap is a different booking, so the key
+      // starts again.
+      _idemKey = null;
+      _idemSlot = null;
       // The slot turning grey is not an answer a person can read: the sheet
       // states what was sent and where to go next.
       if (mounted) await _showSent(created);

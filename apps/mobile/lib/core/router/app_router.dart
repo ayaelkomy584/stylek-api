@@ -23,9 +23,33 @@ import '../../features/home/home_shell.dart';
 import '../../features/notifications/notifications_page.dart';
 import 'package:flutter/material.dart';
 
+/// Where the app opens. A link sets it before the first frame; everything else
+/// starts at home.
+String stylekInitialLocation = '/';
+
+/// `stylek://branch/<id>` is how a branch link reaches the app: the scheme is
+/// ours and `branch` is the host, so the branch id is the last path segment.
+/// A plain in-app path is passed through untouched, and anything else starts at
+/// home rather than on a route nobody asked for.
+String resolveInitialLocation(String platformRoute) {
+  final raw = platformRoute.trim();
+  if (raw.isEmpty || raw == '/') return '/';
+  final uri = Uri.tryParse(raw);
+  if (uri == null) return '/';
+  if (uri.scheme == 'stylek') {
+    if (uri.host == 'branch') {
+      final id = uri.pathSegments.isEmpty ? '' : uri.pathSegments.first;
+      return id.isEmpty ? '/' : '/branch/$id';
+    }
+    return uri.path.isEmpty ? '/' : uri.path;
+  }
+  if (uri.hasScheme) return '/';
+  return raw.startsWith('/') ? raw : '/';
+}
+
 final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
-    initialLocation: '/',
+    initialLocation: stylekInitialLocation,
     routes: [
       GoRoute(path: '/login', builder: (context, state) => const LoginPage()),
       GoRoute(path: '/signup', builder: (context, state) => const SignupPage()),
