@@ -37,6 +37,9 @@ class FakeApi {
   final List<String> calls = [];
   int meWithFresh = 0;
   int refreshRefusals = 0;
+  /// When true the renewed token is still refused, which is the case that must
+  /// not turn into a second refresh.
+  bool meAlwaysRefused = false;
 
   String get base => 'http://127.0.0.1:${server.port}/api';
 
@@ -62,7 +65,7 @@ class FakeApi {
             }));
           }
         } else if (path == '/api/auth/me') {
-          if (auth == 'Bearer access-2') {
+          if (!meAlwaysRefused && auth == 'Bearer access-2') {
             meWithFresh++;
             req.response.write(jsonEncode({'user': {'fullName': 'x'}, 'roles': []}));
           } else {
@@ -110,6 +113,22 @@ void main() {
     expect(api.refreshRefusals, 1, reason: 'one attempt, not a loop');
     expect(sink.clears, 1, reason: 'the session is over, so the door back in is shown');
     expect(sink.access, isNull);
+    await api.stop();
+  });
+
+  test('a retry that is refused again does not start a second refresh', () async {
+    final api = FakeApi();
+    await api.start();
+    api.meAlwaysRefused = true;
+    final sink = MemorySink('access-1', 'refresh-1');
+    final client = ApiClient(sink, baseUrl: api.base);
+
+    await expectLater(client.session(), throwsA(anything));
+
+    expect(api.calls.where((c) => c.endsWith('/auth/refresh')).length, 1,
+        reason: 'one refresh per request, and the refresh call itself is never refreshed');
+    expect(api.calls.where((c) => c.endsWith('/auth/me')).length, 2,
+        reason: 'the request is retried once, not in a loop');
     await api.stop();
   });
 
