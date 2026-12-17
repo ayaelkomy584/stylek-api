@@ -178,6 +178,11 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
       <div style="height:12px"></div>
       <button class="btn primary" id="b-submit" type="submit" disabled>ابعت طلب الحجز</button>
       <p class="error" id="b-error"></p>
+      <!-- The number already has an account: the app is where that person signs
+           in, so the page hands them to it instead of leaving them stuck. -->
+      <div id="b-open-app" style="display:none;margin-top:10px">
+        <a class="btn primary" id="b-open-app-link" href="#">افتح التطبيق</a>
+      </div>
     </form>
     <div class="ticket" id="b-done">
       <div class="note">تم استلام طلبك. المركز هيكلمك يأكد الميعاد.</div>
@@ -302,9 +307,18 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
     NOT_ACCEPTING: 'المركز مش متاح دلوقتي. جرّب تاني بعد شوية.'
   };
 
-  function showBookingError(text) {
+  var bOpenApp = document.getElementById('b-open-app');
+  var bOpenAppLink = document.getElementById('b-open-app-link');
+
+  function showBookingError(text, code) {
     bError.textContent = text;
     bError.className = 'error show';
+    // A phone that already has an account cannot book from this page: the
+    // person has to finish in the app, so give them the way there.
+    if (code === 'PHONE_HAS_ACCOUNT') {
+      bOpenAppLink.setAttribute('href', 'stylek://branch/' + encodeURIComponent(branchId));
+      bOpenApp.style.display = 'block';
+    }
   }
 
   /** The shop's own calendar day, not the phone's. */
@@ -413,7 +427,7 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;padding:
       }).then(function (result) {
         if (!result.ok) {
           var code = (result.data && result.data.error && result.data.error.code) || '';
-          showBookingError(bookingMessages[code] || bookingMessages.BRANCH_NOT_FOUND);
+          showBookingError(bookingMessages[code] || bookingMessages.BRANCH_NOT_FOUND, code);
           bSubmit.disabled = false;
           return;
         }
