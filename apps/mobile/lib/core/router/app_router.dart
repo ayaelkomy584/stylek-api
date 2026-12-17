@@ -23,33 +23,28 @@ import '../../features/home/home_shell.dart';
 import '../../features/notifications/notifications_page.dart';
 import 'package:flutter/material.dart';
 
-/// Where the app opens. A link sets it before the first frame; everything else
-/// starts at home.
-String stylekInitialLocation = '/';
-
 /// `stylek://branch/<id>` is how a branch link reaches the app: the scheme is
-/// ours and `branch` is the host, so the branch id is the last path segment.
-/// A plain in-app path is passed through untouched, and anything else starts at
-/// home rather than on a route nobody asked for.
-String resolveInitialLocation(String platformRoute) {
-  final raw = platformRoute.trim();
-  if (raw.isEmpty || raw == '/') return '/';
-  final uri = Uri.tryParse(raw);
-  if (uri == null) return '/';
-  if (uri.scheme == 'stylek') {
-    if (uri.host == 'branch') {
-      final id = uri.pathSegments.isEmpty ? '' : uri.pathSegments.first;
-      return id.isEmpty ? '/' : '/branch/$id';
-    }
-    return uri.path.isEmpty ? '/' : uri.path;
+/// ours and `branch` is the host, so the branch id is the first path segment.
+///
+/// This runs as the router's redirect, so it covers both ways a link arrives:
+/// at boot, when the platform hands the URI over as the starting route, and
+/// while the app is already running, which is the case that matters because a
+/// customer with the app installed usually has it in the background. A path
+/// that is already ours is left alone.
+String? stylekRedirect(Uri uri) {
+  if (uri.scheme != 'stylek') return null;
+  if (uri.host == 'branch') {
+    final id = uri.pathSegments.isEmpty ? '' : uri.pathSegments.first;
+    return id.isEmpty ? '/' : '/branch/$id';
   }
-  if (uri.hasScheme) return '/';
-  return raw.startsWith('/') ? raw : '/';
+  return uri.path.isEmpty ? '/' : uri.path;
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
-    initialLocation: stylekInitialLocation,
+    initialLocation: '/',
+    // One place for links, cold start and warm start alike.
+    redirect: (context, state) => stylekRedirect(state.uri),
     routes: [
       GoRoute(path: '/login', builder: (context, state) => const LoginPage()),
       GoRoute(path: '/signup', builder: (context, state) => const SignupPage()),

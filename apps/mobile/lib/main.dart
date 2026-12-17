@@ -1,13 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import 'core/router/app_router.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/api/api_client.dart';
 import 'core/push/push_service.dart';
-import 'core/router/app_router.dart';
 import 'core/subscription/owner_subscription.dart';
 import 'core/theme/app_theme.dart';
 import 'core/storage/token_store.dart';
@@ -23,10 +24,6 @@ void main() {
   // The server is woken here, at the first frame, not by whichever screen
   // happens to load first.
   warmUpServer();
-  // A link that opened the app decides the first screen. Read before the first
-  // frame, because the router takes its starting point once.
-  stylekInitialLocation =
-      resolveInitialLocation(WidgetsBinding.instance.platformDispatcher.defaultRouteName);
   runApp(const ProviderScope(child: PushBootstrap(child: StylekApp())));
 }
 
