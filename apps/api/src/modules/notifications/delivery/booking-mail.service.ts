@@ -23,6 +23,8 @@ const TEXT = {
   cancelledByCustomer: { subject: 'العميل لغى حجزه', body: '{customer} لغى حجز {service}، {when}.' },
   /** The centre cancelled, so the customer must know before they turn up. */
   cancelledByOwner: { subject: 'الحجز اتلغى', body: '{business} لغى حجزك، {when}.' },
+  /** The centre turned the request down. In practice this is the same news. */
+  rejectedByOwner: { subject: 'الحجز مرفوض', body: '{business} رفض حجز {service}، {when}.' },
 } as const;
 
 type Kind = keyof typeof TEXT;
@@ -58,7 +60,14 @@ export class BookingMailService {
    */
   async changed(bookingId: string, actorUserId: string | null): Promise<void> {
     const booking = await this.load(bookingId);
-    if (!booking || booking.status !== 'cancelled') return;
+    if (!booking) return;
+    // A centre's "no" arrives as a rejection, not a cancellation, and to the
+    // customer it is the same news: the time is not theirs any more.
+    if (booking.status === 'rejected') {
+      await this.sendFor(bookingId, 'rejectedByOwner');
+      return;
+    }
+    if (booking.status !== 'cancelled') return;
     const byCustomer = actorUserId != null && actorUserId === booking.customerUserId;
     await this.sendFor(bookingId, byCustomer ? 'cancelledByCustomer' : 'cancelledByOwner');
   }
@@ -108,7 +117,7 @@ export class BookingMailService {
       if (kind === 'requested' && HOLD_LINE) body = `${body}\n\n${fill(HOLD_LINE)}`;
 
       const to =
-        kind === 'cancelledByOwner'
+        kind === 'cancelledByOwner' || kind === 'rejectedByOwner'
           ? await this.customerEmail(booking.customerUserId)
           : await this.ownerEmail(booking.businessId);
       if (!to) {
