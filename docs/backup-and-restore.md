@@ -127,6 +127,12 @@ The workflow holds the two derived tokens as repository secrets
 (`STYLEK_JOBS_TOKEN_SUBSCRIPTION_REMINDERS`, `STYLEK_JOBS_TOKEN_APPOINTMENT_REMINDERS`),
 not `JWT_SECRET`, and a leaked one can only trigger an idempotent scan.
 
+> Rotating `JWT_SECRET` breaks both of those tokens the moment it changes, and
+> nothing says so: every scan then answers 404 (a wrong token is
+> indistinguishable from a missing route) and the workflow fails at :05 every
+> hour without naming the cause. After any rotation, derive both tokens again
+> and update the two repository secrets before the next hour.
+
 | Job | Endpoint | Scope in the token | Cadence |
 | --- | --- | --- | --- |
 | Appointment reminders | `POST /api/internal/jobs/appointment-reminders` | `stylek-jobs:appointment-reminders` | hourly (GitHub) |
