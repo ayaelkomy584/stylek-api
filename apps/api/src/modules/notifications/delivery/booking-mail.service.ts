@@ -30,6 +30,18 @@ const TEXT = {
 type Kind = keyof typeof TEXT;
 
 /**
+ * The booking-mail ceiling, read from the environment. Anything that is not a
+ * positive number falls back to the default, because an empty or malformed value
+ * must never mean "send nothing": that would silence the one channel a centre
+ * has until push exists.
+ */
+export const DEFAULT_BOOKING_MAIL_CAP = 200;
+export function bookingMailCap(raw: string | undefined): number {
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : DEFAULT_BOOKING_MAIL_CAP;
+}
+
+/**
  * The e-mail a centre and its customer get when something happens to a booking.
  * It exists because push is not configured in any build yet: without this the
  * owner only finds out when he next opens the app, and a customer who has had a
@@ -128,7 +140,7 @@ export class BookingMailService {
       // Booking mail has its own ceiling. It shares one Brevo account with the
       // login codes, and a quiet failure at the shared ceiling would mean a
       // cancellation notice nobody ever saw.
-      const cap = Number(process.env.BOOKING_MAIL_DAILY_CAP ?? 200);
+      const cap = bookingMailCap(process.env.BOOKING_MAIL_DAILY_CAP);
       const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
       const sentRecently = await this.prisma.outboundMail.count({ where: { kind: 'booking', sentAt: { gte: since } } });
       if (sentRecently >= cap) {

@@ -31,6 +31,7 @@ jobs:
       # must be generated before the build type-checks against it.
       - run: npm --workspace apps/api run prisma:generate
       - run: npm --workspace apps/api run build
+      - run: npm --workspace apps/api run test
       - run: npm --workspace apps/api run test:e2e
 
   admin:
