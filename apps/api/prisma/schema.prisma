@@ -667,6 +667,9 @@ model Booking {
   depositClaimedAt     DateTime?             @map("deposit_claimed_at") @db.Timestamptz(6)
   depositReceivedAt    DateTime?             @map("deposit_received_at") @db.Timestamptz(6)
   depositReceivedBy    String?               @map("deposit_received_by") @db.Uuid
+  /// The day a queue customer asked for. Null for an appointment, which has a slot instead.
+  requestedDate DateTime? @map("requested_date") @db.Date
+
   policySnapshot       Json?                 @map("policy_snapshot")
   idempotencyKey       String?               @map("idempotency_key") @db.VarChar(80)
   confirmedAt          DateTime?             @map("confirmed_at") @db.Timestamptz(6)

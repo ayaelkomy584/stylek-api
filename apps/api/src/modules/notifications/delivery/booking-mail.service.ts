@@ -19,6 +19,8 @@ export const HOLD_LINE = 'الطلب مستني موافقتك. عندك 12 سا
 const TEXT = {
   /** A request landed on the centre and nobody has answered it. */
   requested: { subject: 'حجز جديد', body: '{customer} حجز {service} في {branch}{whenClause}.' },
+  /** A queue spot, which has a day but no slot. Its own sentence, in his words. */
+  queueRequested: { subject: 'حجز جديد', body: '{customer} طلب دور ل{service} في {branch}{dayClause}.' },
   /** The customer cancelled, so the centre must know a slot came free. */
   cancelledByCustomer: { subject: 'العميل لغى حجزه', body: '{customer} لغى حجز {service}{whenClause}.' },
   /** The centre cancelled, so the customer must know before they turn up. */
@@ -60,9 +62,10 @@ export class BookingMailService {
     private readonly delivery: DeliveryService,
   ) {}
 
-  /** A new request, told to the business owner. */
+  /** A new request, told to the business owner. A queue spot has its own sentence. */
   async requested(bookingId: string): Promise<void> {
-    await this.sendFor(bookingId, 'requested');
+    const booking = await this.load(bookingId);
+    await this.sendFor(bookingId, booking?.type === 'queue' ? 'queueRequested' : 'requested');
   }
 
   /**
@@ -90,6 +93,8 @@ export class BookingMailService {
       select: {
         id: true,
         status: true,
+        type: true,
+        requestedDate: true,
         customerUserId: true,
         scheduledAt: true,
         expiresAt: true,
@@ -119,6 +124,13 @@ export class BookingMailService {
       // A queue request has a day, not a time, so the clause is left out rather
       // than rendered empty: "… في الفرع، ." is a sentence nobody wrote.
       const whenClause = when ? `، ${when}` : '';
+      // A queue request names its day, but only when it is not today: printing
+      // today's date back at the shop is noise.
+      const day = booking.requestedDate
+        ? `${String(booking.requestedDate.getUTCDate()).padStart(2, '0')}/${String(booking.requestedDate.getUTCMonth() + 1).padStart(2, '0')}`
+        : '';
+      const today = localDate(new Date(), timezone).slice(5).split('-').reverse().join('/');
+      const dayClause = day && day !== today ? `، ${day}` : '';
       const fill = (template: string): string =>
         template
           .replace('{customer}', booking.customer?.fullName?.trim() || 'عميل')
@@ -126,10 +138,17 @@ export class BookingMailService {
           .replace('{branch}', booking.branch?.nameAr ?? '')
           .replace('{business}', booking.branch?.business?.nameAr ?? '')
           .replace('{whenClause}', whenClause)
+          .replace('{dayClause}', dayClause)
           .replace('{deadline}', deadline);
 
       let body = fill(text.body);
-      if (kind === 'requested' && HOLD_LINE) body = `${body}\n\n${fill(HOLD_LINE)}`;
+      // The line names twelve hours, and twelve hours is the ceiling, not the
+      // rule: a request for a slot inside the cut-off holds for less. Sending it
+      // unchanged would contradict the countdown the owner sees in the app.
+      const holdHours = booking.expiresAt
+        ? Math.floor((booking.expiresAt.getTime() - Date.now()) / 3_600_000)
+        : 0;
+      if (kind === 'requested' && HOLD_LINE && holdHours >= 12) body = `${body}\n\n${fill(HOLD_LINE)}`;
 
       const to =
         kind === 'cancelledByOwner' || kind === 'rejectedByOwner'

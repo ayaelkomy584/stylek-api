@@ -307,6 +307,9 @@ export class BookingsService {
           // A queue ticket has no appointment time, so the appointment window
           // does not apply to it: it keeps the branch's own hold.
           expiresAt: new Date(Date.now() + branch.pendingHoldMinutes * 60000),
+          // The day the customer asked for. Without it the shop cannot tell
+          // which day a walk-in wants, which is the first thing the mail is for.
+          requestedDate: new Date(`${dto.date}T00:00:00.000Z`),
           notes: dto.notes ?? null,
           policySnapshot: {
             pendingHoldMinutes: branch.pendingHoldMinutes,
