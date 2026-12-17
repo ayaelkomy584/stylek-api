@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/subscription/owner_subscription.dart';
+import '../../shared/push_prompt.dart';
 import '../../shared/subscription_notice.dart';
 
 import '../../core/l10n/ar.dart';
@@ -204,6 +205,9 @@ class _BusinessHomePageState extends ConsumerState<BusinessHomePage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          // Notifications are how a new booking reaches him before he opens the
+          // app. The line only appears while the phone has not said yes.
+          const PushPrompt(),
           // A centre under review hears it before anything else, so he does not
           // read an empty dashboard as a broken app.
           if (_status == 'pending_review')

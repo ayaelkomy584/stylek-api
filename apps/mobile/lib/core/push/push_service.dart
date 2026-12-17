@@ -72,10 +72,6 @@ class PushService {
       FirebaseMessaging.onBackgroundMessage(_onBackgroundMessage);
       final messaging = FirebaseMessaging.instance;
 
-      // Android 13 and up ask here, and so does iOS. A refusal is not an error:
-      // the app simply never receives a push.
-      await messaging.requestPermission(alert: true, badge: true, sound: true);
-
       // A push that lands while the app is open is handled by the app, not
       // drawn on top of it, so the person never reads the same thing twice.
       await messaging.setForegroundNotificationPresentationOptions(
@@ -83,9 +79,6 @@ class PushService {
         badge: false,
         sound: false,
       );
-
-      _token = await messaging.getToken();
-      await _sendToApi();
 
       messaging.onTokenRefresh.listen((fresh) {
         _token = fresh;
@@ -100,10 +93,44 @@ class PushService {
       FirebaseMessaging.onMessageOpenedApp.listen(_open);
       final initial = await messaging.getInitialMessage();
       if (initial != null) _open(initial);
+
+      // The phone is never asked from here. The screen that explains why is
+      // PushPrompt, and it calls permissionGranted() when the answer is yes.
+      // Without a yes there is no token and nothing is registered, so a refusal
+      // can never leave the app believing this phone receives pushes.
+      if (!await allowed()) return;
+      _token = await messaging.getToken();
+      await _sendToApi();
     } catch (_) {
       // No project behind the config, or the platform refused: push is off and
       // the rest of the app does not notice.
       _started = false;
+    }
+  }
+
+  /// Whether the phone allows notifications right now.
+  Future<bool> allowed() async {
+    if (kIsWeb || !kPushConfigured) return false;
+    try {
+      final settings = await FirebaseMessaging.instance.getNotificationSettings();
+      return settings.authorizationStatus == AuthorizationStatus.authorized ||
+          settings.authorizationStatus == AuthorizationStatus.provisional;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Called by the prompt after the phone says yes: the token can only be
+  /// fetched once permission exists, so this is the moment it goes to the API.
+  Future<void> permissionGranted() async {
+    if (kIsWeb || !kPushConfigured) return;
+    try {
+      if (!_started) await start();
+      if (!await allowed()) return;
+      _token = await FirebaseMessaging.instance.getToken();
+      await _sendToApi();
+    } catch (_) {
+      // Left for the next launch; nothing on a screen changes.
     }
   }
 
