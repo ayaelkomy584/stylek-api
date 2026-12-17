@@ -58,3 +58,11 @@ above is preceded by `flutter pub get`.
   instead of looping, and that concurrent 401s share a single renewal.
 - Bump `version:` in `pubspec.yaml` and `kAppVersion` in `lib/core/app_version.dart`
   together. The gate footer shows the second one.
+- Leave `android.newDsl=false` and `android.builtInKotlin=false` in
+  `apps/mobile/android/gradle.properties`. They come from the Flutter template
+  and AGP 9.3.1 needs both: without them every plugin that still applies the
+  `kotlin-android` plugin fails to configure, and the error points at the
+  plugin (`package_info_plus`) instead of at the file that lost the flags.
+- `flutter analyze` fails on warnings even with `--no-fatal-infos`; that flag
+  only forgives infos. CI therefore runs `flutter test` first and analyze
+  after it, so a lint can never skip the tests.
