@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Delete, Get, NotFoundException, Param, Post, Query, Req, Res } from '@nestjs/common';
+import { BadRequestException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Post, Query, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
@@ -38,7 +38,7 @@ export class IdCardController {
     @Query('side') sideRaw?: string,
   ) {
     const side = parseSide(sideRaw);
-    await this.requireOwned(req.access, id);
+    await this.requireOwned(req.access, id, user.id);
     const body = req.body as Buffer;
     if (!Buffer.isBuffer(body) || body.length === 0) {
       throw new BadRequestException({ code: 'IMAGE_REQUIRED', message: 'Send the image as the raw request body' });
@@ -92,13 +92,14 @@ export class IdCardController {
   @ApiProduces('image/jpeg')
   @ApiOperation({ summary: 'Read the business ID card photo (owner or platform staff only)' })
   async serve(
+    @CurrentUser() user: RequestUser,
     @Param('id') id: string,
     @Req() req: Request & { access: Access },
     @Res() res: Response,
     @Query('side') sideRaw?: string,
   ) {
     const side = parseSide(sideRaw);
-    await this.requireOwned(req.access, id);
+    await this.requireOwned(req.access, id, user.id);
     const row = await this.prisma.business.findUnique({
       where: { id },
       select: {
@@ -127,9 +128,14 @@ export class IdCardController {
   @Permissions(PERMISSIONS.businessUpdate)
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Delete the business ID card photo' })
-  async remove(@Param('id') id: string, @Req() req: Request & { access: Access }, @Query('side') sideRaw?: string) {
+  async remove(
+    @CurrentUser() user: RequestUser,
+    @Param('id') id: string,
+    @Req() req: Request & { access: Access },
+    @Query('side') sideRaw?: string,
+  ) {
     const side = parseSide(sideRaw);
-    await this.requireOwned(req.access, id);
+    await this.requireOwned(req.access, id, user.id);
     await this.prisma.business.update({
       where: { id },
       data:
@@ -140,10 +146,23 @@ export class IdCardController {
     return { businessId: id, side, deleted: true };
   }
 
-  private async requireOwned(access: Access, id: string) {
-    const business = await this.prisma.business.findUnique({ where: { id }, select: { id: true } });
+  /**
+   * A national ID is the owner's own document, so having a right on the business
+   * is not enough: the person running the shop for him holds business.read and
+   * must not be able to pull it. Platform staff are the exception, because
+   * approving a centre is what the document is for.
+   */
+  private async requireOwned(access: Access, id: string, userId: string) {
+    const business = await this.prisma.business.findUnique({ where: { id }, select: { id: true, ownerUserId: true } });
     if (!business) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Unknown business' });
     this.access.assertBusiness(access, id);
+    if (!access.isPlatform && business.ownerUserId !== userId) {
+      throw new ForbiddenException({
+        code: 'ID_CARD_OWNER_ONLY',
+        message: 'Only the owner of this business can read or change its ID card',
+        details: { required: ['business.owner'], missing: ['business.owner'] },
+      });
+    }
   }
 }
 
