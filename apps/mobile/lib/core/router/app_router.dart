@@ -154,7 +154,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     ],
     errorBuilder: (context, state) => Scaffold(
       appBar: AppBar(title: const Text('ستايلك')),
-      body: Center(child: const Text('الصفحة دي مش موجودة.')),
+      body: const Center(child: Text('الصفحة دي مش موجودة.')),
     ),
   );
 });
