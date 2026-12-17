@@ -112,10 +112,16 @@ class _WorkingHoursPageState extends ConsumerState<WorkingHoursPage> {
                       onTap: _closed.contains(day)
                           ? null
                           : () async {
+                              // Two pickers in a row, so the page can be gone
+                              // by the time either of them answers: the guard is
+                              // on this BuildContext, the one the dialogs are
+                              // opened with, and it is checked again after the
+                              // second await so setState never lands on a
+                              // disposed State.
                               final open = await showTimePicker(context: context, initialTime: _opens[day] ?? const TimeOfDay(hour: 10, minute: 0));
-                              if (open == null || !mounted) return;
+                              if (open == null || !context.mounted) return;
                               final close = await showTimePicker(context: context, initialTime: _closes[day] ?? const TimeOfDay(hour: 23, minute: 0));
-                              if (close == null) return;
+                              if (close == null || !context.mounted) return;
                               setState(() {
                                 _opens[day] = open;
                                 _closes[day] = close;
