@@ -449,10 +449,13 @@ class ApiClient {
     });
   }
 
-  Future<void> uploadIdCard(String businessId, List<int> bytes, String mimeType) async {
+  /// One side of the ID card: `front` by default, `back` for the second photo.
+  /// The API stores them separately, and the front alone is a complete upload.
+  Future<void> uploadIdCard(String businessId, List<int> bytes, String mimeType, {String side = 'front'}) async {
     await _dio.post<void>(
       '/businesses/$businessId/id-card',
       data: bytes,
+      queryParameters: {'side': side},
       options: Options(headers: {'content-type': mimeType}),
     );
   }
