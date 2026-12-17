@@ -194,7 +194,7 @@ class _QueuePageState extends ConsumerState<QueuePage> {
                       ListTile(
                         title: Text('${(raw as Map)['nameAr'] ?? ''}'),
                         onTap: () => Navigator.of(sheetContext).pop({
-                          'serviceId': '${(raw as Map)['id']}',
+                          'serviceId': '${raw['id']}',
                           'name': nameController.text,
                         }),
                       ),
