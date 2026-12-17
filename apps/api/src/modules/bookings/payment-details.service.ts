@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PaymentChannel, Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AccessService } from '../rbac/access.service';
@@ -81,6 +81,24 @@ export class PaymentDetailsService {
     const existing = await this.prisma.branchPaymentDetail.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException({ code: 'PAYMENT_DETAIL_NOT_FOUND', message: 'Unknown receiving detail' });
     await this.assertBranch(access, existing.branchId);
+    // The same rule as setting a deposit, from the other side: removing the last
+    // active channel while a service still carries a deposit leaves customers
+    // asked for money with nowhere to send it.
+    if (existing.isActive) {
+      const others = await this.prisma.branchPaymentDetail.count({
+        where: { branchId: existing.branchId, isActive: true, id: { not: id } },
+      });
+      const deposits = await this.prisma.service.count({
+        where: { branchId: existing.branchId, isActive: true, depositType: { not: 'none' }, depositValue: { gt: 0 } },
+      });
+      if (others === 0 && deposits > 0) {
+        throw new BadRequestException({
+          code: 'DEPOSIT_DETAILS_REQUIRED',
+          message: 'ضيف بيانات استلام العربون الأول قبل ما تحدد عربون.',
+          details: { branchId: existing.branchId },
+        });
+      }
+    }
     await this.prisma.branchPaymentDetail.delete({ where: { id } });
     return { id, deleted: true };
   }

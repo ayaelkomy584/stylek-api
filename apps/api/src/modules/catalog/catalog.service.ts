@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AccessService } from '../rbac/access.service';
@@ -74,6 +74,7 @@ export class CatalogService {
     const branch = await this.prisma.branch.findUnique({ where: { id: branchId } });
     if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'Unknown branch' });
     this.access.assertBranch(access, branch);
+    await this.requireDepositDetails(branchId, dto.depositType ?? 'none', dto.depositValue ?? null);
     return this.prisma.$transaction(async (tx) => {
       const service = await tx.service.create({
         data: {
@@ -133,6 +134,11 @@ export class CatalogService {
     const before = await this.prisma.service.findUnique({ where: { id: serviceId } });
     if (!before) throw new NotFoundException({ code: 'SERVICE_NOT_FOUND', message: 'Unknown service' });
     this.access.assertBranch(access, { id: before.branchId, businessId: before.businessId });
+    await this.requireDepositDetails(
+      before.branchId,
+      dto.depositType ?? before.depositType,
+      dto.depositValue === undefined ? before.depositValue : dto.depositValue,
+    );
     return this.prisma.$transaction(async (tx) => {
       const after = await tx.service.update({
         where: { id: serviceId },
@@ -158,6 +164,29 @@ export class CatalogService {
         after: { nameAr: after.nameAr, priceEgp: after.priceEgp?.toString() ?? null, isActive: after.isActive, isPublic: after.isPublic },
       });
       return after;
+    });
+  }
+
+  /**
+   * A deposit is the customer's money leaving his hand, so the branch has to be
+   * able to receive it first. Without this a service could carry a 20 EGP
+   * deposit while the branch had no channel at all, and the customer's deposit
+   * screen would ask him for money and then offer nothing but a WhatsApp link.
+   * The refusal is the product owner's sentence, not mine.
+   */
+  private async requireDepositDetails(
+    branchId: string,
+    depositType: string | undefined,
+    depositValue: Prisma.Decimal | number | null | undefined,
+  ) {
+    const value = depositValue == null ? 0 : Number(depositValue);
+    if (!depositType || depositType === 'none' || !(value > 0)) return;
+    const channels = await this.prisma.branchPaymentDetail.count({ where: { branchId, isActive: true } });
+    if (channels > 0) return;
+    throw new BadRequestException({
+      code: 'DEPOSIT_DETAILS_REQUIRED',
+      message: 'ضيف بيانات استلام العربون الأول قبل ما تحدد عربون.',
+      details: { branchId },
     });
   }
 
