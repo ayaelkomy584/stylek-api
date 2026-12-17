@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, phase1-app]
   pull_request:
 
 jobs:
@@ -43,3 +43,21 @@ jobs:
           cache: npm
       - run: npm install
       - run: npm --workspace apps/admin-web run build
+
+  # The app is where the written rule lived: docs/build-mobile.md said green
+  # tests are required and nothing checked. This checks, on every push that
+  # touches the app, including the branch the app agent pushes to.
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
