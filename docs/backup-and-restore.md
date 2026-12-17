@@ -101,9 +101,9 @@ live production table for table.
 
 `POST /api/internal/jobs/booking-expiry` expires holds the branch never answered
 and tells the customer. It is called by the accounts agent's own schedule every
-ten minutes, not by GitHub: the workflow that used to do it was deleted with the
-repository secret it needed, so no plaintext job token exists in the environment,
-in a repository secret, or in a dashboard field.
+ten minutes, not by GitHub: no plaintext job token exists in the environment or
+in a dashboard field, and the only repository secrets are the two derived
+reminder tokens below, never `JWT_SECRET`.
 
 The caller computes the token instead of storing it:
 
@@ -117,13 +117,20 @@ my-bookings reads stays as the safety net between runs.
 
 ## The reminder scans
 
-Two more jobs run on the same clock and the same token scheme, and both are
-called by the accounts agent's own schedule, not by GitHub:
+Two more jobs run on the same clock and the same token scheme. Both are called
+hourly by `.github/workflows/reminder-scans.yml` (on the hour plus five minutes,
+with `workflow_dispatch` for a hand-run), and by the accounts agent's own
+schedule as a second caller. Neither scan has a lazy fallback the way booking
+expiry does: a reminder that nobody triggers is a notice the customer never
+gets, so the caller is in the repository rather than in a session that can end.
+The workflow holds the two derived tokens as repository secrets
+(`STYLEK_JOBS_TOKEN_SUBSCRIPTION_REMINDERS`, `STYLEK_JOBS_TOKEN_APPOINTMENT_REMINDERS`),
+not `JWT_SECRET`, and a leaked one can only trigger an idempotent scan.
 
 | Job | Endpoint | Scope in the token | Cadence |
 | --- | --- | --- | --- |
-| Appointment reminders | `POST /api/internal/jobs/appointment-reminders` | `stylek-jobs:appointment-reminders` | hourly |
-| Subscription reminders | `POST /api/internal/jobs/subscription-reminders` | `stylek-jobs:subscription-reminders` | hourly |
+| Appointment reminders | `POST /api/internal/jobs/appointment-reminders` | `stylek-jobs:appointment-reminders` | hourly (GitHub) |
+| Subscription reminders | `POST /api/internal/jobs/subscription-reminders` | `stylek-jobs:subscription-reminders` | hourly (GitHub) |
 
 Each scan is idempotent, so a manual run or a retry never sends the same
 reminder twice, and the two share one schedule entry because they are due at
