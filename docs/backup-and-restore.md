@@ -187,6 +187,28 @@ removes the same row once.
 Evidence that any of them ran is `public.job_runs`: one row per call with the
 counts the scan produced. Silence there is the failure to look for.
 
+### The two sleeps are different knobs
+
+Render and Neon sleep on different rules, and confusing the two costs either
+money or the first impression.
+
+| | Neon (database) | Render (API) |
+| --- | --- | --- |
+| Sleeps after | 5 minutes idle | about 15 minutes idle |
+| What waking costs | compute hours from the 100-a-month Free allowance | nothing, just a cold start of about 50 seconds |
+| What it protects | the allowance that keeps the database answering at all | the first screen a centre owner or a customer at a counter opens |
+| What breaks if the protection is removed | the database suspends until the next billing period | the first open after a quiet spell takes about 50 seconds |
+
+So the database jobs above are deliberately few and bunched into one minute an
+hour: every touch keeps Neon awake about five minutes, and 100 CU-hours a month
+is a hard stop. The keep-awake job is deliberately frequent and deliberately
+points at `/api/auth/config`, which answers from memory and never touches the
+database: it keeps Render warm without waking Neon.
+
+Do not remove or lengthen the keep-awake as part of trimming database cost. It
+trades a slow first open for nothing, and the slow first open is the worse
+failure at launch.
+
 Rotating `JWT_SECRET` breaks every one of these at once, because every token is
 derived from it: recompute the three tokens, update the cron-job.org headers and
 the GitHub secrets, then let one fire and check `job_runs` before walking away.
