@@ -151,6 +151,26 @@ curl -s -X POST https://stylek-api.onrender.com/api/internal/jobs/appointment-re
 curl -s -X POST https://stylek-api.onrender.com/api/internal/jobs/subscription-reminders -H "x-jobs-token: $(token subscription-reminders)"
 ```
 
+## The push credential
+
+Firebase Cloud Messaging needs the service account key, and the key never lives
+in a repository file, a database row or a message. It is a Render Secret File on
+the API service, named `firebase-service-account.json`, which Render writes into
+the container at `/etc/secrets/firebase-service-account.json` at boot and keeps
+across deploys and restarts. One ordinary environment variable points at it:
+
+    FCM_SERVICE_ACCOUNT_FILE=/etc/secrets/firebase-service-account.json
+
+The API reads that file once at boot. If it is missing or unparseable the API
+does not crash and does not pretend: `/api/auth/config` answers
+`pushConfigured: false`, the devices list answers the same, and every send is a
+no-op. `FCM_SERVICE_ACCOUNT_JSON` still works for a local run, but it is not the
+production path: a masked environment field refused automation twice, and a
+mounted file avoids that whole class of failure.
+
+Rotating the key means replacing the secret file's contents and deploying; the
+old key keeps working until then, because the file is read at boot.
+
 ## The guest purge
 
 `POST /api/internal/jobs/guest-purge` deletes guest customer rows that never
