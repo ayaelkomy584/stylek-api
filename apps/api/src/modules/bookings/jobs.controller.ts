@@ -40,8 +40,10 @@ export class BookingJobsController {
    * set reliably; the environment stays as the first choice for older setups.
    */
   private backupPassphrase(): string | null {
-    const fromEnv = process.env.STYLEK_BACKUP_PASSPHRASE;
-    if (fromEnv && fromEnv.trim()) return fromEnv.trim();
+    // The secret file wins: it is a plain text field in the dashboard and can be
+    // set and corrected reliably, while the masked environment field silently
+    // keeps an old value. The environment stays as the fallback for setups that
+    // have no secret file.
     for (const path of ['/etc/secrets/backup.pass', '/etc/secrets/stylek-backup-pass']) {
       try {
         const value = readFileSync(path, 'utf8').split('\n')[0].trim();
@@ -50,6 +52,8 @@ export class BookingJobsController {
         // Not mounted here; try the next path.
       }
     }
+    const fromEnv = process.env.STYLEK_BACKUP_PASSPHRASE;
+    if (fromEnv && fromEnv.trim()) return fromEnv.trim();
     return null;
   }
 
