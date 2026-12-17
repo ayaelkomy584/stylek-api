@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Headers, NotFoundException, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { createDecipheriv, createHash, pbkdf2Sync } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { Public } from '../../common/decorators/public.decorator';
 import { AvailabilityService } from './availability.service';
 
@@ -33,6 +34,25 @@ export class BookingJobsController {
    * decrypt to; the answer is pass or fail. That is how a backup key held in
    * this environment gets checked from outside without anyone reading it.
    */
+  /**
+   * The backup passphrase, from the environment or from a secret file. A secret
+   * file is a plain text field in the dashboard, so it is the route that can be
+   * set reliably; the environment stays as the first choice for older setups.
+   */
+  private backupPassphrase(): string | null {
+    const fromEnv = process.env.STYLEK_BACKUP_PASSPHRASE;
+    if (fromEnv && fromEnv.trim()) return fromEnv.trim();
+    for (const path of ['/etc/secrets/backup.pass', '/etc/secrets/stylek-backup-pass']) {
+      try {
+        const value = readFileSync(path, 'utf8').split('\n')[0].trim();
+        if (value) return value;
+      } catch {
+        // Not mounted here; try the next path.
+      }
+    }
+    return null;
+  }
+
   @Public()
   @Post('backup-key-check')
   @ApiOperation({ summary: 'Does the configured backup passphrase decrypt this blob to this digest?' })
@@ -44,7 +64,7 @@ export class BookingJobsController {
     if (!expected || token !== expected) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     }
-    const passphrase = process.env.STYLEK_BACKUP_PASSPHRASE;
+    const passphrase = this.backupPassphrase();
     if (!passphrase) return { ok: false, reason: 'passphrase_not_configured' };
     if (!body?.blobBase64 || !body?.expectSha256) {
       throw new BadRequestException({ code: 'BLOB_REQUIRED', message: 'Send blobBase64 and expectSha256' });
