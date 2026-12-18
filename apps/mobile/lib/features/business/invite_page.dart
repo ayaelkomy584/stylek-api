@@ -49,7 +49,10 @@ class _InvitePageState extends ConsumerState<InvitePage> {
     final counted = data?['counted'];
     final threshold = data?['threshold'];
     return Scaffold(
-      appBar: AppBar(title: const Text('كود الدعوة')),
+      // The arrow is explicit so this screen can never be a place with no way
+      // out, which is the complaint he made this morning about another screen.
+      // It sits where every other pushed screen in the app puts it.
+      appBar: AppBar(title: const Text('كود الدعوة'), leading: const BackButton()),
       body: data == null
           ? Center(
               child: _error == null
@@ -81,7 +84,7 @@ class _InvitePageState extends ConsumerState<InvitePage> {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        'كل ٣٠ عميل جديد يحجز من التطبيق = شهر مجاني',
+                        'جيب 30 عميل يحجزوا من التطبيق وخد شهر مجاني.',
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 13, height: 1.5, color: kText),
                       ),
@@ -126,6 +129,14 @@ class _InvitePageState extends ConsumerState<InvitePage> {
                   icon: const Icon(Icons.share_outlined, size: 18),
                   label: const Text('ابعت الكود'),
                   style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+                ),
+                const SizedBox(height: 14),
+                // The question an owner asks before he trusts the number, and
+                // the answer to it, in one quiet line.
+                Text(
+                  'الكود بيتحسب لما العميل يحجز فعلاً، مش لما يسجل بس.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, height: 1.5, color: kMuted),
                 ),
               ],
             ),
