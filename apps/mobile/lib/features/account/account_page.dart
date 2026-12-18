@@ -118,6 +118,58 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     if (picked != null) await ref.read(themeModeProvider.notifier).set(picked);
   }
 
+  /// Leaving for good. Two steps before anything is called: what is lost, then
+  /// why, and the why can be skipped. An owner is never offered this at all.
+  Future<void> _deleteAccount() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        content: const Text('ده هيمسح حسابك وكل حجوزاتك، ومش هينفع ترجعهم تاني.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('امسح حسابي'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('رجوع'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final reason = await showModalBottomSheet<({String code, String note})?>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: kPage,
+      builder: (_) => const _DeleteReasonSheet(),
+    );
+    // A sheet dismissed by the back gesture is not a decision to stop: the
+    // person already confirmed the deletion, so the reason is simply skipped.
+    if (!mounted) return;
+
+    final phone = '${(_me?['user'] as Map<String, dynamic>?)?['phone'] ?? ''}';
+    try {
+      await ref.read(apiClientProvider).deleteAccount(phone);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('مقدرناش نمسح الحساب دلوقتي. جرب تاني.')),
+        );
+      }
+      return;
+    }
+    // The account is gone; the session on this phone goes with it.
+    if (mounted) {
+      await _signOut();
+      if (mounted) context.go('/');
+    }
+    // The reason is collected here and not sent: the API does not take one yet,
+    // and inventing the field on this side is how the two halves drift apart.
+    reason;
+  }
+
   /// Add or replace the profile photo. The server takes a raw image body of at
   /// most 2 MB and keeps a 512x512 WebP, so the picker is asked for a small one
   /// and an oversized file is refused here rather than on the wire.
@@ -291,12 +343,94 @@ class _AccountPageState extends ConsumerState<AccountPage> {
           // used to sit directly under the profile row.
           if (_signedIn) ...[
             const Divider(height: 32),
+            // An owner cannot delete while the centre is his. The rule is shown
+            // before the button, never as an error after he has decided to go.
+            if (_businessId != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Text(
+                  'مش هينفع تلغي حسابك وانت لسه صاحب مركز. لازم تقفل المركز الأول أو تنقله لحساب تاني.',
+                  style: TextStyle(fontSize: 12.5, height: 1.5, color: kMuted),
+                ),
+              )
+            else
+              ListTile(
+                leading: const Icon(Icons.person_remove_outlined),
+                title: const Text('إلغاء الحساب'),
+                onTap: _deleteAccount,
+              ),
             ListTile(
               leading: const Icon(Icons.logout),
               title: const Text('تسجيل الخروج'),
               onTap: _signOut,
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Why the account is going. Optional by design: forcing an answer turns a
+/// person who wants out into a person filling a form.
+class _DeleteReasonSheet extends StatefulWidget {
+  const _DeleteReasonSheet();
+
+  @override
+  State<_DeleteReasonSheet> createState() => _DeleteReasonSheetState();
+}
+
+class _DeleteReasonSheetState extends State<_DeleteReasonSheet> {
+  static const _reasons = [
+    ('not_needed', 'مش محتاج الخدمة'),
+    ('no_centre_nearby', 'مفيش مركز قريب مني'),
+    ('cannot_book', 'مش عارف أحجز'),
+    ('other', 'سبب تاني'),
+  ];
+
+  String? _code;
+  final _note = TextEditingController();
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 18, 20, MediaQuery.of(context).viewInsets.bottom + 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'ليه بتلغي حسابك؟ (اختياري)',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: kText),
+          ),
+          const SizedBox(height: 10),
+          for (final reason in _reasons)
+            RadioListTile<String>(
+              value: reason.$1,
+              groupValue: _code,
+              onChanged: (value) => setState(() => _code = value),
+              title: Text(reason.$2),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+            ),
+          if (_code == 'other')
+            TextField(
+              controller: _note,
+              maxLines: 2,
+              decoration: const InputDecoration(hintText: 'اكتب السبب'),
+            ),
+          const SizedBox(height: 10),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop((code: _code ?? '', note: _note.text.trim())),
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            child: const Text('تخطي'),
+          ),
         ],
       ),
     );

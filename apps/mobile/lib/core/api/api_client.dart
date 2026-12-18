@@ -460,6 +460,12 @@ class ApiClient {
     );
   }
 
+  /// Deletes the account. The server wants the account's own number typed back
+  /// as confirmation; the screen has already asked twice by the time this runs.
+  Future<void> deleteAccount(String confirmPhone) async {
+    await _dio.delete<void>('/users/me', data: {'confirmPhone': confirmPhone});
+  }
+
   Future<void> removeAvatar() async {
     await _dio.delete<void>('/users/me/avatar');
   }

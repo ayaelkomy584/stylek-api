@@ -210,6 +210,28 @@ class _BusinessHomePageState extends ConsumerState<BusinessHomePage> {
           const PushPrompt(),
           // A centre under review hears it before anything else, so he does not
           // read an empty dashboard as a broken app.
+          if (_status == 'draft')
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              decoration: BoxDecoration(
+                color: kTile,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: kGold),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.edit_note, size: 18, color: kGold),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'مركزك لسه مش مكتمل. كمّل بياناته عشان يروح للمراجعة.',
+                      style: TextStyle(fontSize: 13, color: kText),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (_status == 'pending_review')
             Container(
               margin: const EdgeInsets.only(bottom: 12),
