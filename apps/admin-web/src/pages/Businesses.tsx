@@ -158,12 +158,12 @@ export default function BusinessesPage() {
       {subsFailed && <p className="error">{errorText(new Error('NETWORK'))}</p>}
       {done && <p className="hint">{done}</p>}
       <div className="card">
-        <table>
+        <table className="stack stack">
           <thead><tr><th>الصورة</th><th>الاسم</th><th>الهاتف</th><th>الحالة</th><th>الاشتراك</th><th>الفروع</th><th>المراجعة</th></tr></thead>
           <tbody>
             {rows.map((b) => (
               <tr key={b.id}>
-                <td>
+                <td data-label="الصورة">
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     {b.avatarUrl ? (
                       <img src={`${BASE.replace('/api', '')}${b.avatarUrl}`} alt="" width={40} height={40} style={{ borderRadius: 10, objectFit: 'cover' }} />
@@ -181,16 +181,16 @@ export default function BusinessesPage() {
                       />
                     </label>
                     {b.avatarUrl && (
-                      <button className="hint" style={{ border: 0, background: 'none', color: '#a42121' }} onClick={() => onRemove(b.id)} disabled={busyId === b.id}>
+                      <button className="hint" style={{ border: 0, background: 'none', color: 'var(--error)' }} onClick={() => onRemove(b.id)} disabled={busyId === b.id}>
                         حذف
                       </button>
                     )}
                   </div>
                 </td>
-                <td>{b.nameAr}</td>
-                <td dir="ltr">{b.phone}</td>
-                <td><span className={b.status === 'approved' ? 'badge gold' : 'badge'}>{label(BUSINESS_STATUS_AR, b.status)}</span></td>
-                <td>
+                <td data-label="الاسم">{b.nameAr}</td>
+                <td data-label="الهاتف" dir="ltr">{b.phone}</td>
+                <td data-label="الحالة"><span className={b.status === 'approved' ? 'badge gold' : 'badge'}>{label(BUSINESS_STATUS_AR, b.status)}</span></td>
+                <td data-label="الاشتراك">
                   {(() => {
                     const sub = subs[b.id];
                     const status = sub?.status;
@@ -201,7 +201,7 @@ export default function BusinessesPage() {
                           {sub?.daysLeft != null ? ` · ${sub.daysLeft} يوم` : ''}
                         </span>
                         {sub?.plan && <span className="hint">{sub.plan.nameAr}</span>}
-                        <button className="hint" style={{ border: 0, background: 'none', color: '#8a6b1f' }} onClick={() => openActivate(b.id)} disabled={busyId === b.id}>
+                        <button className="hint" style={{ border: 0, background: 'none', color: 'var(--gold-text)' }} onClick={() => openActivate(b.id)} disabled={busyId === b.id}>
                           تفعيل بعد التحويل
                         </button>
                         {openId === b.id && (
@@ -237,8 +237,8 @@ export default function BusinessesPage() {
                     );
                   })()}
                 </td>
-                <td>{b._count?.branches ?? 0}</td>
-                <td>
+                <td data-label="الفروع">{b._count?.branches ?? 0}</td>
+                <td data-label="المراجعة">
                   {/* Only the actions that make sense from this state, so an
                       approved row never offers اعتماد again and nobody presses
                       it twice wondering whether the first press landed. */}

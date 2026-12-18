@@ -18,12 +18,12 @@ export default function UsersPage() {
       <p className="sub">هذه الصفحة متاحة لموظفي المنصة فقط، والخادم يرفضها لأي حساب آخر.</p>
       {error && <p className="error">{error}</p>}
       <div className="card">
-        <table>
+        <table className="stack">
           <thead><tr><th>الصورة</th><th>الاسم</th><th>الهاتف</th><th>الحالة</th></tr></thead>
           <tbody>
             {rows.map((u) => (
               <tr key={u.id}>
-                <td>
+                <td data-label="الصورة">
                   {u.avatarUrl ? (
                     <img src={`${BASE.replace('/api', '')}${u.avatarUrl}`} alt="" width={34} height={34} style={{ borderRadius: '50%', objectFit: 'cover' }} />
                   ) : (
@@ -32,7 +32,7 @@ export default function UsersPage() {
                     </span>
                   )}
                 </td>
-                <td>{u.fullName}</td><td dir="ltr">{u.phone}</td><td><span className="badge">{label(USER_STATUS_AR, u.status)}</span></td>
+                <td data-label="الاسم">{u.fullName}</td><td dir="ltr" data-label="الهاتف">{u.phone}</td><td data-label="الحالة"><span className="badge">{label(USER_STATUS_AR, u.status)}</span></td>
               </tr>
             ))}
             {rows.length === 0 && !error && <tr><td colSpan={4} className="hint">لا توجد بيانات</td></tr>}

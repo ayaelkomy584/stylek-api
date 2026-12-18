@@ -1,66 +1,263 @@
+/* The panel wears the app's clothes.
+ *
+ * Every value below is copied from apps/mobile/lib/core/theme/app_theme.dart,
+ * which is the specification: the palette, the radii table, the 4pt spacing
+ * rhythm and the type scale. Nothing here is a new brand colour and nothing is
+ * "close enough" - if a value is not in that file, it does not belong here.
+ *
+ * Day is the default; the night palette is the same tokens on charcoal, applied
+ * when the browser asks for a dark surface.
+ */
 :root {
-  --navy: #12305c;
-  --navy-soft: #e8eef7;
-  --gold: #b68b2e;
-  --ink: #1b1b1b;
-  --muted: #5b6577;
-  --line: #d5dbe4;
-  font-family: 'Noto Naskh Arabic', 'Segoe UI', Tahoma, sans-serif;
+  /* Espresso ink, Warm Gold, Cream, Ivory, Beige. */
+  --bg: #fffcf7; /* Ivory */
+  --surface: #ffffff;
+  --surface-alt: #f5ebdd; /* Cream */
+  --ink: #4b3024; /* Espresso */
+  --ink-2: #8a7871;
+  --ink-3: #a59792;
+  --gold: #c89a52; /* Warm Gold */
+  --gold-light: #d9b478;
+  --gold-deep: #aa8346;
+  --gold-text: #aa8346;
+  --gold-tint: #f5ebdd;
+  --gold-line: #ead8c2; /* Beige */
+  --line: #ead8c2;
+  --on-gold: #4b3024;
+  --error: #b3402a;
+  --success: #2f6b22;
+  --hero-start: #fffdf9;
+  --hero-mid: #f8f0e4;
+  --hero-end: #f0e2cc;
+
+  /* Radii, from the approved table. */
+  --r-icon: 13px;
+  --r-thumb: 16px;
+  --r-tile: 18px;
+  --r-card: 20px;
+  --r-hero: 24px;
+  --r-pill: 999px;
+
+  /* Spacing, 4pt base. */
+  --s4: 4px;
+  --s8: 8px;
+  --s11: 11px;
+  --s12: 12px;
+  --s13: 13px;
+  --s14: 14px;
+  --s16: 16px;
+  --s18: 18px;
+  --s20: 20px;
+  --s24: 24px;
+  --s28: 28px;
+  --gutter: 20px;
+
+  /* The one shadow the app uses: light only, and only on a card. */
+  --card-shadow: 0 1px 2px rgba(75, 48, 36, 0.04), 0 10px 26px rgba(75, 48, 36, 0.055);
+  --button-shadow: 0 6px 14px rgba(200, 154, 82, 0.26);
+
+  --font: 'Cairo', 'Segoe UI', Tahoma, sans-serif;
+  color-scheme: light;
 }
+
+/* Night: the same tokens on charcoal, from palNight in the same file. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #181818;
+    --surface: #1f1f1f;
+    --surface-alt: #26221e;
+    --ink: #ffffff;
+    --ink-2: #b3a79c;
+    --ink-3: #857a70;
+    --gold: #c89a52;
+    --gold-light: #d9b478;
+    --gold-deep: #aa8346;
+    --gold-text: #c89a52;
+    --gold-tint: #2a211c;
+    --gold-line: #3d322a;
+    --line: #2c2723;
+    --on-gold: #2a1e16;
+    --error: #e88b6a;
+    --success: #4c7a3f;
+    --hero-start: #1d1a17;
+    --hero-mid: #241f1a;
+    --hero-end: #2c231b;
+    --card-shadow: none;
+    --button-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+    color-scheme: dark;
+  }
+}
+
+/* Cairo, the app's font, self-hosted from the same files the app ships. */
+@font-face {
+  font-family: 'Cairo';
+  src: url('/fonts/Cairo-Medium.ttf') format('truetype');
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Cairo';
+  src: url('/fonts/Cairo-SemiBold.ttf') format('truetype');
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Cairo';
+  src: url('/fonts/Cairo-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+
 * { box-sizing: border-box; }
-body { margin: 0; background: #f6f7f9; color: var(--ink); }
-button { font-family: inherit; cursor: pointer; }
-input, select { font-family: inherit; }
-.app { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100vh; }
-.sidebar { background: var(--navy); color: #fff; padding: 20px 14px; }
-.sidebar h1 { font-size: 20px; margin: 0 0 4px; }
-.sidebar p { margin: 0 0 20px; font-size: 12px; color: #c7d3e6; }
-.sidebar button {
-  display: block; width: 100%; text-align: right; background: transparent; color: #dbe4f1;
-  border: 0; padding: 10px 12px; border-radius: 8px; font-size: 15px; margin-bottom: 4px;
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 12.5px; /* tBody */
+  line-height: 1.6;
+  font-weight: 500;
 }
-.sidebar button.active, .sidebar button:hover { background: rgba(255,255,255,.12); color: #fff; }
-.main { padding: 24px 28px; min-width: 0; }
-.main h2 { margin: 0 0 4px; color: var(--navy); font-size: 22px; }
-.main .sub { color: var(--muted); margin: 0 0 18px; font-size: 13px; }
+button { font-family: inherit; cursor: pointer; }
+input, select, textarea { font-family: inherit; }
+
+.app { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100vh; }
+
+/* The sidebar is the app's hero surface: the same gradient, espresso ink, and the
+   gold as the only accent. It is a column of the page, not a separate product. */
+.sidebar {
+  background: linear-gradient(to bottom left, var(--hero-start), var(--hero-mid), var(--hero-end));
+  border-left: 1px solid var(--line);
+  color: var(--ink);
+  padding: var(--s20) var(--s14);
+}
+.sidebar h1 { font-size: 19.5px; font-weight: 700; letter-spacing: -0.2px; margin: 0 0 var(--s4); color: var(--ink); }
+.sidebar p { margin: 0 0 var(--s20); font-size: 11.5px; font-weight: 500; color: var(--ink-2); }
+.sidebar button {
+  display: block;
+  width: 100%;
+  text-align: right;
+  background: transparent;
+  color: var(--ink-2);
+  border: 0;
+  padding: 10px var(--s12);
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: var(--s4);
+}
+.sidebar button:hover { background: var(--gold-tint); color: var(--ink); }
+.sidebar button.active {
+  background: var(--gold-tint);
+  color: var(--gold-text);
+  border: 1px solid var(--gold-line);
+}
+
+.main { padding: var(--s24) var(--s28); min-width: 0; }
+.main h2 { margin: 0 0 var(--s4); color: var(--ink); font-size: 19.5px; font-weight: 700; letter-spacing: -0.2px; }
+.main .sub { color: var(--ink-2); margin: 0 0 var(--s18); font-size: 11px; font-weight: 500; }
+
 /* A wide table scrolls inside its card instead of pushing the whole page sideways. */
-.card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th, td { text-align: right; padding: 9px 8px; border-bottom: 1px solid var(--line); }
-th { background: var(--navy-soft); color: var(--navy); font-weight: 600; }
-.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: var(--navy-soft); color: var(--navy); }
-.badge.gold { background: #f7eed8; color: #7a5a12; }
-.row { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
-label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
-input, select { padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; min-width: 220px; background: #fff; }
-.btn { background: var(--navy); color: #fff; border: 0; padding: 10px 18px; border-radius: 8px; font-size: 15px; }
-.btn.ghost { background: #fff; color: var(--navy); border: 1px solid var(--navy); }
-.error { color: #a42121; font-size: 13px; margin-top: 8px; }
-.hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
-.login { max-width: 420px; margin: 10vh auto; }
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  padding: var(--s16);
+  margin-bottom: var(--s16);
+  overflow-x: auto;
+  box-shadow: var(--card-shadow);
+}
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th, td { text-align: right; padding: var(--s11) var(--s8); border-bottom: 1px solid var(--line); }
+th { background: var(--surface-alt); color: var(--ink); font-weight: 600; font-size: 11px; }
+th:first-child { border-start-start-radius: var(--r-icon); }
+th:last-child { border-start-end-radius: var(--r-icon); }
+tbody tr:hover { background: var(--surface-alt); }
+
+.badge {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--surface-alt);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.badge.gold { background: var(--gold-tint); color: var(--gold-text); border-color: var(--gold-line); }
+
+.row { display: flex; gap: var(--s12); align-items: end; flex-wrap: wrap; }
+label { display: block; font-size: 11px; font-weight: 500; color: var(--ink-2); margin-bottom: var(--s4); }
+
+/* Inputs are filled Cream with a Beige hairline, and the gold takes over on focus. */
+input, select, textarea {
+  padding: 10px var(--s12);
+  border: 1px solid var(--line);
+  border-radius: var(--r-icon);
+  min-width: 220px;
+  background: var(--surface-alt);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+input::placeholder, textarea::placeholder { color: var(--ink-3); }
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold);
+}
+
+/* The one button: the app's gold gradient, pill, espresso label. */
+.btn {
+  background: linear-gradient(to bottom, var(--gold-light), var(--gold));
+  color: var(--on-gold);
+  border: 1px solid var(--gold-deep);
+  padding: 11px var(--s18);
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: var(--button-shadow);
+}
+.btn:hover { filter: brightness(1.03); }
+.btn:disabled { opacity: 0.6; box-shadow: none; }
+.btn.ghost {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: none;
+  font-weight: 600;
+}
+
+.error { color: var(--error); font-size: 11.5px; font-weight: 600; margin-top: var(--s8); }
+.hint { color: var(--ink-2); font-size: 11px; margin-top: var(--s8); }
+
+/* Login: a hero card, centred, with the lockup and the gold as the only accent. */
+.login {
+  max-width: 420px;
+  margin: 8vh auto;
+  background: linear-gradient(to bottom left, var(--hero-start), var(--hero-mid), var(--hero-end));
+  border: 1px solid var(--line);
+  border-radius: var(--r-hero);
+  padding: var(--s24);
+  box-shadow: var(--card-shadow);
+}
+.login h2 { font-size: 19.5px; font-weight: 700; text-align: center; color: var(--ink); }
+.login input { width: 100%; min-width: 0; }
+.login .btn { width: 100%; margin-top: var(--s11); }
+
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s12); }
 /* An owner has five figures; they sit on one line when the window is wide enough. */
 .stats.stats-5 { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
-.stat { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
-.stat b { display: block; font-size: 26px; color: var(--navy); }
-.stat span { color: var(--muted); font-size: 13px; }
-
-/* Phone-sized screens: the sidebar becomes a wrapping nav bar above the content. */
-@media (max-width: 760px) {
-  .app { grid-template-columns: 1fr; }
-  .sidebar { padding: 12px 12px 6px; }
-  .sidebar h1 { font-size: 18px; margin: 0 0 2px; }
-  .sidebar p { margin: 0 0 10px; }
-  .sidebar button { display: inline-block; width: auto; padding: 8px 10px; font-size: 14px; margin: 0 0 6px 6px; }
-  .main { padding: 16px 14px; }
-  .main h2 { font-size: 20px; }
-  .card { padding: 12px; overflow-x: auto; }
-  table { font-size: 12px; }
-  th, td { padding: 7px 5px; }
-  .stats { gap: 8px; }
-  .login { margin: 4vh auto; }
-  input, select { min-width: 0; width: 100%; }
+.stat {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-tile);
+  padding: var(--s14);
+  box-shadow: var(--card-shadow);
 }
+.stat b { display: block; font-size: 26px; font-weight: 700; color: var(--gold-text); }
+.stat span { color: var(--ink-2); font-size: 11px; }
 
 /* A row in the overview lists that opens that booking on الحجوزات. */
 .rowlink {
@@ -69,15 +266,79 @@ input, select { padding: 9px 10px; border: 1px solid var(--line); border-radius:
   gap: 10px;
   align-items: center;
   width: 100%;
-  padding: 10px 12px;
-  margin-top: 8px;
-  border: 1px solid #e3e7ee;
-  border-radius: 10px;
-  background: #fff;
+  padding: 11px var(--s12);
+  margin-top: var(--s8);
+  border: 1px solid var(--line);
+  border-radius: var(--r-tile);
+  background: var(--surface);
+  color: var(--ink);
   text-align: right;
   cursor: pointer;
   font: inherit;
+  font-size: 12px;
 }
-.rowlink:hover { background: #f4f7fb; }
-.rowlink b { white-space: nowrap; }
-tr.focused { outline: 2px solid #1d4ed8; outline-offset: -2px; }
+.rowlink:hover { background: var(--surface-alt); }
+.rowlink b { white-space: nowrap; font-weight: 700; }
+tr.focused { outline: 2px solid var(--gold); outline-offset: -2px; }
+
+/* Phone-sized screens: the sidebar becomes one row of pills that scrolls
+   sideways, and every table becomes a stack of cards, because a panel he opens
+   from his phone is not a panel with a sideways scrollbar. */
+@media (max-width: 760px) {
+  .app { grid-template-columns: 1fr; }
+  .sidebar {
+    padding: var(--s12) var(--s12) var(--s8);
+    border-left: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .sidebar h1 { font-size: 17px; margin: 0 0 2px; }
+  .sidebar p { margin: 0 0 var(--s8); }
+  .sidebar nav, .sidebar { white-space: nowrap; }
+  .sidebar { overflow-x: auto; }
+  .sidebar button {
+    display: inline-block;
+    width: auto;
+    padding: var(--s8) 10px;
+    font-size: 11.5px;
+    margin: 0 0 6px 6px;
+  }
+  .main { padding: var(--s16) var(--s14); }
+  .main h2 { font-size: 17px; }
+  .card { padding: var(--s12); border-radius: var(--r-tile); overflow-x: auto; }
+  table { font-size: 11.5px; }
+  th, td { padding: 7px 5px; }
+  .stats { gap: var(--s8); grid-template-columns: 1fr; }
+  .login { margin: 4vh auto; padding: var(--s18); border-radius: var(--r-card); }
+  input, select, textarea { min-width: 0; width: 100%; }
+  .rowlink { grid-template-columns: 1fr; gap: var(--s4); }
+
+  /* One card per row, each cell labelled with its column, so nothing important
+     hides off the right edge. */
+  table.stack, table.stack thead, table.stack tbody, table.stack tr, table.stack td { display: block; width: 100%; }
+  table.stack thead { display: none; }
+  table.stack tr {
+    border: 1px solid var(--line);
+    border-radius: var(--r-tile);
+    background: var(--surface);
+    padding: var(--s11) var(--s12);
+    margin-bottom: var(--s11);
+  }
+  table.stack td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--s12);
+    border: 0;
+    padding: 6px 0;
+    font-size: 12px;
+  }
+  table.stack td::before {
+    content: attr(data-label);
+    color: var(--ink-2);
+    font-size: 11px;
+    font-weight: 500;
+    flex: 0 0 auto;
+  }
+  table.stack td > * { text-align: left; }
+  .card:has(table.stack) { border: 0; background: transparent; box-shadow: none; padding: 0; }
+}

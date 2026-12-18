@@ -210,12 +210,12 @@ export default function AdsPage() {
             style={{ width: 380, maxWidth: '100%', margin: 0, padding: 24, textAlign: 'center' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <p style={{ margin: '0 0 20px', fontWeight: 700, fontSize: 17, color: '#12305c' }}>تحذف الإعلان؟</p>
+            <p style={{ margin: '0 0 20px', fontWeight: 700, fontSize: 17, color: 'var(--ink)' }}>تحذف الإعلان؟</p>
             <div style={{ display: 'flex', gap: 12 }}>
-              <button className="btn" style={{ flex: 1, padding: '10px 0', background: '#a42121', color: '#fff', border: 0, borderRadius: 8 }} onClick={() => remove(confirmId)}>
+              <button className="btn" style={{ flex: 1, padding: '10px 0', background: 'var(--error)', color: 'var(--surface)', border: 0, borderRadius: 8 }} onClick={() => remove(confirmId)}>
                 حذف
               </button>
-              <button className="btn" style={{ flex: 1, padding: '10px 0', background: '#e8eef7', color: '#12305c', border: 0, borderRadius: 8 }} onClick={() => setConfirmId(null)}>
+              <button className="btn" style={{ flex: 1, padding: '10px 0', background: 'var(--surface-alt)', color: 'var(--ink)', border: 0, borderRadius: 8 }} onClick={() => setConfirmId(null)}>
                 إلغاء
               </button>
             </div>

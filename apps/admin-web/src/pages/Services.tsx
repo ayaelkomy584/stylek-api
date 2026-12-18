@@ -84,7 +84,7 @@ export default function ServicesPage() {
       </div>
 
       <div className="card">
-        <table>
+        <table className="stack">
           <thead>
             <tr>
               <th>الخدمة</th>
@@ -95,9 +95,9 @@ export default function ServicesPage() {
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} style={r.isPublic ? undefined : { opacity: 0.55 }}>
-                <td>{r.nameAr}</td>
-                <td>{r.priceEgp == null ? '' : `${r.priceEgp} جنيه`}</td>
-                <td>
+                <td data-label="الخدمة">{r.nameAr}</td>
+                <td data-label="السعر">{r.priceEgp == null ? '' : `${r.priceEgp} جنيه`}</td>
+                <td data-label="صفحة المركز">
                   <button
                     className={r.isPublic ? 'badge gold' : 'badge'}
                     style={{ border: 0, cursor: busy === r.id ? 'progress' : 'pointer' }}

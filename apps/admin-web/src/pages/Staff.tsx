@@ -121,16 +121,16 @@ export default function StaffPage() {
       </div>
 
       <div className="card">
-        <table>
+        <table className="stack">
           <thead><tr><th>الاسم</th><th>الهاتف</th><th>الدور</th><th>النطاق</th><th>إزالة</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.id}>
-                <td>{r.user?.fullName ?? '—'}</td>
-                <td dir="ltr">{r.user?.phone ?? '—'}</td>
-                <td><span className="badge">{r.role.nameAr}</span></td>
-                <td>{r.branch?.nameAr ?? 'كل الفروع'}</td>
-                <td><button className="hint" style={{ border: 0, background: 'none', color: '#a42121' }} onClick={() => remove(r.id)}>إزالة</button></td>
+                <td data-label="الاسم">{r.user?.fullName ?? '—'}</td>
+                <td dir="ltr" data-label="الهاتف">{r.user?.phone ?? '—'}</td>
+                <td data-label="الدور"><span className="badge">{r.role.nameAr}</span></td>
+                <td data-label="النطاق">{r.branch?.nameAr ?? 'كل الفروع'}</td>
+                <td data-label="إزالة"><button className="hint" style={{ border: 0, background: 'none', color: 'var(--error)' }} onClick={() => remove(r.id)}>إزالة</button></td>
               </tr>
             ))}
             {rows.length === 0 && <tr><td colSpan={5} className="hint">لا يوجد موظفون بعد</td></tr>}

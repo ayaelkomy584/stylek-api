@@ -144,19 +144,19 @@ export default function BookingsPage({ focus, onFocusDone }: { focus: { bookingI
       </div>
 
       <div className="card">
-        <h3 style={{ marginTop: 0, color: '#12305c' }}>قائمة الانتظار اليوم</h3>
+        <h3 style={{ marginTop: 0, color: 'var(--ink)' }}>قائمة الانتظار اليوم</h3>
         <div className="row" style={{ marginBottom: 10 }}>
           <button className="btn" disabled={busy || !queue?.waiting} onClick={next}>نادِ التالي</button>
         </div>
-        <table>
+        <table className="stack">
           <thead><tr><th>الرقم</th><th>الخدمة</th><th>الموظف</th><th>الحالة</th></tr></thead>
           <tbody>
             {queue?.entries.map((entry) => (
               <tr key={entry.id}>
-                <td>{entry.ticketNumber}</td>
-                <td>{entry.booking?.service.nameAr ?? '—'}</td>
-                <td>{entry.employee?.user?.fullName ?? 'بدون تحديد'}</td>
-                <td><span className="badge">{entry.status === 'done' ? STATUS_LABEL.completed : entry.status}</span></td>
+                <td data-label="الرقم">{entry.ticketNumber}</td>
+                <td data-label="الخدمة">{entry.booking?.service.nameAr ?? '—'}</td>
+                <td data-label="الموظف">{entry.employee?.user?.fullName ?? 'بدون تحديد'}</td>
+                <td data-label="الحالة"><span className="badge">{entry.status === 'done' ? STATUS_LABEL.completed : entry.status}</span></td>
               </tr>
             ))}
             {(queue?.entries.length ?? 0) === 0 && <tr><td colSpan={4} className="hint">لا أحد في الانتظار</td></tr>}
@@ -165,8 +165,8 @@ export default function BookingsPage({ focus, onFocusDone }: { focus: { bookingI
       </div>
 
       <div className="card">
-        <h3 style={{ marginTop: 0, color: '#12305c' }}>الحجوزات</h3>
-        <table>
+        <h3 style={{ marginTop: 0, color: 'var(--ink)' }}>الحجوزات</h3>
+        <table className="stack">
           <thead><tr><th>الموعد</th><th>العميل</th><th>الخدمة</th><th>الموظف</th><th>النوع</th><th>الحالة</th><th>إجراء</th></tr></thead>
           <tbody>
             {rows.map((b) => (
@@ -175,18 +175,18 @@ export default function BookingsPage({ focus, onFocusDone }: { focus: { bookingI
                 ref={focus?.bookingId === b.id ? focusedRow : undefined}
                 className={focus?.bookingId === b.id ? 'focused' : ''}
               >
-                <td dir="ltr">{b.scheduledAt ? formatDateTime(b.scheduledAt) : 'دور'}</td>
-                <td>
+                <td dir="ltr" data-label="الموعد">{b.scheduledAt ? formatDateTime(b.scheduledAt) : 'دور'}</td>
+                <td data-label="العميل">
                   {b.customer?.fullName ?? '—'}
                   {b.customer?.phone ? (
                     <span dir="ltr" style={{ display: 'block', fontSize: 12, opacity: 0.7 }}>{b.customer.phone}</span>
                   ) : null}
                 </td>
-                <td>{b.service.nameAr}</td>
-                <td>{b.employee?.user?.fullName ?? 'تلقائي'}</td>
-                <td>{b.type === 'queue' ? 'دور' : 'موعد'}</td>
-                <td><span className="badge">{STATUS_LABEL[b.status] ?? b.status}</span></td>
-                <td>
+                <td data-label="الخدمة">{b.service.nameAr}</td>
+                <td data-label="الموظف">{b.employee?.user?.fullName ?? 'تلقائي'}</td>
+                <td data-label="النوع">{b.type === 'queue' ? 'دور' : 'موعد'}</td>
+                <td data-label="الحالة"><span className="badge">{STATUS_LABEL[b.status] ?? b.status}</span></td>
+                <td data-label="إجراء">
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     {(ACTIONS[b.status] ?? []).map((a) => (
                       <button key={a.action} className="badge gold" style={{ border: 0 }} disabled={busy || !queue} onClick={() => act(b.id, a.action)}>{a.label}</button>

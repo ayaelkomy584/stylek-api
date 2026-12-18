@@ -83,12 +83,12 @@ export default function PreviewPage() {
       </div>
 
       <div className="card">
-        <table>
+        <table className="stack">
           <thead><tr><th>الفرع</th><th>النشاط</th><th>المدينة</th><th>التقييم</th><th>أقل سعر</th><th>الحالة</th></tr></thead>
           <tbody>
             {rows.map((b) => (
               <tr key={b.id}>
-                <td>
+                <td data-label="الفرع">
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                     {b.avatarUrl ? (
                       <img src={`${BASE.replace('/api', '')}${b.avatarUrl}`} alt="" width={34} height={34} style={{ borderRadius: 9, objectFit: 'cover' }} />
@@ -98,11 +98,11 @@ export default function PreviewPage() {
                     {b.nameAr}
                   </span>
                 </td>
-                <td>{b.businessName ?? '—'}</td>
-                <td>{b.city}{b.area ? ` - ${b.area}` : ''}</td>
-                <td>{b.ratingAverage ? `${b.ratingAverage} (${b.ratingCount})` : '—'}</td>
-                <td>{b.minPriceEgp ? `${b.minPriceEgp} جنيه` : '—'}</td>
-                <td>{b.acceptingBookings ? <span className="badge gold">متاح</span> : <span className="badge">مغلق</span>}</td>
+                <td data-label="النشاط">{b.businessName ?? '—'}</td>
+                <td data-label="المدينة">{b.city}{b.area ? ` - ${b.area}` : ''}</td>
+                <td data-label="التقييم">{b.ratingAverage ? `${b.ratingAverage} (${b.ratingCount})` : '—'}</td>
+                <td data-label="أقل سعر">{b.minPriceEgp ? `${b.minPriceEgp} جنيه` : '—'}</td>
+                <td data-label="الحالة">{b.acceptingBookings ? <span className="badge gold">متاح</span> : <span className="badge">مغلق</span>}</td>
               </tr>
             ))}
             {rows.length === 0 && <tr><td colSpan={6} className="hint">لا نتائج</td></tr>}

@@ -6,6 +6,20 @@ const DEMO_ACCOUNTS = [
   { phone: '+201000000003', label: 'دخول تجريبي كصاحب نشاط' },
 ];
 
+
+/** The app's shape: eleven digits starting 01, sent as +20 and nine more. */
+const toE164 = (raw: string) => {
+  const digits = raw.replace(/[^\d+]/g, '');
+  if (digits.startsWith('+')) return digits;
+  if (digits.startsWith('00')) return `+${digits.slice(2)}`;
+  if (digits.startsWith('0')) return `+20${digits.slice(1)}`;
+  if (digits.startsWith('20')) return `+${digits}`;
+  return `+20${digits}`;
+};
+const EGYPT_MOBILE = /^\+201\d{9}$/;
+/** The same sentence the API and the app use, so one mistake gets one answer. */
+const PHONE_INVALID = 'الرقم مش مظبوط. اكتبه زي 01012345678.';
+
 export default function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
@@ -31,8 +45,13 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
   const request = async () => {
     setBusy(true);
     setError(null);
+    if (!EGYPT_MOBILE.test(toE164(phone))) {
+      setError(PHONE_INVALID);
+      setBusy(false);
+      return;
+    }
     try {
-      const res = await api.requestOtp(phone);
+      const res = await api.requestOtp(toE164(phone));
       setChannel(res.channel);
       setDevCode(res.devCode ?? null);
     } catch (e) {
@@ -45,8 +64,13 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
   const verify = async () => {
     setBusy(true);
     setError(null);
+    if (!EGYPT_MOBILE.test(toE164(phone))) {
+      setError(PHONE_INVALID);
+      setBusy(false);
+      return;
+    }
     try {
-      const res = await api.verifyOtp(phone, code);
+      const res = await api.verifyOtp(toE164(phone), code);
       setToken(res.accessToken);
       onSignedIn();
     } catch (e) {
@@ -74,9 +98,9 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
     <div className="login card">
       <div style={{ textAlign: 'center', marginBottom: 8 }}>
         <img src="/vectors/brand/stylek-lockup.svg" alt="STYLEK" height={34} style={{ maxWidth: '100%' }} />
-        <div style={{ color: '#C89A52', fontSize: 13, marginTop: 4 }}>ستايلك</div>
+        <div style={{ color: 'var(--gold)', fontSize: 13, marginTop: 4 }}>ستايلك</div>
       </div>
-      <h2 style={{ color: '#4B3024', marginTop: 0 }}>ستايلك | لوحة إدارة المنصة</h2>
+      <h2 style={{ color: 'var(--ink)', marginTop: 0 }}>ستايلك | لوحة إدارة المنصة</h2>
 
       {demoEnabled && (
         <div style={{ marginBottom: 18 }}>
@@ -92,13 +116,21 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
               {account.label}
             </button>
           ))}
-          <div style={{ borderTop: '1px solid #e6ebf2', margin: '16px 0' }} />
+          <div style={{ borderTop: '1px solid var(--line)', margin: '16px 0' }} />
         </div>
       )}
 
-      <p className="sub">أو الدخول برقم الهاتف ورمز التحقق.</p>
+      <p className="sub">الدخول برقم الهاتف ورمز التحقق.</p>
       <label>رقم الهاتف</label>
-      <input value={phone} onChange={(e) => setPhone(e.target.value)} dir="ltr" style={{ width: '100%' }} />
+      <input
+        value={phone}
+        onChange={(e) => setPhone(e.target.value)}
+        dir="ltr"
+        inputMode="tel"
+        placeholder="01012345678"
+        style={{ width: '100%' }}
+      />
+      <p className="hint">01012345678</p>
       <div style={{ height: 12 }} />
       <button className="btn ghost" onClick={request} disabled={busy}>أرسل الرمز</button>
       {channel && <p className="hint">قناة الإرسال: {channel}</p>}
@@ -107,14 +139,14 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
       <label>الرمز</label>
       <input value={code} onChange={(e) => setCode(e.target.value)} dir="ltr" style={{ width: '100%' }} />
       <div style={{ height: 12 }} />
-      <button className="btn ghost" onClick={verify} disabled={busy || code.length < 4}>دخول</button>
+      <button className="btn" onClick={verify} disabled={busy || code.length < 4}>دخول</button>
       {error && <p className="error">{error}</p>}
       {demoEnabled && (
         <p className="hint">حسابات تجريبية: ‎+201000000001 مسؤول المنصة، ‎+201000000003 صاحب نشاط.</p>
       )}
       <p
         className="hint"
-        style={{ marginTop: 18, paddingTop: 12, borderTop: '1px solid #e6ebf2', textAlign: 'center' }}
+        style={{ marginTop: 18, paddingTop: 12, borderTop: '1px solid var(--line)', textAlign: 'center' }}
       >
         ستايلك، منصة حجز مواعيد الصالونات. الدخول للمصرّح لهم فقط.
       </p>

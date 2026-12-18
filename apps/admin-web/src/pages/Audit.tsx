@@ -17,13 +17,13 @@ export default function AuditPage() {
       <p className="sub">كل تغيير يُسجَّل مع الفاعل والكيان والوقت، داخل نفس معاملة الحفظ.</p>
       {error && <p className="error">{error}</p>}
       <div className="card">
-        <table>
+        <table className="stack">
           <thead><tr><th>الوقت</th><th>العملية</th><th>الحساب</th><th>العنوان</th><th>الكيان</th><th>المعرّف</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.id}>
-                <td dir="ltr">{formatDateTime(r.createdAt)}</td>
-                <td>
+                <td dir="ltr" data-label="الوقت">{formatDateTime(r.createdAt)}</td>
+                <td data-label="العملية">
                   {auditSentence(r.action, r.before, r.after)}
                   {typeof r.after?.reason === 'string' && (
                     <span className="hint" dir="ltr">
@@ -31,10 +31,10 @@ export default function AuditPage() {
                     </span>
                   )}
                 </td>
-                <td dir="ltr">{r.actorPhone ?? '—'}</td>
-                <td dir="ltr">{r.ip ?? '—'}</td>
-                <td>{ENTITY_AR[r.entityType] ?? r.entityType}</td>
-                <td dir="ltr" style={{ fontSize: 12 }}>
+                <td dir="ltr" data-label="الحساب">{r.actorPhone ?? '—'}</td>
+                <td dir="ltr" data-label="العنوان">{r.ip ?? '—'}</td>
+                <td data-label="الكيان">{ENTITY_AR[r.entityType] ?? r.entityType}</td>
+                <td dir="ltr" style={{ fontSize: 12 }} data-label="المعرّف">
                   {r.entityMissing ? <span style={{ direction: 'rtl' }}>{ENTITY_REMOVED_AR[r.entityType] ?? '—'}</span> : (r.entityId?.slice(0, 8) ?? '—')}
                 </td>
               </tr>

@@ -165,7 +165,7 @@ export default function OverviewPage({ onOpenBooking }: { onOpenBooking: (bookin
 
       {counts && (
         <div className="card" style={{ marginTop: 16 }}>
-          <h3 style={{ marginTop: 0, color: '#12305c' }}>الصلاحيات الفعلية لهذا الحساب</h3>
+          <h3 style={{ marginTop: 0, color: 'var(--ink)' }}>الصلاحيات الفعلية لهذا الحساب</h3>
           <p className="hint">{me?.permissions.map((code) => permNames[code] ?? code).join(' · ') ?? ''}</p>
         </div>
       )}

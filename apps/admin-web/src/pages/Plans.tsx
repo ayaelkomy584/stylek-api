@@ -110,7 +110,7 @@ export default function PlansPage() {
       </p>
 
       {openWindow.length > 0 && (
-        <div className="card" style={{ borderColor: '#c98a00', background: '#fff8e6' }}>
+        <div className="card" style={{ borderColor: 'var(--gold)', background: 'var(--gold-tint)' }}>
           <strong>تنبيه: عرض الإطلاق من غير تاريخ انتهاء</strong>
           <p style={{ margin: '6px 0 0' }}>
             الخصم شغال دلوقتي على {openWindow.map((p) => p.nameAr).join(' و')} من غير تاريخ نهاية، يعني هيفضل يخصم للأبد لحد ما تحدد آخر يوم.
@@ -122,7 +122,7 @@ export default function PlansPage() {
       {error && <p className="error">{error}</p>}
       {done && <p className="hint">{done}</p>}
       <div className="card">
-        <table>
+        <table className="stack">
           <thead>
             <tr>
               <th>الخطة</th>
@@ -139,16 +139,16 @@ export default function PlansPage() {
           <tbody>
             {plans.map((p) => (
               <tr key={p.code}>
-                <td>{p.nameAr}</td>
-                <td>{p.durationMonths} شهر</td>
-                <td>
+                <td data-label="الخطة">{p.nameAr}</td>
+                <td data-label="المدة">{p.durationMonths} شهر</td>
+                <td data-label="السعر (ج)">
                   <input
                     style={{ width: 90 }}
                     value={draft[p.code]?.price ?? ''}
                     onChange={(e) => setDraft({ ...draft, [p.code]: { ...draft[p.code], price: e.target.value } })}
                   />
                 </td>
-                <td>
+                <td data-label="سعر الإطلاق (ج)">
                   <input
                     style={{ width: 90 }}
                     placeholder="بدون"
@@ -156,7 +156,7 @@ export default function PlansPage() {
                     onChange={(e) => setDraft({ ...draft, [p.code]: { ...draft[p.code], launch: e.target.value } })}
                   />
                 </td>
-                <td>
+                <td data-label="آخر يوم للعرض">
                   <input
                     style={{ width: 130 }}
                     placeholder="يوم/شهر/سنة"
@@ -174,14 +174,14 @@ export default function PlansPage() {
                         : 'العرض خلص — السعر الكامل'}
                   </div>
                 </td>
-                <td>
+                <td data-label="المعادل الشهري المدفوع">
                   <strong>{p.payableMonthlyEquivalentEgp} ج</strong>
                   <div className="hint" style={{ fontSize: 11 }}>
                     {p.launchWindowOpen ? `من ${p.payablePriceEgp} ج بعد الخصم` : 'السعر الكامل'}
                   </div>
                 </td>
-                <td className="hint">{p.monthlyEquivalentEgp} ج</td>
-                <td>{p.isBestValue ? <span className="badge gold">الأوفر</span> : ''}</td>
+                <td className="hint" data-label="المعادل بالسعر الكامل">{p.monthlyEquivalentEgp} ج</td>
+                <td data-label="الأفضل">{p.isBestValue ? <span className="badge gold">الأوفر</span> : ''}</td>
                 <td>
                   <button
                     className="badge gold"
