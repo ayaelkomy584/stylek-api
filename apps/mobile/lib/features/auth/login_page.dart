@@ -8,6 +8,7 @@ import '../../core/api/api_client.dart';
 import '../../core/api/api_error.dart';
 import '../../core/l10n/ar.dart';
 import '../../core/phone.dart';
+import 'package:flutter/services.dart';
 import '../../core/theme/app_theme.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
@@ -165,9 +166,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           const SizedBox(height: 24),
           TextField(
             controller: _phone,
-            keyboardType: TextInputType.phone,
+            keyboardType: TextInputType.number,
             textDirection: TextDirection.ltr,
-            decoration: const InputDecoration(labelText: Ar.phone),
+            inputFormatters: const [EgyptPhoneInputFormatter()],
+            decoration: const InputDecoration(
+              labelText: Ar.phone,
+              helperText: '01012345678',
+              helperStyle: TextStyle(fontSize: 11),
+            ),
             // A different number is a different question, so the line from the
             // last attempt goes with it.
             onChanged: (_) {

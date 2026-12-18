@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/phone.dart';
+import 'package:flutter/services.dart';
 import '../../core/l10n/ar.dart';
 import '../../shared/category_picker.dart';
 import '../../shared/dates.dart';
@@ -484,15 +485,18 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   }
 
   Widget _field(TextEditingController controller, String label,
-      {TextInputType? keyboard, bool ltr = false, bool optional = false, int lines = 1}) {
+      {TextInputType? keyboard, bool ltr = false, bool optional = false, int lines = 1, bool phone = false}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _label(label, optional: optional),
         TextField(
           controller: controller,
-          keyboardType: keyboard,
+          keyboardType: phone ? TextInputType.number : keyboard,
           maxLines: lines,
+          inputFormatters: phone
+              ? const [EgyptPhoneInputFormatter()]
+              : null,
           textDirection: ltr ? TextDirection.ltr : null,
           decoration: InputDecoration(
             // The label above can scroll out of view while the field stays on
@@ -500,6 +504,10 @@ class _SignupPageState extends ConsumerState<SignupPage> {
             // inside the box keep it named at every scroll position.
             hintText: label,
             hintStyle: TextStyle(fontSize: 14, color: kMutedFaint),
+            // The shape sits under the field so nobody has to guess what the
+            // field wants: eleven digits, starting with 01.
+            helperText: phone ? '01012345678' : null,
+            helperStyle: TextStyle(fontSize: 11, color: kMutedFaint),
           ),
         ),
       ],
@@ -572,7 +580,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
             ),
           ),
           _field(_email, 'الإيميل', keyboard: TextInputType.emailAddress, ltr: true),
-          _field(_phone, 'رقم التليفون', keyboard: TextInputType.phone, ltr: true),
+          _field(_phone, 'رقم التليفون', keyboard: TextInputType.phone, ltr: true, phone: true),
           const SizedBox(height: 10),
           // Outlined, never filled: the one filled button on this form is the
           // one that creates the account, at the bottom.

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stylek/core/phone.dart';
 
@@ -41,5 +42,18 @@ void main() {
     expect(looksLikePhone('050 222 3344'), isTrue);
     expect(looksLikePhone('12345'), isFalse);
     expect(looksLikePhone(''), isFalse);
+  });
+
+  test('the field itself is eleven digits, and a pasted international number is understood', () {
+    const f = EgyptPhoneInputFormatter();
+    TextEditingValue type(String text) =>
+        f.formatEditUpdate(TextEditingValue.empty, TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length)));
+
+    expect(type('01024232045').text, '01024232045');
+    expect(type('010242320451234').text, '01024232045', reason: 'a twelfth digit cannot be typed');
+    expect(type('+201024232045').text, '01024232045', reason: 'a paste is rewritten, not truncated');
+    expect(type('00201024232045').text, '01024232045');
+    expect(type('010 2423 2045').text, '01024232045', reason: 'spaces never reach the field');
+    expect(type('abc010def24232045').text, '01024232045');
   });
 }

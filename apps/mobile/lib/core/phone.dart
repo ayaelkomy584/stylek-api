@@ -17,6 +17,8 @@
 /// after +20 is ten digits beginning with 1.
 library;
 
+import 'package:flutter/services.dart';
+
 /// Said whenever what was typed cannot become an Egyptian mobile. It shows the
 /// shape instead of scolding, so the form stays fixable.
 const String kPhoneWrong = 'الرقم مش مظبوط. اكتبه زي 01012345678.';
@@ -58,6 +60,29 @@ String? canonicalEgyptPhone(String raw) {
   if (!national.startsWith('1')) return null;
   if (!_mobileSecondDigit.contains(national[1])) return null;
   return '$_egypt$national';
+}
+
+/// Keeps a phone field at the eleven digits an Egyptian mobile actually has:
+/// 01 plus nine, digits only. A paste is not thrown away, it is understood: an
+/// international number pasted in is rewritten to the local eleven digits, so
+/// pasting +201024232045 fills the field with 01024232045 instead of a
+/// truncated mess.
+class EgyptPhoneInputFormatter extends TextInputFormatter {
+  const EgyptPhoneInputFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final raw = newValue.text;
+    var digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
+    final canonical = canonicalEgyptPhone(raw);
+    if (canonical != null) digits = '0${canonical.substring(3)}';
+    if (digits.length > 11) digits = digits.substring(0, 11);
+    if (digits == raw) return newValue;
+    return TextEditingValue(
+      text: digits,
+      selection: TextSelection.collapsed(offset: digits.length),
+    );
+  }
 }
 
 /// The same rule, as a yes or no, for a field that only has to be plausible

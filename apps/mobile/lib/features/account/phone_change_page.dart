@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
 import '../../core/l10n/ar.dart';
 import '../../core/phone.dart';
+import 'package:flutter/services.dart';
 import '../../core/theme/app_theme.dart';
 
 class PhoneChangePage extends ConsumerStatefulWidget {
@@ -73,9 +74,14 @@ class _PhoneChangePageState extends ConsumerState<PhoneChangePage> {
         children: [
           TextField(
             controller: _phone,
-            keyboardType: TextInputType.phone,
+            keyboardType: TextInputType.number,
             textDirection: TextDirection.ltr,
-            decoration: const InputDecoration(labelText: 'الرقم الجديد'),
+            inputFormatters: const [EgyptPhoneInputFormatter()],
+            decoration: const InputDecoration(
+              labelText: 'الرقم الجديد',
+              helperText: '01012345678',
+              helperStyle: TextStyle(fontSize: 11),
+            ),
           ),
           const SizedBox(height: 10),
           FilledButton(onPressed: _busy ? null : _request, child: const Text(Ar.sendCode)),
