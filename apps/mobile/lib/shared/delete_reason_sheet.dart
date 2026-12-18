@@ -12,12 +12,11 @@ class DeleteReasonSheet extends StatefulWidget {
 }
 
 class _DeleteReasonSheetState extends State<DeleteReasonSheet> {
-  /// The server's own codes. «مفيش مركز قريب مني» has no code of its own, so it
-  /// travels as other with the sentence in the note rather than as an invented
-  /// code the server would reject.
+  /// The server's own codes, in his order. nothing_nearby is a real code now,
+  /// so only «سبب تاني» carries a typed note.
   static const _reasons = [
     ('not_using', 'مش محتاج الخدمة'),
-    ('other:nearby', 'مفيش مركز قريب مني'),
+    ('nothing_nearby', 'مفيش مركز قريب مني'),
     ('missing_feature', 'مش عارف أحجز'),
     ('other', 'سبب تاني'),
   ];
@@ -53,7 +52,7 @@ class _DeleteReasonSheetState extends State<DeleteReasonSheet> {
               contentPadding: EdgeInsets.zero,
               dense: true,
             ),
-          if (_code == 'other' || _code == 'other:nearby')
+          if (_code == 'other')
             TextField(
               controller: _note,
               maxLines: 2,
@@ -64,19 +63,9 @@ class _DeleteReasonSheetState extends State<DeleteReasonSheet> {
             onPressed: () {
               final chosen = _code;
               final typed = _note.text.trim();
-              // The two «other» choices keep their sentence, because the note is
-              // the only place the server will ever see which one it was.
-              final note = switch (chosen) {
-                'other:nearby' => typed.isEmpty ? 'مفيش مركز قريب مني' : 'مفيش مركز قريب مني — $typed',
-                _ => typed,
-              };
               Navigator.of(context).pop((
-                code: switch (chosen) {
-                  null || '' => '',
-                  'other:nearby' => 'other',
-                  final code => code,
-                },
-                note: note,
+                code: chosen ?? '',
+                note: typed,
               ));
             },
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),

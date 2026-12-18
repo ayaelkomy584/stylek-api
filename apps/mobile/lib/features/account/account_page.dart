@@ -76,13 +76,11 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     try {
       final api = ref.read(apiClientProvider);
       final me = await api.me();
-      // The deletion rule lives on GET /users/me, not on the session call.
-      try {
-        final rule = await api.accountDeletion();
-        if (mounted) setState(() => _deletion = rule);
-      } catch (_) {
-        // Left empty: the row is then not offered, which is the safe side.
-      }
+      // The rule now rides on the session response itself: one fact, one
+      // request. A session without it leaves the row unoffered, which is the
+      // safe side.
+      final rule = me['accountDeletion'];
+      if (rule is Map<String, dynamic> && mounted) setState(() => _deletion = rule);
       final roles = (me['roles'] as List<dynamic>? ?? const []);
       final owned = roles.firstWhere(
         (r) => (r as Map<String, dynamic>)['businessId'] != null,

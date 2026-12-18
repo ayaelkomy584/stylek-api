@@ -465,16 +465,6 @@ class ApiClient {
     );
   }
 
-  /// Whether this account may be deleted at all, and why not when it may not.
-  /// Lives on GET /users/me, which is not the session call the screens make, so
-  /// it is asked for on its own when the account screen opens.
-  Future<Map<String, dynamic>> accountDeletion() async {
-    final res = await _dio.get<Map<String, dynamic>>('/users/me');
-    final data = res.data ?? <String, dynamic>{};
-    final rule = data['accountDeletion'];
-    return rule is Map<String, dynamic> ? rule : <String, dynamic>{};
-  }
-
   /// Deletes the account. The server wants the account's own number typed back
   /// as confirmation; the screen has already asked twice by the time this runs.
   /// A reason is optional and must be one of the codes the server accepts.
