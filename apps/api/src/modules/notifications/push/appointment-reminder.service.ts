@@ -19,14 +19,46 @@ export class AppointmentReminderService {
     { kind: 'h2', hoursBefore: 2 },
   ] as const;
 
+  /**
+   * How long a claim may stay unconfirmed before it is treated as abandoned.
+   * The push is one FCM round trip, seconds at most, and the scan runs hourly.
+   * Fifteen minutes is far above any send still in flight and far below the next
+   * scan, so a released moment is retried by the very next scan.
+   */
+  static readonly STALE_CLAIM_MINUTES = 15;
+
   constructor(private readonly prisma: PrismaService, private readonly push: PushService) {}
 
+  /**
+   * Give back claims whose push was never confirmed. Only rows still in the
+   * claimed state are touched: a row marked sent is a delivery, and deleting it
+   * would send the same reminder twice. For this table the claim is the row
+   * itself, so releasing it means removing it, which makes the moment claimable
+   * by the next scan.
+   */
+  private async releaseStaleClaims(now: Date): Promise<number> {
+    const cutoff = new Date(now.getTime() - AppointmentReminderService.STALE_CLAIM_MINUTES * 60_000);
+    const { count } = await this.prisma.appointmentReminder.deleteMany({
+      where: { state: 'claimed', createdAt: { lt: cutoff } },
+    });
+    if (count > 0) {
+      this.logger.warn(
+        `released ${count} appointment reminder claim(s) stuck in 'claimed' for over ${AppointmentReminderService.STALE_CLAIM_MINUTES} minutes`,
+      );
+    }
+    return count;
+  }
+
   async run(now: Date = new Date()) {
-    const result = { due: 0, sent: 0, skipped: 0, failed: 0, pushConfigured: this.push.isConfigured() };
+    const result = { due: 0, sent: 0, skipped: 0, failed: 0, reaped: 0, pushConfigured: this.push.isConfigured() };
     // With no FCM credentials nothing is claimed and nothing is marked: the scan
     // reports what it would do and leaves the bookings untouched, so the first
     // real run after the credentials arrive still reminds everyone.
     if (!result.pushConfigured) return result;
+
+    // Before anything is read: a claim abandoned by a crash must be given back,
+    // or that moment stays taken and the customer never hears it.
+    result.reaped = await this.releaseStaleClaims(now);
 
     for (const moment of AppointmentReminderService.MOMENTS) {
       const until = new Date(now.getTime() + moment.hoursBefore * 3_600_000);
@@ -56,7 +88,9 @@ export class AppointmentReminderService {
         result.due += 1;
         // Claim the moment first: two scans running at once cannot both send it.
         try {
-          await this.prisma.appointmentReminder.create({ data: { bookingId: booking.id, kind: moment.kind } });
+          await this.prisma.appointmentReminder.create({
+            data: { bookingId: booking.id, kind: moment.kind, state: 'claimed' },
+          });
         } catch {
           result.skipped += 1;
           continue;
@@ -78,7 +112,7 @@ export class AppointmentReminderService {
         try {
           await this.prisma.appointmentReminder.update({
             where: { bookingId_kind: { bookingId: booking.id, kind: moment.kind } },
-            data: { sentAt: new Date() },
+            data: { sentAt: new Date(), state: 'sent' },
           });
           result.sent += 1;
         } catch (error) {

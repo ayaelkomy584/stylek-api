@@ -31,13 +31,18 @@ describe('appointment reminder claim', () => {
       appointmentReminder: {
         create: async ({ data }: any) => {
           if (rows.some((r) => r.bookingId === data.bookingId && r.kind === data.kind)) throw new Error('unique');
-          rows.push({ ...data, sentAt: null });
+          rows.push({ ...data, sentAt: null, createdAt: new Date() });
           return data;
         },
         deleteMany: async ({ where }: any) => {
           const before = rows.length;
           for (let i = rows.length - 1; i >= 0; i -= 1) {
             const row = rows[i];
+            // The reaper asks by state and age, never by booking.
+            if (where.state !== undefined && where.bookingId === undefined) {
+              if (row.state === where.state && row.createdAt < where.createdAt.lt) rows.splice(i, 1);
+              continue;
+            }
             const sentMatches = where.sentAt === undefined || row.sentAt === where.sentAt;
             if (row.bookingId === where.bookingId && row.kind === where.kind && sentMatches) rows.splice(i, 1);
           }
@@ -93,6 +98,47 @@ describe('appointment reminder claim', () => {
     const second = await service.run(new Date());
     expect(second.sent).toBe(0);
     expect(second.due).toBe(0);
+  });
+
+  // The claim is the row, so a process that dies between the insert and the push
+  // leaves that moment taken forever and the customer never hears it. The reaper
+  // gives back exactly those rows, and only those.
+  it('releases a claim left behind by a crash, and sends that moment on the same run', async () => {
+    const { service, push, rows } = harness();
+    rows.push({
+      bookingId: booking.id,
+      kind: 'd1',
+      state: 'claimed',
+      sentAt: null,
+      createdAt: new Date(Date.now() - 20 * 60_000),
+    });
+
+    const result = await service.run(new Date());
+
+    expect(result.reaped).toBe(1);
+    expect(push.appointmentReminder).toHaveBeenCalledTimes(1);
+    expect(result.sent).toBe(1);
+    const row = rows.find((r) => r.kind === 'd1');
+    expect(row).toBeDefined();
+    expect(row!.state).toBe('sent');
+    expect(row!.sentAt).not.toBeNull();
+  });
+
+  it('does not release a claim whose push went out, so nothing is sent twice', async () => {
+    const { service, push, rows } = harness();
+    rows.push({
+      bookingId: booking.id,
+      kind: 'd1',
+      state: 'sent',
+      sentAt: new Date(Date.now() - 20 * 60_000),
+      createdAt: new Date(Date.now() - 20 * 60_000),
+    });
+
+    const result = await service.run(new Date());
+
+    expect(result.reaped).toBe(0);
+    expect(push.appointmentReminder).not.toHaveBeenCalled();
+    expect(rows.filter((r) => r.kind === 'd1')).toHaveLength(1);
   });
 
   it('sends nothing and claims nothing when push is not configured', async () => {

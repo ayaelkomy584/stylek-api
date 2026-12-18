@@ -167,8 +167,15 @@ flight and far shorter than the next scan. The appointment path claims its
 moment by inserting the row, so when the push fails it deletes that row and the
 next scan claims it again; when the push went out but the row could not be
 marked, the claim stays on purpose, because releasing it there is how the same
-push goes out twice. The scan's answer carries `reaped` so a released claim is
-visible in the response rather than only in the log.
+push goes out twice.
+
+An appointment row therefore carries a `state`: `claimed` from the moment the
+row is inserted until the push is confirmed, then `sent`. That is what makes a
+claim abandoned by a crash distinguishable from a delivery, and it is the only
+thing the reaper acts on: rows still `claimed` after the same fifteen minutes
+are deleted, which gives the moment back to the next scan, while a `sent` row is
+never touched. Both scans' answers carry `reaped` so a released claim is visible
+in the response rather than only in the log.
 
 1. cron-job.org, the primary. Account: the STYLEK monitor entry in the vault.
    - STYLEK subscription reminders, POST /api/internal/jobs/subscription-reminders,
