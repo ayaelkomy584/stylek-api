@@ -7,7 +7,7 @@ import type { Access } from '../../common/types/access.types';
 import { AvailabilityService } from './availability.service';
 import { zonedToUtc } from '../../common/tz';
 import { requestExpiresAt } from './request-window';
-import { ACTIVE_STATUSES, canTransition } from './booking-status';
+import { ACTIVE_STATUSES, canTransition, dueForCompletion } from './booking-status';
 import { localDate, localDayRange, localTime } from '../../common/tz';
 import { canMoveDeposit, depositFor, statusForDeposit, DEPOSIT_NOTICE_AR } from './deposit';
 import { PaymentDetailsService } from './payment-details.service';
@@ -370,7 +370,48 @@ export class BookingsService {
         details: { from: booking.status, to },
       });
     }
+    return this.applyTransition(booking, to, actorId, reason);
+  }
 
+  /**
+   * The clock moving a booking on. A booking whose slot ended, whose service has
+   * run its length and whose grace has passed is finished whether or not anyone
+   * tapped: leaving it confirmed means a review nobody can leave, a customer's
+   * list showing last week as still booked, and a centre that looks broken.
+   *
+   * Silent on purpose: nothing is pushed or mailed, because nothing happened to
+   * the person that they need telling about.
+   */
+  async completePastDue(now: Date = new Date()) {
+    const configured = Number(process.env.BOOKING_AUTOCOMPLETE_GRACE_HOURS ?? 2);
+    const graceHours = Number.isFinite(configured) && configured >= 0 ? configured : 2;
+    // Anything scheduled after now-minus-grace cannot be past its slot, so the
+    // query is a superset and the service length decides the rest.
+    const candidates = await this.prisma.booking.findMany({
+      where: {
+        status: { in: [BookingStatus.confirmed, BookingStatus.approaching, BookingStatus.in_service] },
+        scheduledAt: { lt: new Date(now.getTime() - graceHours * 3_600_000) },
+      },
+      select: { id: true, scheduledAt: true, service: { select: { durationMinutes: true } } },
+      orderBy: { scheduledAt: 'asc' },
+      take: 500,
+    });
+    let completed = 0;
+    for (const row of dueForCompletion(candidates, now, graceHours)) {
+      const booking = await this.prisma.booking.findUnique({ where: { id: row.id }, include: bookingInclude });
+      if (!booking || !canTransition(booking.status, BookingStatus.completed)) continue;
+      await this.applyTransition(booking, BookingStatus.completed, null, 'auto_complete');
+      completed += 1;
+    }
+    return { completed, graceHours };
+  }
+
+  private async applyTransition(
+    booking: Awaited<ReturnType<BookingsService['loadForActor']>>,
+    to: BookingStatus,
+    actorId: string | null,
+    reason?: string,
+  ) {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM branches WHERE id = ${booking.branchId}::uuid FOR UPDATE`;
 

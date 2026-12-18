@@ -159,6 +159,18 @@ is claimed with a conditional update before anything is sent, a failed send
 releases the claim, and the guest purge deletes by condition so running it twice
 removes the same row once.
 
+The hourly sweep does two jobs, not one. It expires requests a branch never
+answered, and it completes bookings the clock has finished: status confirmed,
+approaching or in_service, slot time plus the service's own length plus a grace
+that is `BOOKING_AUTOCOMPLETE_GRACE_HOURS` (two hours by default) behind us. That
+is deliberate: before it, a booking only completed when the owner tapped, so a
+centre that never taps leaves every booking confirmed for ever, no review can be
+left, and the customer's list shows last week as still booked. Nothing is pushed
+or mailed when a booking completes itself, because nothing happened to the person
+worth telling. A centre that realises nobody turned up can still mark no-show
+afterwards: a completed booking may become no_show, which is a correction rather
+than a new booking, and it is recorded with its own reason.
+
 The claim is never allowed to become the reason a reminder disappears. On the
 subscription path a row still marked `sending` fifteen minutes later is given
 back to unsent and retried by the next scan: a send is one mail round trip and

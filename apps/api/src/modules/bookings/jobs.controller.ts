@@ -5,6 +5,7 @@ import { recordJobRun } from '../../common/job-run';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { Public } from '../../common/decorators/public.decorator';
 import { AvailabilityService } from './availability.service';
+import { BookingsService } from './bookings.service';
 
 /**
  * The scheduled sweep. It runs on its own clock, not because somebody opened the
@@ -16,6 +17,7 @@ import { AvailabilityService } from './availability.service';
 export class BookingJobsController {
   constructor(
     private readonly availability: AvailabilityService,
+    private readonly bookings: BookingsService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -31,8 +33,13 @@ export class BookingJobsController {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     }
     const expired = await this.availability.expireStale();
-    await recordJobRun(this.prisma, 'booking-expiry', { expired });
-    return { expired };
+    // The same sweep finishes what the clock has finished: a slot that ended, a
+    // service that has run its length and a grace that has passed. Without this a
+    // booking stays confirmed for ever unless somebody taps, which is a defect on
+    // its own: no review can be left and the customer's list lies.
+    const completion = await this.bookings.completePastDue();
+    await recordJobRun(this.prisma, 'booking-expiry', { expired, completed: completion.completed });
+    return { expired, completed: completion.completed };
   }
 
   /**
