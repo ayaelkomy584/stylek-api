@@ -8,6 +8,22 @@ import { OtpService, assertPhoneShape, normalisePhone } from '../auth/otp.servic
  * Phase 2 account flows: signup with a phone and a login code, profile edits,
  * and moving an account to a new phone number with verification of the new one.
  */
+/**
+ * Why someone closed their account. A fixed set, because a free sentence cannot
+ * be counted, and the app shows its own Arabic for each code. Optional in both
+ * directions: a person leaving is never asked twice and never blocked.
+ */
+export const ACCOUNT_DELETE_REASONS = [
+  'not_using',
+  'too_expensive',
+  'missing_feature',
+  'found_alternative',
+  'privacy',
+  'other',
+] as const;
+
+export type AccountDeleteReason = (typeof ACCOUNT_DELETE_REASONS)[number];
+
 @Injectable()
 export class AccountsService {
   constructor(
@@ -127,7 +143,7 @@ export class AccountsService {
    * and an account that still owns a business is refused: the business goes
    * first, so a shop is never left with no owner.
    */
-  async deleteAccount(userId: string, dto: { confirmPhone: string }) {
+  async deleteAccount(userId: string, dto: { confirmPhone: string; reason?: AccountDeleteReason; reasonNote?: string }) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { id: true, phone: true, fullName: true, deletedAt: true },
@@ -158,12 +174,16 @@ export class AccountsService {
       // An employee row outlives the account: the shop keeps its staff list.
       await tx.employee.updateMany({ where: { userId }, data: { userId: null } });
       await tx.user.delete({ where: { id: userId } });
+      // The reason lives here because a reason nobody stores is worse than not
+      // asking. It is optional: an account still closes when both fields are
+      // absent, and nothing about leaving is ever blocked by a question.
       await this.audit.log(tx, {
         actorUserId: null,
         action: 'account.delete',
         entityType: 'user',
         entityId: userId,
         before: { phone: user.phone },
+        after: { reason: dto.reason ?? null, reasonNote: dto.reasonNote?.trim() || null },
       });
       return { deleted: true, id: userId };
     });
@@ -253,6 +273,16 @@ export class AccountsService {
     });
     if (!user) throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'Unknown user' });
     const { avatarUpdatedAt, ...rest } = user;
-    return { ...rest, avatarUrl: avatarUpdatedAt ? `/api/users/${user.id}/avatar` : null };
+    // The delete rule has to be knowable before the button is pressed, so the
+    // profile carries it rather than leaving the app to discover a refusal.
+    const ownedBusinesses = await this.prisma.business.count({ where: { ownerUserId: userId } });
+    return {
+      ...rest,
+      avatarUrl: avatarUpdatedAt ? `/api/users/${user.id}/avatar` : null,
+      accountDeletion: {
+        allowed: ownedBusinesses === 0,
+        reason: ownedBusinesses === 0 ? null : 'OWNS_BUSINESS',
+      },
+    };
   }
 }

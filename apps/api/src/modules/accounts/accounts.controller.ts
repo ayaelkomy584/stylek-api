@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsEmail, IsIn, IsISO8601, IsOptional, IsString, Length, MinLength } from 'class-validator';
 import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
-import { AccountsService } from './accounts.service';
+import { ACCOUNT_DELETE_REASONS, AccountsService, type AccountDeleteReason } from './accounts.service';
 
 class SignupRequestDto {
   @IsString()
@@ -55,6 +55,17 @@ class DeleteAccountDto {
   @IsString()
   @Length(7, 20)
   confirmPhone!: string;
+
+  /** Why, from a fixed set so it can be counted. Optional: leaving is never blocked. */
+  @IsOptional()
+  @IsIn(ACCOUNT_DELETE_REASONS)
+  reason?: AccountDeleteReason;
+
+  /** Anything else they want to say. Optional, and capped so a log stays readable. */
+  @IsOptional()
+  @IsString()
+  @Length(0, 500)
+  reasonNote?: string;
 }
 
 class UpdateProfileDto {
