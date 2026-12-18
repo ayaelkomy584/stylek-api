@@ -8,6 +8,7 @@ import '../../core/api/api_client.dart';
 import '../../core/api/api_error.dart';
 import '../../core/l10n/ar.dart';
 import '../../core/phone.dart';
+import '../../core/push/push_service.dart';
 import 'package:flutter/services.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -109,7 +110,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     });
     try {
       await ref.read(apiClientProvider).demoLogin(role);
-      if (mounted) context.go('/');
+      if (!mounted) return;
+      // If a notification brought the person here, the sign-in finishes that
+      // journey: they land on the booking it was about, not on the home screen.
+      context.go(PushService.instance.takePendingRoute() ?? '/');
     } on DioException catch (e) {
       setState(() => _error = e.response?.statusCode == 403 ? Ar.demoUnavailable : arabicError(e));
     } catch (e) {
@@ -128,7 +132,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     });
     try {
       await ref.read(apiClientProvider).verifyLoginCode(phone, _code.text.trim());
-      if (mounted) context.go('/');
+      if (!mounted) return;
+      // If a notification brought the person here, the sign-in finishes that
+      // journey: they land on the booking it was about, not on the home screen.
+      context.go(PushService.instance.takePendingRoute() ?? '/');
     } on DioException catch (e) {
       setState(() => _error = e.error is ApiError ? (e.error as ApiError).message : 'رمز غير صحيح');
     } finally {

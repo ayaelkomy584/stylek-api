@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/api/api_client.dart';
 import 'core/push/push_service.dart';
+import 'shared/push_banner.dart';
 import 'core/subscription/owner_subscription.dart';
 import 'core/theme/app_theme.dart';
 import 'core/storage/token_store.dart';
@@ -47,7 +48,18 @@ class _PushBootstrapState extends ConsumerState<PushBootstrap> {
     PushService.instance
       ..onRegister = api.registerDevice
       ..onUnregister = api.unregisterDevice
-      ..onOpen = (route) => ref.read(routerProvider).go(route);
+      ..onOpen = (route) async {
+        // A tap from a notification, with the app closed or in the background.
+        // Signed in, it goes straight there; signed out, the destination waits
+        // through the sign-in instead of being lost.
+        final signedIn = await TokenStore().readAccessToken() != null;
+        if (signedIn) {
+          ref.read(routerProvider).go(route);
+        } else {
+          PushService.instance.holdRoute(route);
+          ref.read(routerProvider).go('/login');
+        }
+      };
     // A session may already be stored from the last time the app ran.
     unawaited(PushService.instance.start().then((_) async {
       if (await TokenStore().readAccessToken() != null) {
@@ -107,8 +119,10 @@ class StylekApp extends ConsumerWidget {
             textDirection: TextDirection.rtl,
             child: KeyedSubtree(
               key: ValueKey(palette.brightness),
-              child: OwnerSubscriptionRefresh(
-                child: child ?? const SizedBox.shrink(),
+              child: PushBannerHost(
+                child: OwnerSubscriptionRefresh(
+                  child: child ?? const SizedBox.shrink(),
+                ),
               ),
             ),
           ),

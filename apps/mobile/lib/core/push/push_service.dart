@@ -10,18 +10,26 @@ import 'push_config.dart';
 /// reads in the notification is written by the server; the app only decides
 /// what to refresh and where a tap goes.
 class PushMessage {
-  const PushMessage({required this.type, this.bookingId});
+  const PushMessage({required this.type, this.bookingId, this.title, this.body});
 
   final String type;
   final String? bookingId;
 
-  static PushMessage? fromData(Map<String, dynamic> data) {
+  /// What the notification itself would have said. A message that arrives while
+  /// the app is open never becomes a notification, so the app has to draw the
+  /// same words itself or the person sees nothing at all.
+  final String? title;
+  final String? body;
+
+  static PushMessage? fromData(Map<String, dynamic> data, {String? title, String? body}) {
     final type = '${data['type'] ?? ''}'.trim();
     if (type.isEmpty) return null;
     final booking = data['bookingId'];
     return PushMessage(
       type: type,
       bookingId: booking == null ? null : '$booking',
+      title: title,
+      body: body,
     );
   }
 
@@ -59,6 +67,20 @@ class PushService {
   Future<void> Function(String token, String platform)? onRegister;
   Future<void> Function(String token)? onUnregister;
 
+  /// Where a tap wanted to go while nobody was signed in. It is kept until the
+  /// sign-in finishes, so the person lands on the screen the notification was
+  /// about instead of on the home screen, having lost the reason they tapped.
+  String? _pendingRoute;
+
+  /// Takes the pending route, if any, and clears it: it is used once.
+  String? takePendingRoute() {
+    final route = _pendingRoute;
+    _pendingRoute = null;
+    return route;
+  }
+
+  void holdRoute(String route) => _pendingRoute = route;
+
   /// True only when this phone's token reached the API. A granted permission
   /// with no registration is still a phone that will never be notified.
   bool get isRegistered => _registered != null;
@@ -90,7 +112,11 @@ class PushService {
       });
 
       FirebaseMessaging.onMessage.listen((message) {
-        final parsed = PushMessage.fromData(message.data);
+        final parsed = PushMessage.fromData(
+          message.data,
+          title: message.notification?.title,
+          body: message.notification?.body,
+        );
         if (parsed != null) _messages.add(parsed);
       });
 
