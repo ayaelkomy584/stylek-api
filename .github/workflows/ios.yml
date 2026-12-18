@@ -17,6 +17,10 @@ on:
   pull_request:
     paths: ['apps/mobile/**', '.github/workflows/ios.yml']
   workflow_dispatch:
+  # And once a day at a quiet hour, because the macOS pool is short of machines
+  # through the working day and a scheduled run costs nothing to leave standing.
+  schedule:
+    - cron: '10 5 * * *'
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -103,7 +107,12 @@ jobs:
           cache: true
 
       - run: flutter pub get
-      - run: flutter build ios --release --no-codesign
+
+      # App Store Connect refuses a build number it has already seen, and the
+      # number comes from the pubspec otherwise, so two uploads of the same
+      # version would collide. The CI run number is unique and monotonic.
+      - name: Build, with a build number nobody has uploaded before
+        run: flutter build ios --release --no-codesign --build-number="${GITHUB_RUN_NUMBER}"
 
       # The key is written to a file for the length of this job only. It is never
       # printed, and it is not part of the archive.
