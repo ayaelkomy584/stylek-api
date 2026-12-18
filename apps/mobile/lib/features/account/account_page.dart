@@ -181,12 +181,15 @@ class _AccountPageState extends ConsumerState<AccountPage> {
               trailing: const Icon(Icons.chevron_left),
               onTap: () => context.push('/business'),
             ),
-          ListTile(
-            leading: const Icon(Icons.workspace_premium_outlined),
-            title: const Text('الباقات'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: () => context.push('/plans'),
-          ),
+          // A customer has no subscription: a packages row on his screen is a
+          // feature that looks broken rather than one he cannot use.
+          if (_businessId != null)
+            ListTile(
+              leading: const Icon(Icons.workspace_premium_outlined),
+              title: const Text('الباقات'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => context.push('/plans'),
+            ),
           ListTile(
             leading: const Icon(Icons.phone_iphone),
             title: const Text('تغيير رقم الهاتف'),

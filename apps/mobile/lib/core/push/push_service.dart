@@ -62,6 +62,11 @@ class PushService {
   /// fresher data the moment one lands.
   Stream<PushMessage> get messages => _messages.stream;
 
+  /// Feeds a message to the same stream the phone feeds, so the banner can be
+  /// rendered and looked at without a device and without a real push.
+  @visibleForTesting
+  void debugEmit(PushMessage message) => _messages.add(message);
+
   /// Set once at start. Kept as callbacks so this file knows nothing about the
   /// API client or the router.
   Future<void> Function(String token, String platform)? onRegister;

@@ -268,6 +268,20 @@ class _SignupPageState extends ConsumerState<SignupPage> {
       return;
     }
     if (_accountType == 'business') {
+      // Both sides are required to create a centre. This is checked here and
+      // nowhere else: an existing centre that already has only a front is never
+      // blocked from editing its hours or services, because the rule belongs to
+      // creation, not to every later save.
+      if (_idCardFront == null) {
+        setState(() => _error = 'صورة البطاقة - الوش ناقصة.');
+        _revealProblem();
+        return;
+      }
+      if (_idCardBack == null) {
+        setState(() => _error = 'صورة البطاقة - الظهر ناقصة.');
+        _revealProblem();
+        return;
+      }
       final problem = _businessProblem();
       if (problem != null) {
         setState(() => _error = problem);
@@ -654,7 +668,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
             WorkingHoursEditor(controller: _hours),
             _label('صورة البطاقة - الوش'),
             _cardBox(_idCardFront, onTap: () => _pickIdCard(back: false)),
-            _label('صورة البطاقة - الظهر', optional: true),
+            _label('صورة البطاقة - الظهر'),
             _cardBox(_idCardBack, onTap: () => _pickIdCard(back: true)),
           ],
           const SizedBox(height: 18),
