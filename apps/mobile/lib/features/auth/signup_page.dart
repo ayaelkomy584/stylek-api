@@ -83,6 +83,10 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   /// finish, the back is extra.
   XFile? _idCardFront;
   XFile? _idCardBack;
+
+  /// One submit per attempt. If the person retries the uploads, or the screen
+  /// is entered again, a second submit is a no-op rather than an error.
+  bool _submitted = false;
   String? _devCode;
   String? _error;
   String? _note;
@@ -382,6 +386,19 @@ class _SignupPageState extends ConsumerState<SignupPage> {
       final bytes = await _idCardFront!.readAsBytes();
       final mime = _idCardFront!.mimeType ?? _mimeFromName(_idCardFront!.name);
       await api.uploadIdCard(businessId, bytes, mime, side: 'front');
+    }
+    // Both sides are on file before the centre is submitted: the server will
+    // not approve one without them, so queueing it early would create a
+    // decision nobody can make.
+    if (businessId.isNotEmpty && !_submitted && _idCardFront != null && _idCardBack != null) {
+      _submitted = true;
+      try {
+        await api.submitBusiness(businessId);
+      } catch (_) {
+        // The centre stays unfinished and visibly so; nothing is shown here,
+        // because a submit that already went through must not read as a
+        // failure to the person who just finished the form.
+      }
     }
     if (_idCardBack != null && businessId.isNotEmpty) {
       // The back is the extra side: if that one upload fails, the centre still

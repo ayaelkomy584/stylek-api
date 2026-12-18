@@ -449,6 +449,28 @@ class ApiClient {
     });
   }
 
+  /// The profile photo: raw image body, 2 MB at most, and the server stores it
+  /// as a 512x512 WebP. Removing it is its own call, so a photo can always be
+  /// taken back.
+  Future<void> uploadAvatar(List<int> bytes, String mimeType) async {
+    await _dio.post<void>(
+      '/users/me/avatar',
+      data: bytes,
+      options: Options(headers: {'content-type': mimeType}),
+    );
+  }
+
+  Future<void> removeAvatar() async {
+    await _dio.delete<void>('/users/me/avatar');
+  }
+
+  /// Puts a finished centre into the review queue. Called once, after the
+  /// business exists and both card sides are on file: submitting earlier would
+  /// queue a centre the server will refuse to approve.
+  Future<void> submitBusiness(String businessId) async {
+    await _dio.post<void>('/businesses/$businessId/submit');
+  }
+
   /// One side of the ID card: `front` by default, `back` for the second photo.
   /// The API stores them separately, and the front alone is a complete upload.
   Future<void> uploadIdCard(String businessId, List<int> bytes, String mimeType, {String side = 'front'}) async {

@@ -6,6 +6,7 @@ import '../../core/api/api_client.dart';
 import '../../core/l10n/ar.dart';
 import '../../core/storage/token_store.dart';
 import '../../core/theme/app_theme.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../core/theme/theme_mode.dart';
 
 class AccountPage extends ConsumerStatefulWidget {
@@ -117,6 +118,41 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     if (picked != null) await ref.read(themeModeProvider.notifier).set(picked);
   }
 
+  /// Add or replace the profile photo. The server takes a raw image body of at
+  /// most 2 MB and keeps a 512x512 WebP, so the picker is asked for a small one
+  /// and an oversized file is refused here rather than on the wire.
+  Future<void> _pickAvatar() async {
+    final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1024, maxHeight: 1024);
+    if (picked == null) return;
+    final bytes = await picked.readAsBytes();
+    if (bytes.length > 2 * 1024 * 1024) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('الصورة أكبر من 2 ميجا. اختار صورة أصغر.')),
+        );
+      }
+      return;
+    }
+    final mime = picked.mimeType ?? (picked.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg');
+    try {
+      await ref.read(apiClientProvider).uploadAvatar(bytes, mime);
+      await _load();
+    } catch (_) {
+      // A photo that does not upload leaves the old circle exactly as it was.
+    }
+  }
+
+  /// Taking a photo back has to be possible, and it is only a photo: adding one
+  /// again restores it, so this asks nothing.
+  Future<void> _removeAvatar() async {
+    try {
+      await ref.read(apiClientProvider).removeAvatar();
+      await _load();
+    } catch (_) {
+      // Nothing changes on screen if the call fails.
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final mode = ref.watch(themeModeProvider);
@@ -130,20 +166,52 @@ class _AccountPageState extends ConsumerState<AccountPage> {
       body: ListView(
         children: [
           const SizedBox(height: 16),
+          // The circle is the photo when there is one and the first letter when
+          // there is not, so nothing breaks for anyone who never adds one. Tap
+          // adds or replaces; the small close badge takes it back.
           Center(
-            child: avatarUrl == null
-                ? CircleAvatar(
-                    radius: 44,
-                    backgroundColor: kTile,
-                    child: Text(
-                      initials.isEmpty ? '؟' : initials.substring(0, 1),
-                      style: TextStyle(fontSize: 30, color: kText),
-                    ),
-                  )
-                : CircleAvatar(
-                    radius: 44,
-                    backgroundImage: NetworkImage(absoluteMediaUrl(avatarUrl)),
+            child: SizedBox(
+              width: 96,
+              height: 96,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  GestureDetector(
+                    onTap: _pickAvatar,
+                    child: avatarUrl == null
+                        ? CircleAvatar(
+                            radius: 44,
+                            backgroundColor: kTile,
+                            child: Text(
+                              initials.isEmpty ? '؟' : initials.substring(0, 1),
+                              style: TextStyle(fontSize: 30, color: kText),
+                            ),
+                          )
+                        : CircleAvatar(
+                            radius: 44,
+                            backgroundImage: NetworkImage(absoluteMediaUrl(avatarUrl)),
+                          ),
                   ),
+                  if (avatarUrl != null)
+                    Positioned(
+                      top: -2,
+                      left: -2,
+                      child: Material(
+                        color: kCard,
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: _removeAvatar,
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: Icon(Icons.close, size: 16, color: kMuted),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
           const SizedBox(height: 8),
           Center(child: Text(name, style: Theme.of(context).textTheme.titleMedium)),
