@@ -90,8 +90,12 @@ class _PushBannerHostState extends State<PushBannerHost> {
                     border: Border.all(color: kGold.withValues(alpha: 0.6)),
                     boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 18, offset: Offset(0, 6))],
                   ),
+                  // Laid out by the ambient direction, not by a mirrored copy:
+                  // the app is right-to-left, so the bell lands on the right and
+                  // the text starts under it.
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    textDirection: Directionality.of(context),
                     children: [
                       Icon(Icons.notifications_active_outlined, size: 18, color: kGold),
                       const SizedBox(width: 10),

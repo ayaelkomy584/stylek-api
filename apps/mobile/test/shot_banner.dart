@@ -41,6 +41,10 @@ void main() {
       MaterialApp(
         theme: buildTheme(palNight),
         debugShowCheckedModeBanner: false,
+        // The app wraps every screen in a right-to-left Directionality, so the
+        // picture has to be taken inside one: the banner mirrors itself from the
+        // ambient direction rather than from hand-swapped children.
+        builder: (context, child) => Directionality(textDirection: TextDirection.rtl, child: child!),
         home: const PushBannerHost(
           child: Scaffold(body: Center(child: Text('شاشة مفتوحة', style: TextStyle(fontSize: 16)))),
         ),
