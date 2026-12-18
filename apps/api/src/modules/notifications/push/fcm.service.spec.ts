@@ -111,8 +111,9 @@ describe('FcmService message shape', () => {
     expect(sent.message.notification).toEqual({ title: 'حجزك اتأكد', body: 'صالون أكد حجزك' });
     expect(sent.message.data.type).toBe('booking_confirmed');
     expect(sent.message.android.priority).toBe('high');
-    // The app creates this channel at startup; the id has to match it exactly.
-    expect(sent.message.android.notification?.channel_id).toBe('stylek_notifications');
+    // No channel is named until the app build that creates it is installed:
+    // naming one Android does not have drops the notification with no error.
+    expect(sent.message.android.notification?.channel_id).toBeUndefined();
     expect(sent.message.android.notification?.sound).toBe('default');
   });
 });

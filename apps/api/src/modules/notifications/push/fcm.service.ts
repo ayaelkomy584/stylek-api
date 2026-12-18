@@ -24,7 +24,9 @@ export type PushPayload = Record<string, string>;
  * The Android channel the app creates at startup, named in the owner's words:
  * «الحجوزات». A message that names a channel the app has not created is dropped
  * by Android with no error at all, so this constant and the app build that
- * creates the channel travel together.
+ * creates the channel travel together. It is deliberately not used on the wire
+ * yet: the build in his hand has no such channel, and a push that silently stops
+ * arriving is worse than one that keeps arriving on the default channel.
  */
 export const ANDROID_CHANNEL_ID = 'stylek_notifications';
 
@@ -153,11 +155,11 @@ export class FcmService {
           ...(words ? { notification: { title: words.title, body: words.body } } : {}),
           android: {
             priority: 'high',
-            // The app creates this channel at startup, so the message may name it.
-            // Naming a channel the app does not have makes Android drop the
-            // notification without a trace, which is why this id only ships
-            // beside the app build that creates it.
-            notification: { channel_id: ANDROID_CHANNEL_ID, sound: 'default' },
+            // No channel_id until the app build that creates the channel is the
+            // one installed: naming a channel the app does not have makes Android
+            // drop the notification without a trace. With none named, Android
+            // uses its default channel and the banner still arrives.
+            notification: { sound: 'default' },
           },
           apns: {
             headers: { 'apns-priority': '10' },
