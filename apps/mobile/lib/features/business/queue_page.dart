@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/l10n/bidi.dart';
 import '../../core/api/api_error.dart';
 import '../../core/theme/app_theme.dart';
 import '../../shared/subscription_notice.dart';
@@ -379,7 +380,7 @@ class _QueuePageState extends ConsumerState<QueuePage> {
         ),
         title: Row(
           children: [
-            Text('رقم الدور: ${entry['ticketNumber']}'),
+            Text('رقم الدور: ${ltr('${entry['ticketNumber']}')}'),
             const SizedBox(width: 8),
             Text(
               called ? 'بيتنادى' : 'مستني',
