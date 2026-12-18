@@ -318,7 +318,9 @@ class _SignupPageState extends ConsumerState<SignupPage> {
             lastName: lastName,
             gender: _gender,
             dateOfBirth: birth,
-            inviteCode: _invite.text.trim(),
+            // Sent for a customer only, and never for a centre: an empty string
+            // is the same as no code to the API, and a centre has no inviter.
+            inviteCode: _accountType == 'business' ? null : _invite.text.trim(),
           );
       if (_accountType == 'business') {
         final created = await _createBusiness();
@@ -655,7 +657,9 @@ class _SignupPageState extends ConsumerState<SignupPage> {
                 child: Text(_resending ? 'جاري الإرسال...' : 'ابعته تاني'),
               ),
             ),
-          _field(_invite, 'كود الدعوة', optional: true, ltr: true),
+          // The invite code belongs to a customer: it is the centre that does
+          // the inviting, so a centre being created is never asked for one.
+          if (!isBusiness) _field(_invite, 'كود الدعوة', optional: true, ltr: true),
           if (isBusiness) ...[
             const Divider(height: 34),
             CategoryPicker(
