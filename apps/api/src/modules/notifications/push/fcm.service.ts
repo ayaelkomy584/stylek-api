@@ -20,6 +20,14 @@ import { readFileSync } from 'node:fs';
 /** Data-only, all values strings: FCM rejects anything else. */
 export type PushPayload = Record<string, string>;
 
+/**
+ * The Android channel the app creates at startup, named in the owner's words:
+ * «الحجوزات». A message that names a channel the app has not created is dropped
+ * by Android with no error at all, so this constant and the app build that
+ * creates the channel travel together.
+ */
+export const ANDROID_CHANNEL_ID = 'stylek_notifications';
+
 type ServiceAccount = {
   project_id: string;
   client_email: string;
@@ -145,10 +153,11 @@ export class FcmService {
           ...(words ? { notification: { title: words.title, body: words.body } } : {}),
           android: {
             priority: 'high',
-            // No channel_id on purpose: naming a channel the app has not created
-            // makes Android drop the notification without a trace, and the app
-            // creates none. With none named, Android uses its default channel.
-            notification: { sound: 'default' },
+            // The app creates this channel at startup, so the message may name it.
+            // Naming a channel the app does not have makes Android drop the
+            // notification without a trace, which is why this id only ships
+            // beside the app build that creates it.
+            notification: { channel_id: ANDROID_CHANNEL_ID, sound: 'default' },
           },
           apns: {
             headers: { 'apns-priority': '10' },

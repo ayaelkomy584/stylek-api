@@ -51,7 +51,10 @@ export const assertPhoneShape = (phone: string): string => {
   if (!EGYPT_MOBILE.test(phone)) {
     throw new BadRequestException({
       code: 'PHONE_INVALID',
-      message: 'Enter the mobile number in international form: +20 and ten digits, for example +201012345678',
+      // The owner's line, handed over verbatim: the app shows this exact sentence,
+      // so a person never gets two different ones for one mistake depending on
+      // which half of the product caught it.
+      message: 'الرقم مش مظبوط. اكتبه زي 01012345678.',
     });
   }
   return phone;

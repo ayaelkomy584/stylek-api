@@ -41,7 +41,9 @@ describe('phone shape', () => {
     } catch (error) {
       const body = (error as BadRequestException).getResponse() as { code: string; message: string };
       expect(body.code).toBe('PHONE_INVALID');
-      expect(body.message).toContain('+20');
+      // The app shows this same sentence, so it has to be the owner's line and not
+      // an English one from the API.
+      expect(body.message).toBe('الرقم مش مظبوط. اكتبه زي 01012345678.');
     }
   });
 });
