@@ -114,10 +114,18 @@ export class FcmService {
   }
 
   /**
-   * Sends one data-only message. Returns 'sent', 'unregistered' when the token is
-   * dead and should be pruned, or 'failed'.
+   * Sends one message. The data payload is what the app routes on; the optional
+   * notification block is what the phone draws itself when the app is not in the
+   * foreground, which a data-only message never does.
+   *
+   * Returns 'sent', 'unregistered' when the token is dead and should be pruned,
+   * or 'failed'.
    */
-  async send(token: string, payload: PushPayload): Promise<'sent' | 'unregistered' | 'failed' | 'not_configured'> {
+  async send(
+    token: string,
+    payload: PushPayload,
+    words?: { title: string; body: string } | null,
+  ): Promise<'sent' | 'unregistered' | 'failed' | 'not_configured'> {
     const account = this.credentials();
     if (!account) return 'not_configured';
     const accessToken = await this.accessToken();
@@ -129,10 +137,23 @@ export class FcmService {
       body: JSON.stringify({
         message: {
           token,
-          // Data only: the app decides what to show and where a tap lands.
+          // The app routes on the data and draws its own list rows from it.
           data: payload,
-          android: { priority: 'high' },
-          apns: { headers: { 'apns-priority': '10' }, payload: { aps: { contentAvailable: true } } },
+          // The banner is drawn by the system, and the system only draws it when
+          // the message carries the words: a data-only message is silent once the
+          // app is not in the foreground, which is most of the time.
+          ...(words ? { notification: { title: words.title, body: words.body } } : {}),
+          android: {
+            priority: 'high',
+            // No channel_id on purpose: naming a channel the app has not created
+            // makes Android drop the notification without a trace, and the app
+            // creates none. With none named, Android uses its default channel.
+            notification: { sound: 'default' },
+          },
+          apns: {
+            headers: { 'apns-priority': '10' },
+            payload: { aps: words ? { alert: { title: words.title, body: words.body }, sound: 'default' } : { contentAvailable: true } },
+          },
         },
       }),
     });

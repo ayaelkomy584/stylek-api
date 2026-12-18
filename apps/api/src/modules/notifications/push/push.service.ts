@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { FcmService } from './fcm.service';
 import { NotificationsService, type NotificationType } from '../inbox/notifications.service';
+import { notificationText } from './notification-text';
 
 /**
  * Who gets told what, and with which payload. One place, so the in-app inbox and
@@ -77,8 +78,10 @@ export class PushService {
     }
     let sent = 0;
     let pruned = 0;
+    // The same sentences the app would draw, so the banner and the list agree.
+    const words = notificationText(type, data);
     for (const device of devices) {
-      const result = await this.fcm.send(device.token, wire);
+      const result = await this.fcm.send(device.token, wire, words);
       if (result === 'sent') {
         sent += 1;
         await this.prisma.deviceToken.update({ where: { id: device.id }, data: { lastSeenAt: new Date() } }).catch(() => undefined);
