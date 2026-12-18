@@ -6,7 +6,9 @@ import '../../core/api/api_client.dart';
 import '../../core/l10n/ar.dart';
 import '../../core/storage/token_store.dart';
 import '../../core/theme/app_theme.dart';
+import '../../shared/delete_reason_sheet.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/theme_mode.dart';
 
 class AccountPage extends ConsumerStatefulWidget {
@@ -71,7 +73,15 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     final token = await TokenStore().readAccessToken();
     if (mounted) setState(() => _signedIn = token != null);
     try {
-      final me = await ref.read(apiClientProvider).me();
+      final api = ref.read(apiClientProvider);
+      final me = await api.me();
+      // The deletion rule lives on GET /users/me, not on the session call.
+      try {
+        final rule = await api.accountDeletion();
+        if (mounted) setState(() => _deletion = rule);
+      } catch (_) {
+        // Left empty: the row is then not offered, which is the safe side.
+      }
       final roles = (me['roles'] as List<dynamic>? ?? const []);
       final owned = roles.firstWhere(
         (r) => (r as Map<String, dynamic>)['businessId'] != null,
@@ -143,7 +153,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
       context: context,
       isScrollControlled: true,
       backgroundColor: kPage,
-      builder: (_) => const _DeleteReasonSheet(),
+      builder: (_) => const DeleteReasonSheet(),
     );
     // A sheet dismissed by the back gesture is not a decision to stop: the
     // person already confirmed the deletion, so the reason is simply skipped.
@@ -151,7 +161,11 @@ class _AccountPageState extends ConsumerState<AccountPage> {
 
     final phone = '${(_me?['user'] as Map<String, dynamic>?)?['phone'] ?? ''}';
     try {
-      await ref.read(apiClientProvider).deleteAccount(phone);
+      await ref.read(apiClientProvider).deleteAccount(
+            phone,
+            reason: reason?.code,
+            reasonNote: reason?.note,
+          );
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -205,12 +219,21 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     }
   }
 
+  /// What the server says about deleting this account. Empty until asked.
+  Map<String, dynamic> _deletion = const {};
+
   @override
   Widget build(BuildContext context) {
     final mode = ref.watch(themeModeProvider);
     final user = _me?['user'] as Map<String, dynamic>?;
     final avatarUrl = user?['avatarUrl'] as String?;
     final name = (user?['fullName'] as String?) ?? 'زائر';
+    // The role comes from the session, so an account without it never has this
+    // row built at all: not greyed out, not hidden behind a tap.
+    final isPlatformAdmin = ((_me?['roles'] as List<dynamic>?) ?? const []).any((r) {
+      final m = r as Map<String, dynamic>;
+      return '${m['roleCode']}' == 'platform_admin' || '${m['code']}' == 'platform_admin';
+    });
     final initials = name.replaceAll('[بيانات تجريبية]', '').trim();
     return Scaffold(
       // A tab, not a pushed page: no back arrow.
@@ -341,11 +364,20 @@ class _AccountPageState extends ConsumerState<AccountPage> {
           // The way out belongs at the end, behind a rule of its own. Signing
           // out is the one thing on this screen nobody means to tap, and it
           // used to sit directly under the profile row.
+          if (isPlatformAdmin)
+            ListTile(
+              leading: const Icon(Icons.admin_panel_settings_outlined),
+              title: const Text('لوحة المنصة'),
+              trailing: const Icon(Icons.open_in_new, size: 18),
+              // The browser, not a webview: the panel has its own session and is
+              // not built to live inside an app.
+              onTap: () => launchUrl(Uri.parse(kAdminPanelUrl), mode: LaunchMode.externalApplication),
+            ),
           if (_signedIn) ...[
             const Divider(height: 32),
             // An owner cannot delete while the centre is his. The rule is shown
             // before the button, never as an error after he has decided to go.
-            if (_businessId != null)
+            if (_businessId != null || _deletion['allowed'] == false)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 child: Text(
@@ -365,72 +397,6 @@ class _AccountPageState extends ConsumerState<AccountPage> {
               onTap: _signOut,
             ),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-/// Why the account is going. Optional by design: forcing an answer turns a
-/// person who wants out into a person filling a form.
-class _DeleteReasonSheet extends StatefulWidget {
-  const _DeleteReasonSheet();
-
-  @override
-  State<_DeleteReasonSheet> createState() => _DeleteReasonSheetState();
-}
-
-class _DeleteReasonSheetState extends State<_DeleteReasonSheet> {
-  static const _reasons = [
-    ('not_needed', 'مش محتاج الخدمة'),
-    ('no_centre_nearby', 'مفيش مركز قريب مني'),
-    ('cannot_book', 'مش عارف أحجز'),
-    ('other', 'سبب تاني'),
-  ];
-
-  String? _code;
-  final _note = TextEditingController();
-
-  @override
-  void dispose() {
-    _note.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 18, 20, MediaQuery.of(context).viewInsets.bottom + 20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'ليه بتلغي حسابك؟ (اختياري)',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: kText),
-          ),
-          const SizedBox(height: 10),
-          for (final reason in _reasons)
-            RadioListTile<String>(
-              value: reason.$1,
-              groupValue: _code,
-              onChanged: (value) => setState(() => _code = value),
-              title: Text(reason.$2),
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-            ),
-          if (_code == 'other')
-            TextField(
-              controller: _note,
-              maxLines: 2,
-              decoration: const InputDecoration(hintText: 'اكتب السبب'),
-            ),
-          const SizedBox(height: 10),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop((code: _code ?? '', note: _note.text.trim())),
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-            child: const Text('تخطي'),
-          ),
         ],
       ),
     );

@@ -23,6 +23,11 @@ const String kApiBaseUrl = kApiBaseDefined == ''
     ? (kReleaseBuild ? kLiveApiBase : kEmulatorApiBase)
     : kApiBaseDefined;
 
+/// The platform panel lives on the web, not in the app: it has its own session
+/// and its own screens, and the app only opens a browser at it. Kept here beside
+/// the API base so a move is one line.
+const String kAdminPanelUrl = 'https://stylek-admin.onrender.com';
+
 /// Off unless a build turns it on. See [_ipv4Fallback].
 const bool kIpv4Fallback = bool.fromEnvironment('STYLEK_IPV4_FALLBACK');
 
@@ -460,10 +465,25 @@ class ApiClient {
     );
   }
 
+  /// Whether this account may be deleted at all, and why not when it may not.
+  /// Lives on GET /users/me, which is not the session call the screens make, so
+  /// it is asked for on its own when the account screen opens.
+  Future<Map<String, dynamic>> accountDeletion() async {
+    final res = await _dio.get<Map<String, dynamic>>('/users/me');
+    final data = res.data ?? <String, dynamic>{};
+    final rule = data['accountDeletion'];
+    return rule is Map<String, dynamic> ? rule : <String, dynamic>{};
+  }
+
   /// Deletes the account. The server wants the account's own number typed back
   /// as confirmation; the screen has already asked twice by the time this runs.
-  Future<void> deleteAccount(String confirmPhone) async {
-    await _dio.delete<void>('/users/me', data: {'confirmPhone': confirmPhone});
+  /// A reason is optional and must be one of the codes the server accepts.
+  Future<void> deleteAccount(String confirmPhone, {String? reason, String? reasonNote}) async {
+    await _dio.delete<void>('/users/me', data: {
+      'confirmPhone': confirmPhone,
+      if (reason != null && reason.isNotEmpty) 'reason': reason,
+      if (reasonNote != null && reasonNote.isNotEmpty) 'reasonNote': reasonNote,
+    });
   }
 
   Future<void> removeAvatar() async {
