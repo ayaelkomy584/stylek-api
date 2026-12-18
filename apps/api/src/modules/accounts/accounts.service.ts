@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuthService, type TokenPair } from '../auth/auth.service';
-import { OtpService, normalisePhone } from '../auth/otp.service';
+import { OtpService, assertPhoneShape, normalisePhone } from '../auth/otp.service';
 
 /**
  * Phase 2 account flows: signup with a phone and a login code, profile edits,
@@ -22,7 +22,7 @@ export class AccountsService {
    * phone stays the identity the account signs in with.
    */
   async requestSignupCode(rawPhone: string, input: { email: string; accountType?: 'customer' | 'business' }) {
-    const phone = normalisePhone(rawPhone);
+    const phone = assertPhoneShape(normalisePhone(rawPhone));
     const existing = await this.prisma.user.findUnique({ where: { phone } });
     // A guest row from a QR booking is not an account: it has no way to log in,
     // and this signup is the phone claiming it. One phone, one customer.
@@ -50,7 +50,7 @@ export class AccountsService {
     dateOfBirth?: string;
     inviteCode?: string;
   }): Promise<TokenPair> {
-    const phone = normalisePhone(input.phone);
+    const phone = assertPhoneShape(normalisePhone(input.phone));
     const existing = await this.prisma.user.findUnique({ where: { phone } });
     if (existing && !existing.deletedAt && !existing.isGuest) {
       throw new ConflictException({ code: 'PHONE_TAKEN', message: 'This phone number already has an account' });
@@ -190,7 +190,7 @@ export class AccountsService {
   }
 
   async requestPhoneChange(userId: string, rawPhone: string) {
-    const phone = normalisePhone(rawPhone);
+    const phone = assertPhoneShape(normalisePhone(rawPhone));
     const current = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
     if (current.phone === phone) {
       throw new BadRequestException({ code: 'PHONE_UNCHANGED', message: 'This is already the account phone' });
@@ -203,7 +203,7 @@ export class AccountsService {
   }
 
   async verifyPhoneChange(userId: string, rawPhone: string, code: string) {
-    const phone = normalisePhone(rawPhone);
+    const phone = assertPhoneShape(normalisePhone(rawPhone));
     const taken = await this.prisma.user.findUnique({ where: { phone } });
     if (taken && taken.id !== userId) {
       throw new ConflictException({ code: 'PHONE_TAKEN', message: 'This phone number already has an account' });

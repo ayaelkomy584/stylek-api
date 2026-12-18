@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { OtpPurpose } from '@prisma/client';
 import { randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -33,6 +33,28 @@ export const normalisePhone = (phone: string): string => {
   if (cleaned.startsWith('+')) return cleaned;
   if (cleaned.startsWith('0')) return `+20${cleaned.slice(1)}`;
   return `+${cleaned}`;
+};
+
+/**
+ * The shape an account phone must have: Egypt, then the ten-digit mobile number
+ * that starts with 1. Egypt only, because that is who this product serves, and a
+ * number that does not fit it is a number nobody can be reached on.
+ *
+ * This exists because a short number used to be accepted silently: the app sends
+ * the digits exactly as typed, so nine of them became a real account that the
+ * person could never sign into again with the number they know. A shape rule here
+ * fails that at the door instead of leaving a row nobody can find.
+ */
+export const EGYPT_MOBILE = /^\+201\d{9}$/;
+
+export const assertPhoneShape = (phone: string): string => {
+  if (!EGYPT_MOBILE.test(phone)) {
+    throw new BadRequestException({
+      code: 'PHONE_INVALID',
+      message: 'Enter the mobile number in international form: +20 and ten digits, for example +201012345678',
+    });
+  }
+  return phone;
 };
 
 @Injectable()
@@ -195,12 +217,12 @@ export class OtpService {
   }
 
   async request(rawPhone: string) {
-    const phone = normalisePhone(rawPhone);
+    const phone = assertPhoneShape(normalisePhone(rawPhone));
     return this.requestFor(phone, OtpPurpose.login);
   }
 
   async verify(rawPhone: string, code: string): Promise<TokenPair> {
-    const phone = normalisePhone(rawPhone);
+    const phone = assertPhoneShape(normalisePhone(rawPhone));
     await this.consume(phone, OtpPurpose.login, code);
     const user = await this.prisma.user.findUniqueOrThrow({ where: { phone } });
     await this.prisma.user.update({ where: { id: user.id }, data: { phoneVerifiedAt: new Date() } });
