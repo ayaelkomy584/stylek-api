@@ -6,6 +6,7 @@ import { AuditService } from '../audit/audit.service';
 import type { Access } from '../../common/types/access.types';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { assertBothCardSides } from './id-card-rule';
+import { InviteService } from './invite.service';
 
 type SocialsInput = { facebook?: string | null; instagram?: string | null; tiktok?: string | null; whatsapp?: string | null };
 
@@ -63,6 +64,7 @@ export class BusinessesService {
     private readonly access: AccessService,
     private readonly audit: AuditService,
     private readonly subscriptions: SubscriptionsService,
+    private readonly invite: InviteService,
   ) {}
 
   async create(
@@ -97,6 +99,8 @@ export class BusinessesService {
       const business = await tx.business.create({
         data: {
           ownerUserId: actorId,
+          // The centre's own invite code, from the first moment it exists.
+          inviteCode: await this.invite.freshCode(),
           nameAr: dto.nameAr,
           phone: dto.phone,
           activityType: dto.activityType ?? null,
@@ -414,6 +418,17 @@ export class BusinessesService {
       });
     }
     return found;
+  }
+
+  /** The business this account owns, for screens that are about "my centre". */
+  async ownedBy(userId: string) {
+    const business = await this.prisma.business.findFirst({
+      where: { ownerUserId: userId },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, nameAr: true },
+    });
+    if (!business) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'This account owns no centre' });
+    return business;
   }
 
   async submit(actorId: string, access: Access, id: string) {

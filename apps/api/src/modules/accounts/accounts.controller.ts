@@ -48,6 +48,12 @@ class SignupVerifyDto {
   @IsString()
   @Length(2, 40)
   inviteCode?: string;
+
+  /** The centre's own code, if a customer signed up with one. */
+  @IsOptional()
+  @IsString()
+  @Length(4, 12)
+  centreInviteCode?: string;
 }
 
 class DeleteAccountDto {

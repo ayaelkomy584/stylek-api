@@ -9,6 +9,7 @@ import { PaginationQueryDto, page } from '../../common/dto/pagination.dto';
 import type { Access } from '../../common/types/access.types';
 import { PERMISSIONS } from '../rbac/permissions';
 import { BusinessesService } from './businesses.service';
+import { InviteService } from './invite.service';
 
 class SignupWorkingHourDto {
   @IsInt()
@@ -229,7 +230,15 @@ class BusinessesQueryDto extends PaginationQueryDto {
 @ApiBearerAuth('access-token')
 @Controller()
 export class BusinessesController {
-  constructor(private readonly businesses: BusinessesService) {}
+  constructor(private readonly businesses: BusinessesService, private readonly invite: InviteService) {}
+
+  @Get('businesses/me/invite')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'My centre\'s invite code, and how many customers it has brought' })
+  async myInvite(@CurrentUser() user: RequestUser) {
+    const business = await this.businesses.ownedBy(user.id);
+    return this.invite.progress(business.id);
+  }
 
   @Post('businesses')
   @ApiBearerAuth('access-token')

@@ -3,6 +3,7 @@ import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuthService, type TokenPair } from '../auth/auth.service';
 import { OtpService, assertPhoneShape, normalisePhone } from '../auth/otp.service';
+import { InviteService } from '../businesses/invite.service';
 
 /**
  * Phase 2 account flows: signup with a phone and a login code, profile edits,
@@ -29,6 +30,7 @@ export type AccountDeleteReason = (typeof ACCOUNT_DELETE_REASONS)[number];
 export class AccountsService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly invite: InviteService,
     private readonly otp: OtpService,
     private readonly auth: AuthService,
     private readonly audit: AuditService,
@@ -66,6 +68,7 @@ export class AccountsService {
     gender?: 'male' | 'female' | 'unspecified';
     dateOfBirth?: string;
     inviteCode?: string;
+    centreInviteCode?: string;
   }): Promise<TokenPair> {
     const phone = assertPhoneShape(normalisePhone(input.phone));
     const existing = await this.prisma.user.findUnique({ where: { phone } });
@@ -78,9 +81,20 @@ export class AccountsService {
       orderBy: { createdAt: 'desc' },
       select: { email: true, accountType: true },
     });
-    await this.otp.consume(phone, 'signup', input.code);
     const email = challenge?.email ?? null;
     const accountType = challenge?.accountType ?? 'customer';
+    // The centre's code, resolved before the code is spent and before anything is
+    // written: an unknown code refuses the signup rather than being dropped, and it
+    // does not cost the person the code they just received.
+    const centreCode = input.centreInviteCode?.trim();
+    const centre = centreCode ? await this.invite.resolveCode(centreCode) : null;
+    if (centre && accountType !== 'customer') {
+      throw new BadRequestException({
+        code: 'INVITE_CODE_NOT_FOR_BUSINESS',
+        message: 'A centre code belongs to a customer signup, not to a centre',
+      });
+    }
+    await this.otp.consume(phone, 'signup', input.code);
     const fullName = `${input.firstName.trim()} ${input.lastName.trim()}`.trim();
 
     const user = await this.prisma.$transaction(async (tx) => {
@@ -135,6 +149,10 @@ export class AccountsService {
       });
       return created;
     });
+
+    // Written once, after the row exists: the centre this customer came through.
+    // A customer who used a centre's code is that centre's for good.
+    if (centre) await this.invite.attribute(user.id, centre.id, centreCode!);
 
     return this.auth.issue(user.id);
   }

@@ -8,6 +8,7 @@ import { AvailabilityService } from './availability.service';
 import { zonedToUtc } from '../../common/tz';
 import { requestExpiresAt } from './request-window';
 import { ACTIVE_STATUSES, canTransition, dueForCompletion } from './booking-status';
+import { InviteService } from '../businesses/invite.service';
 import { localDate, localDayRange, localTime } from '../../common/tz';
 import { canMoveDeposit, depositFor, statusForDeposit, DEPOSIT_NOTICE_AR } from './deposit';
 import { PaymentDetailsService } from './payment-details.service';
@@ -55,6 +56,7 @@ export class BookingsService {
     private readonly paymentDetails: PaymentDetailsService,
     private readonly push: PushService,
     private readonly mail: BookingMailService,
+    private readonly invite: InviteService,
   ) {}
 
   private async branchOrThrow(branchId: string) {
@@ -475,9 +477,20 @@ export class BookingsService {
         after: { status: to, reason: reason ?? null },
       });
       return { ...updated, __previousStatus: booking.status };
-    }).then((row) => {
+    }).then(async (row) => {
       void this.push.bookingChanged(row, actorId).catch(() => undefined);
       void this.mail.changed(row.id, actorId).catch(() => undefined);
+      // The invite programme counts finished bookings, and stops counting one that
+      // was later corrected to a no-show. Both are best effort: a reward must never
+      // be the reason a booking change fails.
+      if (to === BookingStatus.completed) {
+        await this.invite
+          .credit({ id: row.id, businessId: row.businessId, customerUserId: row.customerUserId })
+          .catch(() => undefined);
+      } else if (to === BookingStatus.no_show) {
+        const revoked = await this.invite.revokeForBooking(row.id, 'no_show').catch(() => 0);
+        if (revoked > 0) await this.invite.flagQuestionableAwards(row.businessId).catch(() => undefined);
+      }
       return row;
     });
   }

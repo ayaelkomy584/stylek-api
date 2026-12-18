@@ -261,6 +261,13 @@ model User {
   dateOfBirth       DateTime?     @map("date_of_birth") @db.Date
   accountType       AccountType   @default(customer) @map("account_type")
   inviteCode        String?       @map("invite_code") @db.VarChar(40)
+  /// The centre whose code this customer signed up with. Written once, never moved.
+  invitedByBusinessId String?     @map("invited_by_business_id") @db.Uuid
+  invitedByCode       String?     @map("invited_by_code") @db.VarChar(12)
+  invitedAt           DateTime?   @map("invited_at") @db.Timestamptz(6)
+  /// Fixture rows are not real customers: no reward may ever be counted on them.
+  isTest              Boolean     @default(false) @map("is_test")
+  inviteCredits       BusinessInviteCredit[]
   status            UserStatus    @default(active)
   avatarBytes       Bytes?        @map("avatar_bytes")
   avatarContentType String?       @map("avatar_content_type") @db.VarChar(40)
@@ -399,6 +406,13 @@ model Business {
   id                String             @id @default(uuid()) @db.Uuid
   ownerUserId       String             @map("owner_user_id") @db.Uuid
   nameAr            String             @map("name_ar") @db.VarChar(160)
+  /// The centre's own invite code: six characters, read off a screen and typed by
+  /// a customer at signup. Generated once and never changed.
+  inviteCode        String             @unique @map("invite_code") @db.VarChar(12)
+  /// Fixture rows are not real centres: no reward may ever be counted on them.
+  isTest            Boolean            @default(false) @map("is_test")
+  inviteCredits     BusinessInviteCredit[]
+  rewards           BusinessReward[]
   phone             String             @db.VarChar(20)
   status            BusinessStatus     @default(pending_review)
   submittedAt       DateTime?          @map("submitted_at") @db.Timestamptz(6)
@@ -1160,4 +1174,52 @@ model OutboundMail {
 
   @@index([kind, sentAt])
   @@map("outbound_mails")
+}
+
+/// One row per customer a centre brought: the running count behind the reward.
+/// Revoked rather than deleted when the booking that earned it stops being
+/// completed, so the record shows what happened instead of quietly losing it.
+model BusinessInviteCredit {
+  id              String    @id @default(uuid()) @db.Uuid
+  businessId      String    @map("business_id") @db.Uuid
+  customerUserId  String    @map("customer_user_id") @db.Uuid
+  bookingId       String    @map("booking_id") @db.Uuid
+  qualifiedAt     DateTime  @default(now()) @map("qualified_at") @db.Timestamptz(6)
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokeReason    String?   @map("revoke_reason") @db.VarChar(40)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer User     @relation(fields: [customerUserId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, customerUserId])
+  @@index([businessId, revokedAt])
+  @@index([bookingId])
+  @@map("business_invite_credits")
+}
+
+/// One free month, granted when a centre's count crossed a multiple of the
+/// threshold. The ordinal is what makes it idempotent: a retry cannot grant the
+/// same month twice, and 60 customers is a second row rather than the first one
+/// being swallowed.
+model BusinessReward {
+  id              String    @id @default(uuid()) @db.Uuid
+  businessId      String    @map("business_id") @db.Uuid
+  ordinal         Int
+  threshold       Int
+  months          Int       @default(1)
+  counted         Int
+  grantedAt       DateTime  @default(now()) @map("granted_at") @db.Timestamptz(6)
+  subscriptionId  String?   @map("subscription_id") @db.Uuid
+  endsBefore      DateTime? @map("ends_before") @db.Timestamptz(6)
+  endsAfter       DateTime? @map("ends_after") @db.Timestamptz(6)
+  /// Set when the count falls back below this award's threshold afterwards: the
+  /// month is not revoked, but it is marked as something to look at.
+  questionableAt  DateTime? @map("questionable_at") @db.Timestamptz(6)
+  questionableWhy String?   @map("questionable_why") @db.VarChar(60)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, ordinal])
+  @@index([businessId, grantedAt])
+  @@map("business_rewards")
 }

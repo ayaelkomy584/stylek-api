@@ -6,6 +6,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { Public } from '../../common/decorators/public.decorator';
 import { AvailabilityService } from './availability.service';
 import { BookingsService } from './bookings.service';
+import { InviteService } from '../businesses/invite.service';
 
 /**
  * The scheduled sweep. It runs on its own clock, not because somebody opened the
@@ -18,6 +19,7 @@ export class BookingJobsController {
   constructor(
     private readonly availability: AvailabilityService,
     private readonly bookings: BookingsService,
+    private readonly invite: InviteService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -69,6 +71,22 @@ export class BookingJobsController {
     });
     await recordJobRun(this.prisma, 'guest-purge', { deleted: gone.count, cutoff });
     return { deleted: gone.count, cutoff };
+  }
+
+  /**
+   * The invite programme's award step. Runs on its own clock, and does nothing at
+   * all unless the programme is switched on: no count, no month, no money.
+   */
+  @Public()
+  @Post('invite-rewards')
+  @ApiOperation({ summary: 'Grant every free month the invite counts have earned' })
+  async inviteRewards(@Headers('x-jobs-token') token: string) {
+    if (!jobTokenAccepted(token, 'invite-rewards')) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
+    }
+    const result = await this.invite.runAwards();
+    await recordJobRun(this.prisma, 'invite-rewards', result);
+    return result;
   }
 }
 
