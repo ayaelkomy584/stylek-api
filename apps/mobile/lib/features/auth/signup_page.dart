@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/phone.dart';
 import '../../core/l10n/ar.dart';
 import '../../shared/category_picker.dart';
 import '../../shared/dates.dart';
@@ -127,17 +128,31 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     super.dispose();
   }
 
-  String get _phoneE164 {
-    final digits = _phone.text.replaceAll(RegExp(r'[^0-9+]'), '');
-    return digits;
+  /// The account's own number, canonical, or null when it cannot be one.
+  String? get _phoneCanonical => canonicalEgyptPhone(_phone.text);
+
+  /// The centre's number: a mobile is canonicalised, a landline is left as the
+  /// person wrote it, and anything that is not a phone at all is null.
+  String? _anyPhone(String raw) {
+    final text = raw.trim();
+    if (text.isEmpty) return null;
+    return canonicalEgyptPhone(text) ?? (looksLikePhone(text) ? text : null);
   }
 
-  String get _businessPhoneE164 {
-    final typed = _businessPhone.text.replaceAll(RegExp(r'[^0-9+]'), '');
-    return typed.isEmpty ? _phoneE164 : typed;
+  /// Every path that talks to the server starts here, so a number that cannot
+  /// become E.164 stops the screen instead of reaching the API.
+  String? _phoneOrComplain() {
+    final phone = _phoneCanonical;
+    if (phone == null) {
+      setState(() => _error = kPhoneWrong);
+      _revealProblem();
+    }
+    return phone;
   }
 
   Future<void> _request() async {
+    final phone = _phoneOrComplain();
+    if (phone == null) return;
     if (_email.text.trim().isEmpty) {
       setState(() => _error = 'الإيميل مطلوب عشان يوصلك كود التحقق.');
       _revealProblem();
@@ -150,7 +165,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     });
     try {
       final res = await ref.read(apiClientProvider).registerRequest(
-            phone: _phoneE164,
+            phone: phone,
             email: _email.text.trim(),
             accountType: _accountType,
           );
@@ -191,10 +206,12 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   /// The same request again for the same phone and email. It never reads the
   /// answer for a code and never prints one: all he learns is whether it went.
   Future<void> _resend() async {
+    final phone = _phoneOrComplain();
+    if (phone == null) return;
     setState(() => _resending = true);
     try {
       await ref.read(apiClientProvider).registerRequest(
-            phone: _phoneE164,
+            phone: phone,
             email: _email.text.trim(),
             accountType: _accountType,
           );
@@ -229,10 +246,11 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   /// leave him signed in with no centre and a form to fill again.
   String? _businessProblem() {
     if (_businessName.text.trim().length < 2) return 'اكتب اسم النشاط.';
-    if (_businessPhoneE164.replaceAll('+', '').length < 7) return 'اكتب رقم النشاط.';
+    final businessPhone = _anyPhone(_businessPhone.text);
+    if (businessPhone == null) return 'اكتب رقم النشاط.';
     if (_branchName.text.trim().length < 2) return 'اكتب اسم الفرع.';
-    final branchPhone = _branchPhone.text.trim().isEmpty ? _businessPhoneE164 : _branchPhone.text.trim();
-    if (branchPhone.replaceAll('+', '').length < 7) return 'اكتب رقم الفرع.';
+    final branchPhone = _branchPhone.text.trim().isEmpty ? businessPhone : _anyPhone(_branchPhone.text);
+    if (branchPhone == null) return 'اكتب رقم الفرع.';
     if (_branchAddress.text.trim().length < 5) return 'اكتب عنوان الفرع.';
     if (_city.text.trim().isEmpty) return 'اكتب المدينة.';
     final badDay = _hours.firstBadDay();
@@ -241,6 +259,8 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   }
 
   Future<void> _verify() async {
+    final phone = _phoneOrComplain();
+    if (phone == null) return;
     if (_birthDate == null) {
       setState(() => _error = 'اختار تاريخ الميلاد.');
       _revealProblem();
@@ -271,7 +291,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     });
     try {
       await ref.read(apiClientProvider).registerVerify(
-            phone: _phoneE164,
+            phone: phone,
             code: _code.text.trim(),
             firstName: firstName,
             lastName: lastName,
@@ -303,8 +323,17 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     final api = ref.read(apiClientProvider);
     final staff = int.tryParse(_staffCount.text.replaceAll(RegExp(r'[^0-9]'), ''));
     final ownerName = _ownerName.text.trim().isEmpty ? _fullName.text.trim() : _ownerName.text.trim();
-    final ownerPhone = _ownerPhone.text.trim().isEmpty ? _phoneE164 : _ownerPhone.text.trim();
-    final branchPhone = _branchPhone.text.trim().isEmpty ? _businessPhoneE164 : _branchPhone.text.trim();
+    final ownerPhone = _ownerPhone.text.trim().isEmpty
+        ? _phoneCanonical
+        : _anyPhone(_ownerPhone.text) ?? _phoneCanonical;
+    final branchPhone = _branchPhone.text.trim().isEmpty
+        ? _anyPhone(_businessPhone.text)
+        : _anyPhone(_branchPhone.text);
+    if (branchPhone == null) {
+      setState(() => _error = kPhoneWrong);
+      _revealProblem();
+      return false;
+    }
     if (_categoryCodes.isEmpty) {
       setState(() => _categoriesError = kCategoriesEmpty);
       _revealProblem();
@@ -312,11 +341,11 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     }
     final business = await api.createBusiness(
       nameAr: _businessName.text.trim(),
-      phone: _businessPhoneE164,
+      phone: _anyPhone(_businessPhone.text) ?? _phoneCanonical ?? '',
       activityType: _categoryCodes.isEmpty ? null : _categoryCodes.first,
       categoryCodes: _categoryCodes.toList(),
       ownerName: ownerName,
-      ownerPhone: ownerPhone,
+      ownerPhone: ownerPhone ?? '',
       staffCount: staff,
       branches: [
         {

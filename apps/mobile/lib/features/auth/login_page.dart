@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/api_error.dart';
 import '../../core/l10n/ar.dart';
+import '../../core/phone.dart';
 import '../../core/theme/app_theme.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
@@ -57,14 +58,24 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     super.dispose();
   }
 
+  /// One canonical number or nothing. A number that cannot become E.164 stops
+  /// here rather than becoming an account nobody can reach.
+  String? _canonicalOrComplain() {
+    final phone = canonicalEgyptPhone(_phone.text);
+    if (phone == null) setState(() => _error = kPhoneWrong);
+    return phone;
+  }
+
   Future<void> _requestCode() async {
+    final phone = _canonicalOrComplain();
+    if (phone == null) return;
     setState(() {
       _busy = true;
       _error = null;
       _notice = null;
     });
     try {
-      final res = await ref.read(apiClientProvider).requestLoginCode(_phone.text.trim());
+      final res = await ref.read(apiClientProvider).requestLoginCode(phone);
       // `delivered: false` means the server answered without sending anything,
       // which is not the same as "a code is on its way". The screen must not
       // act as if it were.
@@ -108,12 +119,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   Future<void> _verify() async {
+    final phone = _canonicalOrComplain();
+    if (phone == null) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await ref.read(apiClientProvider).verifyLoginCode(_phone.text.trim(), _code.text.trim());
+      await ref.read(apiClientProvider).verifyLoginCode(phone, _code.text.trim());
       if (mounted) context.go('/');
     } on DioException catch (e) {
       setState(() => _error = e.error is ApiError ? (e.error as ApiError).message : 'رمز غير صحيح');

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/l10n/ar.dart';
+import '../../core/phone.dart';
 import '../../core/theme/app_theme.dart';
 
 class PhoneChangePage extends ConsumerStatefulWidget {
@@ -21,13 +22,23 @@ class _PhoneChangePageState extends ConsumerState<PhoneChangePage> {
   String? _done;
   bool _busy = false;
 
+  /// The same rule as signup: a screen that changes the number cannot put a
+  /// worse one on the account than the one signup refused.
+  String? _canonicalOrComplain() {
+    final phone = canonicalEgyptPhone(_phone.text);
+    if (phone == null) setState(() => _error = kPhoneWrong);
+    return phone;
+  }
+
   Future<void> _request() async {
+    final phone = _canonicalOrComplain();
+    if (phone == null) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final res = await ref.read(apiClientProvider).requestPhoneChange(_phone.text.trim());
+      final res = await ref.read(apiClientProvider).requestPhoneChange(phone);
       setState(() => _devCode = res['devCode'] as String?);
     } on DioException catch (e) {
       setState(() => _error = e.error is ApiError ? (e.error as ApiError).message : 'تعذر إرسال الرمز');
@@ -37,12 +48,14 @@ class _PhoneChangePageState extends ConsumerState<PhoneChangePage> {
   }
 
   Future<void> _verify() async {
+    final phone = _canonicalOrComplain();
+    if (phone == null) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final res = await ref.read(apiClientProvider).verifyPhoneChange(_phone.text.trim(), _code.text.trim());
+      final res = await ref.read(apiClientProvider).verifyPhoneChange(phone, _code.text.trim());
       setState(() => _done = 'الرقم اتغير إلى ${res['phone']}');
     } on DioException catch (e) {
       setState(() => _error = e.error is ApiError ? (e.error as ApiError).message : 'تعذر تغيير الرقم');

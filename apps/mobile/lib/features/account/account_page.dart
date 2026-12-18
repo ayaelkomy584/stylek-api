@@ -172,15 +172,6 @@ class _AccountPageState extends ConsumerState<AccountPage> {
               title: Text('بيانات الحساب'),
               subtitle: Text('تظهر بعد تسجيل الدخول'),
             ),
-          // The way out, right under the account details. It asks first: a tap
-          // that ends a session by accident is a person locked out until he
-          // finds his code again.
-          if (_signedIn)
-            ListTile(
-              leading: const Icon(Icons.logout),
-              title: const Text('تسجيل الخروج'),
-              onTap: _signOut,
-            ),
           // The dashboard belongs to a centre's owner: a customer pressing it
           // would land on an empty screen with nothing of his on it.
           if (_businessId != null)
@@ -208,7 +199,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
             subtitle: Text(switch (mode) {
               ThemeMode.light => 'فاتح',
               ThemeMode.dark => 'غامق',
-              ThemeMode.system => 'زي إعدادات الموبايل',
+              ThemeMode.system => 'حسب إعدادات الموبايل',
             }),
             trailing: const Icon(Icons.chevron_left),
             onTap: () => _pickTheme(context, ref),
@@ -224,6 +215,17 @@ class _AccountPageState extends ConsumerState<AccountPage> {
             title: const Text('حساب جديد'),
             onTap: () => context.push('/signup'),
           ),
+          // The way out belongs at the end, behind a rule of its own. Signing
+          // out is the one thing on this screen nobody means to tap, and it
+          // used to sit directly under the profile row.
+          if (_signedIn) ...[
+            const Divider(height: 32),
+            ListTile(
+              leading: const Icon(Icons.logout),
+              title: const Text('تسجيل الخروج'),
+              onTap: _signOut,
+            ),
+          ],
         ],
       ),
     );
