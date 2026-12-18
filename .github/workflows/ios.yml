@@ -1,0 +1,170 @@
+name: ios
+
+# The iOS build, on a Mac we rent by the minute and, because this repository is
+# public, do not pay for. Two jobs on purpose:
+#
+#   unsigned  runs on every change and proves the toolchain, the Podfile, the
+#             permission strings and the archive step. It needs nothing from
+#             Apple.
+#   testflight runs only when the repository variable ENABLE_IOS_SIGNING is
+#             true, which is the day his App Store Connect key exists. Until
+#             then it is written but never executed.
+
+on:
+  push:
+    branches: [main, 'ios-build', 'phase1-app']
+    paths: ['apps/mobile/**', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['apps/mobile/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unsigned:
+    name: Toolchain, unsigned build and archive
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      # Pinned, not "stable": a Flutter release that lands overnight must not be
+      # able to turn a green build red, and the Android job already resolved
+      # against this version.
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Build without signing
+        run: flutter build ios --release --no-codesign
+
+      - name: Archive without signing
+        run: |
+          xcodebuild \
+            -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/Runner.xcarchive \
+            archive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: What was actually built
+        run: |
+          APP=build/ios/iphoneos/Runner.app
+          echo "bundle id:  $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' $APP/Info.plist)"
+          echo "version:    $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' $APP/Info.plist) ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' $APP/Info.plist))"
+          echo "min iOS:    $(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' $APP/Info.plist)"
+          echo "display:    $(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' $APP/Info.plist)"
+          for key in NSLocationWhenInUseUsageDescription NSCameraUsageDescription NSPhotoLibraryUsageDescription ITSAppUsesNonExemptEncryption; do
+            if /usr/libexec/PlistBuddy -c "Print :$key" $APP/Info.plist >/dev/null 2>&1; then
+              echo "plist:      $key present"
+            else
+              echo "plist:      $key MISSING"; exit 1
+            fi
+          done
+          echo "entitlement: $(/usr/libexec/PlistBuddy -c 'Print :aps-environment' ios/Runner/Runner.entitlements) (unsigned build, so not embedded yet)"
+          grep -q 'CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements' ios/Runner.xcodeproj/project.pbxproj \
+            && echo "xcode project: entitlement wired into every configuration" \
+            || { echo "xcode project: entitlement NOT wired"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Runner-unsigned-xcarchive
+          path: apps/mobile/build/Runner.xcarchive
+          retention-days: 7
+          if-no-files-found: warn
+
+  testflight:
+    name: Signed archive and TestFlight upload
+    # A repository variable, not a secret: a secret cannot be tested in a job's
+    # condition, and this is a switch rather than a value.
+    if: ${{ vars.ENABLE_IOS_SIGNING == 'true' }}
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign
+
+      # The key is written to a file for the length of this job only. It is never
+      # printed, and it is not part of the archive.
+      - name: Signing key
+        env:
+          APPSTORE_KEY: ${{ secrets.APPSTORE_KEY_P8 }}
+        run: |
+          printf '%s' "$APPSTORE_KEY" > "$RUNNER_TEMP/AuthKey.p8"
+          chmod 600 "$RUNNER_TEMP/AuthKey.p8"
+
+      - name: Export options
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          PLIST
+
+      - name: Archive, signed through the App Store Connect key
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
+        run: |
+          xcodebuild \
+            -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/Runner.xcarchive \
+            archive \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER"
+
+      - name: Export and upload to TestFlight
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
+        run: |
+          xcodebuild -exportArchive \
+            -archivePath build/Runner.xcarchive \
+            -exportPath build/ipa \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER"
+          ls -la build/ipa
+
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"

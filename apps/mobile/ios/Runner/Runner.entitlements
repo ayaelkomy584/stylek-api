@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Push. development while we build and test, and Apple rewrites it to
+	     production when the App Store signs the build. The App ID must have the
+	     Push Notifications capability turned on in the developer portal too. -->
+	<key>aps-environment</key>
+	<string>development</string>
+</dict>
+</plist>
