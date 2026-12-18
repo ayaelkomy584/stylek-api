@@ -7,6 +7,7 @@ import '../../core/l10n/ar.dart';
 import '../../core/phone.dart';
 import 'package:flutter/services.dart';
 import '../../core/theme/app_theme.dart';
+import '../../shared/unsaved_guard.dart';
 
 class PhoneChangePage extends ConsumerStatefulWidget {
   const PhoneChangePage({super.key});
@@ -67,7 +68,9 @@ class _PhoneChangePageState extends ConsumerState<PhoneChangePage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return UnsavedGuard(
+      hasChanges: () => _phone.text.trim().isNotEmpty || _code.text.trim().isNotEmpty,
+      child: Scaffold(
       appBar: AppBar(title: const Text('تغيير رقم الهاتف')),
       body: ListView(
         padding: const EdgeInsets.all(20),
@@ -111,6 +114,7 @@ class _PhoneChangePageState extends ConsumerState<PhoneChangePage> {
             Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: kError)),
           ],
         ],
+      ),
       ),
     );
   }

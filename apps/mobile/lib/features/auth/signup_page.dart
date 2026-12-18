@@ -13,6 +13,7 @@ import '../../core/l10n/ar.dart';
 import '../../shared/category_picker.dart';
 import '../../shared/dates.dart';
 import '../../shared/map_picker.dart';
+import '../../shared/unsaved_guard.dart';
 import '../../shared/working_hours_editor.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -528,10 +529,30 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     );
   }
 
+  /// True once anything on the form has been filled in, which is what decides
+  /// whether leaving is worth a question. Opening the form and backing out is
+  /// not.
+  bool get _started {
+    for (final c in [
+      _fullName, _email, _phone, _code, _invite, _businessName, _businessPhone,
+      _ownerName, _ownerPhone, _staffCount, _branchName, _branchPhone, _area,
+      _branchAddress,
+    ]) {
+      if (c.text.trim().isNotEmpty) return true;
+    }
+    if (_birthDate != null) return true;
+    if (_idCardFront != null || _idCardBack != null) return true;
+    if (_businessLat != null || _businessLng != null) return true;
+    // The governorate and city start filled, so they are not evidence of work.
+    return _accountType != 'customer';
+  }
+
   @override
   Widget build(BuildContext context) {
     final isBusiness = _accountType == 'business';
-    return Scaffold(
+    return UnsavedGuard(
+      hasChanges: () => _started && !_busy,
+      child: Scaffold(
       appBar: AppBar(title: Text(isBusiness ? 'مركز جديد' : 'حساب جديد')),
       body: ListView(
         controller: _scroll,
@@ -686,6 +707,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
             Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: kError)),
           ],
         ],
+      ),
       ),
     );
   }
