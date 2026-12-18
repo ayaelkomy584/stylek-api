@@ -155,11 +155,13 @@ export class FcmService {
           ...(words ? { notification: { title: words.title, body: words.body } } : {}),
           android: {
             priority: 'high',
-            // No channel_id until the app build that creates the channel is the
-            // one installed: naming a channel the app does not have makes Android
-            // drop the notification without a trace. With none named, Android
-            // uses its default channel and the banner still arrives.
-            notification: { sound: 'default' },
+            // The channel the app creates at startup, in the owner's words:
+            // «الحجوزات». Naming a channel the app has not created makes Android
+            // drop the notification with no error at all, so this line and the
+            // app build travel together: 0.2.29 and later create it. Before that
+            // build the channel is deliberately absent and Android's default is
+            // used, because a silent push is worse than one on the wrong channel.
+            notification: { sound: 'default', channelId: ANDROID_CHANNEL_ID },
           },
           apns: {
             headers: { 'apns-priority': '10' },
