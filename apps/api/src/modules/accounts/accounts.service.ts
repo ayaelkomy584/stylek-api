@@ -18,6 +18,7 @@ export const ACCOUNT_DELETE_REASONS = [
   'too_expensive',
   'missing_feature',
   'found_alternative',
+  'nothing_nearby',
   'privacy',
   'other',
 ] as const;

@@ -219,11 +219,19 @@ export class AuthController {
       where: { id: user.id },
       select: { id: true, phone: true, email: true, fullName: true, status: true, locale: true, createdAt: true, avatarUpdatedAt: true },
     });
+    // Whether this account can be deleted right now, and why not if it cannot.
+    // The account screen reads the session here, so it must not have to make a
+    // second call for one boolean: same field, same values as /users/me.
+    const ownedBusinesses = await this.prisma.business.count({ where: { ownerUserId: user.id } });
     return {
       user: profile
         ? {
             ...profile,
             avatarUrl: profile.avatarUpdatedAt ? `/api/users/${profile.id}/avatar` : null,
+            accountDeletion: {
+              allowed: ownedBusinesses === 0,
+              reason: ownedBusinesses === 0 ? null : 'OWNS_BUSINESS',
+            },
           }
         : null,
       roles: req.access.entries.map((e) => ({
