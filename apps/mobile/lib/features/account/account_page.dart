@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/l10n/ar.dart';
+import '../../core/l10n/bidi.dart';
 import '../../core/storage/token_store.dart';
 import '../../core/theme/app_theme.dart';
 import '../../shared/delete_reason_sheet.dart';
@@ -306,7 +307,9 @@ class _AccountPageState extends ConsumerState<AccountPage> {
               leading: const Icon(Icons.person),
               title: const Text('بيانات الحساب'),
               subtitle: Text(
-                (user?['email'] as String?) ?? (user?['phone'] as String?) ?? '',
+                // A phone number in an Arabic sentence has to be told which way
+                // it reads, or its plus lands at the wrong end.
+                ltr((user?['email'] as String?) ?? (user?['phone'] as String?) ?? ''),
               ),
             )
           else

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/l10n/bidi.dart';
 import '../../core/api/api_error.dart';
 import '../../core/l10n/ar.dart';
 import '../../core/phone.dart';
@@ -194,7 +195,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           ),
           if (_devCode != null) ...[
             const SizedBox(height: 8),
-            Text('${Ar.devCode}: $_devCode', textAlign: TextAlign.center),
+            Text(ltr('${Ar.devCode}: $_devCode'), textAlign: TextAlign.center),
           ],
           if (_notice != null) ...[
             const SizedBox(height: 14),

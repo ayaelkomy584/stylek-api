@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/l10n/bidi.dart';
 import '../../core/api/api_error.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -339,7 +340,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
     return Card(
       child: ListTile(
         title: Text('${row['nameAr'] ?? ''}'),
-        subtitle: Text('$price · $minutes',
+        subtitle: Text(ltr('$price · $minutes'),
             style: TextStyle(fontSize: 12, color: kMuted)),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,

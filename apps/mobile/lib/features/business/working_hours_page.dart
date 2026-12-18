@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/l10n/bidi.dart';
 import '../../core/api/api_error.dart';
 import '../../shared/warming_view.dart';
 import '../../core/theme/app_theme.dart';
@@ -98,7 +99,7 @@ class _WorkingHoursPageState extends ConsumerState<WorkingHoursPage> {
                       title: Text(_days[day]),
                       subtitle: _closed.contains(day)
                           ? const Text('مقفول')
-                          : Text('${_format(_opens[day] ?? const TimeOfDay(hour: 10, minute: 0))} - ${_format(_closes[day] ?? const TimeOfDay(hour: 23, minute: 0))}'),
+                          : Text(ltr('${_format(_opens[day] ?? const TimeOfDay(hour: 10, minute: 0))} - ${_format(_closes[day] ?? const TimeOfDay(hour: 23, minute: 0))}')),
                       trailing: Switch(
                         value: !_closed.contains(day),
                         onChanged: (open) => setState(() {

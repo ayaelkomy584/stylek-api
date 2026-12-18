@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/l10n/bidi.dart';
 import '../../core/phone.dart';
 import 'package:flutter/services.dart';
 import '../../core/l10n/ar.dart';
@@ -643,7 +644,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
           ),
           if (_devCode != null) ...[
             const SizedBox(height: 8),
-            Text('${Ar.devCode}: $_devCode', textAlign: TextAlign.center),
+            Text(ltr('${Ar.devCode}: $_devCode'), textAlign: TextAlign.center),
           ],
           _field(_code, 'كود التحقق', keyboard: TextInputType.number, ltr: true),
           if (_resendAvailable)

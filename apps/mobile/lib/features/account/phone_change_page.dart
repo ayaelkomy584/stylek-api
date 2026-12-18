@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/l10n/bidi.dart';
 import '../../core/l10n/ar.dart';
 import '../../core/phone.dart';
 import 'package:flutter/services.dart';
@@ -90,7 +91,7 @@ class _PhoneChangePageState extends ConsumerState<PhoneChangePage> {
           FilledButton(onPressed: _busy ? null : _request, child: const Text(Ar.sendCode)),
           if (_devCode != null) ...[
             const SizedBox(height: 8),
-            Text('${Ar.devCode}: $_devCode', textAlign: TextAlign.center),
+            Text(ltr('${Ar.devCode}: $_devCode'), textAlign: TextAlign.center),
           ],
           const SizedBox(height: 16),
           TextField(

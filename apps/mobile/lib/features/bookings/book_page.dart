@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/l10n/bidi.dart';
 import 'deposit_sheet.dart';
 import '../../shared/dates.dart';
 import '../../shared/money.dart';
@@ -180,7 +181,7 @@ class _BookPageState extends ConsumerState<BookPage> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('${widget.serviceName} - $_dateLabel'),
+            Text('${widget.serviceName} - ${ltr(_dateLabel)}'),
             Text('الساعة $time'),
             if (widget.depositNote != null) ...[
               const SizedBox(height: 8),
