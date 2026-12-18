@@ -23,6 +23,9 @@ class _BusinessHomePageState extends ConsumerState<BusinessHomePage> {
   /// The centre's own status, from the server. A centre waiting for review gets
   /// that sentence at the top instead of a dashboard that looks ready to work.
   String _status = '';
+  /// The invite programme's switch, from the server. Off means the row is not
+  /// built at all: no disabled screen, no coming-soon line.
+  bool _inviteOn = false;
   Map<String, dynamic>? _subscription;
   bool _lapsed = false;
   /// What this account may actually do, straight from the server. A card that
@@ -59,6 +62,12 @@ class _BusinessHomePageState extends ConsumerState<BusinessHomePage> {
       }
       if (businessIds.isEmpty) return;
       final businessId = _chosenBusinessId ?? businessIds.first;
+      try {
+        final invite = await api.centreInvite();
+        if (mounted) setState(() => _inviteOn = invite['programmeEnabled'] == true);
+      } catch (_) {
+        // Left off: the row simply does not appear.
+      }
       // The names come from each record; the roles carry ids only.
       final centres = <Map<String, String>>[];
       for (final id in businessIds) {
@@ -256,6 +265,14 @@ class _BusinessHomePageState extends ConsumerState<BusinessHomePage> {
             ),
           // The reminder, or the standing bar once the subscription lapses.
           // His bookings stay readable underneath either way.
+          if (_inviteOn)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.card_giftcard, color: kGold),
+              title: const Text('كود الدعوة'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => context.push('/business/invite'),
+            ),
           const SubscriptionNotice(),
           if (_subscription != null && !_lapsed && !reminderIsShowing(_subscription)) ...[
             Container(

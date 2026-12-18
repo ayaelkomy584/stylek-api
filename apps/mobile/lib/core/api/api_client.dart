@@ -318,6 +318,7 @@ class ApiClient {
     required String gender,
     required String dateOfBirth,
     String? inviteCode,
+    String? centreInviteCode,
   }) async {
     final res = await _dio.post<Map<String, dynamic>>('/auth/register/verify', data: {
       'phone': phone,
@@ -327,6 +328,7 @@ class ApiClient {
       'gender': gender,
       'dateOfBirth': dateOfBirth,
       if (inviteCode != null && inviteCode.isNotEmpty) 'inviteCode': inviteCode,
+      if (centreInviteCode != null && centreInviteCode.isNotEmpty) 'centreInviteCode': centreInviteCode,
     });
     final access = res.data?['accessToken'] as String?;
     final refresh = res.data?['refreshToken'] as String?;
@@ -478,6 +480,14 @@ class ApiClient {
 
   Future<void> removeAvatar() async {
     await _dio.delete<void>('/users/me/avatar');
+  }
+
+  /// The centre's own invite code and how far it has got. The programme is
+  /// switched off at the server until the owner turns it on, and this answers
+  /// programmeEnabled false until then.
+  Future<Map<String, dynamic>> centreInvite() async {
+    final res = await _dio.get<Map<String, dynamic>>('/businesses/me/invite');
+    return res.data ?? <String, dynamic>{};
   }
 
   /// Puts a finished centre into the review queue. Called once, after the

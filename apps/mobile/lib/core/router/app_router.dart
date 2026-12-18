@@ -16,6 +16,7 @@ import '../../features/business/branches_page.dart';
 import '../../features/business/branch_setup_page.dart';
 import '../../features/business/services_page.dart';
 import '../../features/business/business_home_page.dart';
+import '../../features/business/invite_page.dart';
 import '../../features/business/staff_page.dart';
 import '../../features/business/working_hours_page.dart';
 import '../../features/discover/discover_page.dart';
@@ -51,6 +52,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/account/phone', builder: (context, state) => const PhoneChangePage()),
       GoRoute(path: '/account/business', builder: (context, state) => const BusinessAccountPage()),
       GoRoute(path: '/business', builder: (context, state) => const BusinessHomePage()),
+      GoRoute(path: '/business/invite', builder: (context, state) => const InvitePage()),
       GoRoute(path: '/plans', builder: (context, state) => const PlansPage()),
       GoRoute(path: '/subscription', builder: (context, state) => const SubscriptionPage()),
       GoRoute(

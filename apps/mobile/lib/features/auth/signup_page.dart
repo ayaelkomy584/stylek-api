@@ -53,6 +53,10 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   final _phone = TextEditingController();
   final _code = TextEditingController();
   final _invite = TextEditingController();
+
+  /// Set when the server refuses the invite code. It is a field problem, not a
+  /// dead end: the person keeps the code they were sent and fixes it here.
+  String? _inviteError;
   DateTime? _birthDate;
 
   /// A centre works in more than one category: hair and makeup together is a
@@ -318,9 +322,10 @@ class _SignupPageState extends ConsumerState<SignupPage> {
             lastName: lastName,
             gender: _gender,
             dateOfBirth: birth,
-            // Sent for a customer only, and never for a centre: an empty string
-            // is the same as no code to the API, and a centre has no inviter.
-            inviteCode: _accountType == 'business' ? null : _invite.text.trim(),
+            // The centre's code travels as centreInviteCode, and only for a
+            // customer: a centre has no inviter, and the platform's own
+            // inviteCode is a different field that this screen does not use.
+            centreInviteCode: _accountType == 'business' ? null : _invite.text.trim(),
           );
       if (_accountType == 'business') {
         final created = await _createBusiness();
@@ -334,6 +339,17 @@ class _SignupPageState extends ConsumerState<SignupPage> {
       }
       if (mounted) context.go('/');
     } on DioException catch (e) {
+      final failure = e.error is ApiError ? e.error as ApiError : null;
+      if (failure?.code == 'INVITE_CODE_UNKNOWN') {
+        // The code is the problem, not the form: everything typed stays, the
+        // refusal sits under the field, and the person can fix the code.
+        setState(() {
+          _inviteError = 'الكود مش معروف. راجع الكود اللي اتبعتلك.';
+          _busy = false;
+        });
+        _revealProblem();
+        return;
+      }
       setState(() => _error = _message(e, _accountType == 'business' ? 'تعذر إنشاء المركز' : 'تعذر إنشاء الحساب'));
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -520,13 +536,14 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   }
 
   Widget _field(TextEditingController controller, String label,
-      {TextInputType? keyboard, bool ltr = false, bool optional = false, int lines = 1, bool phone = false}) {
+      {TextInputType? keyboard, bool ltr = false, bool optional = false, int lines = 1, bool phone = false, void Function()? onChanged}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _label(label, optional: optional),
         TextField(
           controller: controller,
+          onChanged: onChanged == null ? null : (_) => onChanged(),
           keyboardType: phone ? TextInputType.number : keyboard,
           maxLines: lines,
           inputFormatters: phone
@@ -659,7 +676,16 @@ class _SignupPageState extends ConsumerState<SignupPage> {
             ),
           // The invite code belongs to a customer: it is the centre that does
           // the inviting, so a centre being created is never asked for one.
-          if (!isBusiness) _field(_invite, 'كود الدعوة', optional: true, ltr: true),
+          if (!isBusiness) ...[
+            _field(_invite, 'كود الدعوة', optional: true, ltr: true, onChanged: () {
+              if (_inviteError != null) setState(() => _inviteError = null);
+            }),
+            if (_inviteError != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2, bottom: 6),
+                child: Text(_inviteError!, style: TextStyle(fontSize: 12, color: kError)),
+              ),
+          ],
           if (isBusiness) ...[
             const Divider(height: 34),
             CategoryPicker(
