@@ -5,6 +5,7 @@ import { AccessService } from '../rbac/access.service';
 import { AuditService } from '../audit/audit.service';
 import type { Access } from '../../common/types/access.types';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
+import { assertBothCardSides } from './id-card-rule';
 
 type SocialsInput = { facebook?: string | null; instagram?: string | null; tiktok?: string | null; whatsapp?: string | null };
 
@@ -419,6 +420,7 @@ export class BusinessesService {
     const before = await this.prisma.business.findUnique({ where: { id } });
     if (!before) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Unknown business' });
     this.access.assertBusiness(access, id);
+    assertBothCardSides(before);
     return this.prisma.$transaction(async (tx) => {
       const after = await tx.business.update({
         where: { id },
@@ -441,6 +443,9 @@ export class BusinessesService {
     this.access.assertPlatform(access);
     const before = await this.prisma.business.findUnique({ where: { id } });
     if (!before) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Unknown business' });
+    // A centre cannot be approved with half a card: the platform would be signing
+    // off on an identity it has only half seen.
+    if (dto.decision === 'approved') assertBothCardSides(before);
     // The only review step the platform has must not be able to approve itself.
     if (before.ownerUserId === actorId) {
       throw new ForbiddenException({
