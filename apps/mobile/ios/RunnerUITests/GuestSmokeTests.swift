@@ -1,0 +1,154 @@
+import XCTest
+
+/// The guest walk on a simulator, against production.
+///
+/// This is a runtime test, not a screenshot script. Every screen is asserted
+/// before it is photographed, so a screen that fails to load fails the test
+/// rather than producing a pretty picture of the wrong thing. The pictures are
+/// the by-product: written as attachments and as files under the runner's
+/// Documents folder, where the workflow collects them.
+///
+/// It only walks what a guest can do. Signing in needs a code sent to a phone,
+/// which is not something a test can do honestly, and that walk happens on a
+/// real phone once the app is on TestFlight.
+final class GuestSmokeTests: XCTestCase {
+    private let bundleId = "com.stylek.app"
+    private var shots: URL!
+
+    override func setUpWithError() throws {
+        // One failure is enough: the screen that broke is the finding, and a
+        // later failure in the same run only muddies which one it was.
+        continueAfterFailure = false
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        shots = docs.appendingPathComponent("uitest-shots", isDirectory: true)
+        try? FileManager.default.createDirectory(at: shots, withIntermediateDirectories: true)
+    }
+
+    // MARK: - helpers
+
+    /// One element by its exact accessibility label, whatever kind it is.
+    /// Flutter exposes the Arabic copy as the label, so the label is the test.
+    private func el(_ app: XCUIApplication, _ label: String) -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@", label))
+            .firstMatch
+    }
+
+    private func shot(_ name: String) {
+        let image = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: image)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let data = image.pngRepresentation as Data? {
+            try? data.write(to: shots.appendingPathComponent("shot-\(name).png"))
+        }
+    }
+
+    /// A permission alert belongs to SpringBoard, not to the app, and it would
+    /// sit on top of every later tap.
+    private func dismissSystemAlert(_ app: XCUIApplication) {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        guard springboard.alerts.count > 0 else { return }
+        for label in ["Allow While Using App", "Allow Once", "Allow", "OK",
+                      "السماح", "اسمح", "Don't Allow"] {
+            let button = springboard.alerts.buttons[label]
+            if button.exists {
+                button.tap()
+                return
+            }
+        }
+        app.tap()
+    }
+
+    // MARK: - the walk
+
+    func testGuestWalk() throws {
+        let app = XCUIApplication(bundleIdentifier: bundleId)
+        app.launch()
+
+        // 1. First open: the announcement sheet, which is what a fresh install
+        //    shows because there is no session yet.
+        let sheetTitle = el(app, "اشترك في ستايلك")
+        XCTAssertTrue(sheetTitle.waitForExistence(timeout: 90),
+                      "the first-open sheet never appeared")
+        shot("01-first-open-plans")
+
+        let browse = el(app, "اتفرج الأول")
+        XCTAssertTrue(browse.waitForExistence(timeout: 20),
+                      "the sheet has no browse-first button")
+        browse.tap()
+        dismissSystemAlert(app)
+
+        // 2. Home, behind the sheet. The tab bar is the proof the shell loaded.
+        let homeTab = el(app, "الرئيسية")
+        XCTAssertTrue(homeTab.waitForExistence(timeout: 60),
+                      "the home did not load after the sheet was dismissed")
+        XCTAssertFalse(sheetTitle.waitForExistence(timeout: 2),
+                       "the sheet is still up after tapping browse-first")
+        shot("02-home")
+
+        // 3. Bookings, empty for a guest.
+        let bookingsTab = el(app, "حجوزاتي")
+        XCTAssertTrue(bookingsTab.waitForExistence(timeout: 10),
+                      "the bookings tab is missing from the bar")
+        bookingsTab.tap()
+        XCTAssertTrue(el(app, "لسه مفيش حجوزات").waitForExistence(timeout: 40),
+                      "the bookings screen did not load its empty state")
+        shot("03-bookings")
+
+        // 4. Favourites, also empty.
+        let favoritesTab = el(app, "المفضلة")
+        XCTAssertTrue(favoritesTab.waitForExistence(timeout: 10),
+                      "the favourites tab is missing from the bar")
+        favoritesTab.tap()
+        XCTAssertTrue(el(app, "لسه مضفتش أي مركز للمفضلة").waitForExistence(timeout: 40),
+                      "the favourites screen did not load its empty state")
+        shot("04-favorites")
+
+        // 5. Account, as a guest: the profile block says it appears after
+        //    signing in, which is the honest guest state.
+        let accountTab = el(app, "حسابي")
+        XCTAssertTrue(accountTab.waitForExistence(timeout: 10),
+                      "the account tab is missing from the bar")
+        accountTab.tap()
+        XCTAssertTrue(el(app, "بيانات الحساب").waitForExistence(timeout: 40),
+                      "the account screen did not load")
+        shot("05-account")
+
+        // 6. Discover, reached the way a person reaches it: the search row on
+        //    the home.
+        homeTab.tap()
+        XCTAssertTrue(homeTab.waitForExistence(timeout: 20), "the home did not come back")
+        let searchRow = el(app, "ابحث عن مركز أو خدمة")
+        XCTAssertTrue(searchRow.waitForExistence(timeout: 40),
+                      "the search row is missing on the home")
+        searchRow.tap()
+        let sortLabel = el(app, "ترتيب:")
+        XCTAssertTrue(sortLabel.waitForExistence(timeout: 60),
+                      "the discover screen did not load")
+        shot("06-discover")
+
+        // 7. A centre page, if production has one to open. There is no public
+        //    centre today, so the empty result is the screen, and the test says
+        //    so instead of failing on something the product does not have yet.
+        let count = app.staticTexts
+            .matching(NSPredicate(format: "label ENDSWITH %@", "نتيجة"))
+            .firstMatch
+        var opened = false
+        if count.waitForExistence(timeout: 20), !count.label.hasPrefix("0") {
+            let card = app.cells.firstMatch
+            if card.waitForExistence(timeout: 10) {
+                card.tap()
+                opened = true
+            }
+        }
+        if opened {
+            XCTAssertFalse(sortLabel.waitForExistence(timeout: 5),
+                           "tapping a centre left the discover screen up")
+            shot("07-centre")
+        } else {
+            shot("07-discover-no-centres")
+        }
+    }
+}

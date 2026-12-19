@@ -6,10 +6,10 @@ name: ios-screens
 # way to put the real app on a real iOS build of the code and photograph it. The
 # app talks to production, so the pictures show real payloads rather than fixtures.
 #
-# Navigation without a UI-automation harness: the app registers its own scheme
-# (stylek://) and the router maps it, so each screen is reached by opening a URL
-# rather than tapping. Screens that need a tap or a signed-in session are captured
-# as they open, and anything that breaks is photographed as it broke.
+# The walk is a UI test, not a list of URLs: it taps the screen the way a person
+# does, asserts the screen it expected is actually there, and photographs it.
+# Only the guest flow is covered, because signing in needs a code sent to a
+# phone and that walk belongs on a real device.
 
 on:
   workflow_dispatch:
@@ -56,23 +56,6 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl list devices | grep "$UDID"
 
-      # idb is the tap layer: it reads the accessibility tree and taps a real
-      # coordinate, which is the difference between photographing a screen and
-      # photographing whatever happened to be on top of it.
-      - name: idb
-        run: |
-          # Homebrew refuses a third-party tap until it is trusted, which is what
-          # stopped the first attempt.
-          brew tap facebook/fb
-          brew trust facebook/fb
-          brew install facebook/fb/idb-companion
-          python3 -m pip install --quiet --break-system-packages fb-idb \
-            || python3 -m pip install --quiet --user --break-system-packages fb-idb
-          echo "$HOME/Library/Python/$(python3 -c 'import sys;print("%d.%d" % sys.version_info[:2])')/bin" >> "$GITHUB_PATH"
-          which idb || true
-          idb --version || true
-          idb_companion --version || true
-
       - name: Install and launch
         env:
           UDID: ${{ steps.sim.outputs.udid }}
@@ -93,24 +76,64 @@ jobs:
           sleep 4
           xcrun simctl io "$UDID" screenshot shots/00-icon.png
           xcrun simctl launch "$UDID" com.stylek.app
-          sleep 12
+          sleep 10
 
-      - name: Screens
+      # idb was the first attempt at touching the screen and it is past Xcode 26:
+      # it reads the accessibility tree correctly and its taps do nothing. The
+      # test target below is Apple's own driver, it asserts as well as taps, and
+      # it keeps working. It is added to the generated project here rather than
+      # committed, so the app's own project file stays theirs.
+      - name: Add the UI test target
+        run: ruby "$GITHUB_WORKSPACE/.github/scripts/add_uitest_target.rb" ios/Runner.xcodeproj
+
+      - name: Guest smoke test
+        id: smoke
+        continue-on-error: true
         env:
           UDID: ${{ steps.sim.outputs.udid }}
         run: |
+          set -o pipefail
           mkdir -p shots
-          python3 "$GITHUB_WORKSPACE/.github/scripts/sim_drive.py" "$UDID" shots
+          xcodebuild test \
+            -project ios/Runner.xcodeproj \
+            -scheme RunnerUITests \
+            -destination "id=$UDID" \
+            -derivedDataPath build/uitest \
+            -resultBundlePath shots/guest.xcresult \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee uitest.log | tail -80
+
+      - name: Collect the screenshots
+        if: always()
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set +e
+          # The test writes its pictures into the runner app's Documents, which
+          # survives the test; the result bundle keeps a second copy.
+          find "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Containers/Data/Application" \
+            -name 'shot-*.png' -newermt '-30 minutes' -exec cp {} shots/ \; 2>/dev/null
+          xcrun xcresulttool export attachments \
+            --path shots/guest.xcresult --output-path shots/attachments 2>/dev/null \
+            || xcrun xcresulttool export --type directory --path shots/guest.xcresult --output-path shots/attachments 2>/dev/null
+          ls -la shots
+          if [ -f uitest.log ]; then
+            grep -E "Test Case|error:|failed|XCTAssert" uitest.log | tail -40 || true
+          fi
 
       - name: What was captured
+        if: always()
         run: |
           for f in shots/*.png; do
+            [ -e "$f" ] || continue
             echo "$f $(/usr/bin/sips -g pixelWidth -g pixelHeight "$f" | tail -2 | tr '\n' ' ')"
           done
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: ios-screens
-          path: apps/mobile/shots
+          path: |
+            apps/mobile/shots
+            apps/mobile/uitest.log
           retention-days: 7
-          if-no-files-found: error
+          if-no-files-found: warn
