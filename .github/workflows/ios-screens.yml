@@ -56,6 +56,16 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl list devices | grep "$UDID"
 
+      # idb is the tap layer: it reads the accessibility tree and taps a real
+      # coordinate, which is the difference between photographing a screen and
+      # photographing whatever happened to be on top of it.
+      - name: idb
+        run: |
+          brew tap facebook/fb || true
+          brew install idb-companion
+          python3 -m pip install --quiet fb-idb
+          idb --version || true
+
       - name: Install and launch
         env:
           UDID: ${{ steps.sim.outputs.udid }}
@@ -65,29 +75,12 @@ jobs:
           xcrun simctl install "$UDID" "$APP"
           xcrun simctl launch "$UDID" com.stylek.app || true
 
-      # Each URL is a screen. The wait is generous on purpose: the first launch
-      # has to reach the API over the network before anything is drawn.
       - name: Screens
         env:
           UDID: ${{ steps.sim.outputs.udid }}
-          BRANCH: 8781b578-61f5-45af-bea2-2e1b03a225f2
         run: |
-          set -x
           mkdir -p shots
-          sleep 12
-          xcrun simctl io "$UDID" screenshot shots/01-home.png
-          # Opening a URL at a running app makes iOS ask "Open in STYLEK?" and that
-          # dialog needs a tap we do not have. Terminating first makes the URL the
-          # launch reason instead, which the app's router takes directly.
-          for target in "02-login:/login" "03-plans:/plans" "04-branch:/branch/$BRANCH" "05-signup:/signup" "06-business:/business"; do
-            name="${target%%:*}"; path="${target#*:}"
-            xcrun simctl terminate "$UDID" com.stylek.app || true
-            sleep 2
-            xcrun simctl openurl "$UDID" "stylek://$path" || true
-            sleep 8
-            xcrun simctl io "$UDID" screenshot "shots/$name.png"
-          done
-          ls -la shots
+          python3 "$GITHUB_WORKSPACE/.github/scripts/sim_drive.py" "$UDID" shots
 
       - name: What was captured
         run: |
