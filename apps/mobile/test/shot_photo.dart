@@ -29,14 +29,14 @@ class _FakeApi extends ApiClient {
 
   final String? avatarUrl;
 
+  /// The deletion rule rides on the session response, so the fake answers it
+  /// here rather than through a method of its own.
   @override
   Future<Map<String, dynamic>> me() async => {
         'user': {'fullName': 'محمد علي', 'phone': '+201024232045', 'avatarUrl': avatarUrl},
         'roles': <dynamic>[],
+        'accountDeletion': {'allowed': true, 'reason': null},
       };
-
-  @override
-  Future<Map<String, dynamic>> accountDeletion() async => {'allowed': true, 'reason': null};
 }
 
 Future<void> _loadFonts() async {
