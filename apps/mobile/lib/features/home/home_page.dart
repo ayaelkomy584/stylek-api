@@ -293,7 +293,7 @@ class _HomePageState extends ConsumerState<HomePage>
           if (_ads.isNotEmpty) _hero(_ads.first as Map<String, dynamic>),
           _categoriesRow(),
           if (_section('topRated').isNotEmpty)
-            _storeSection('أفضل المراكز تقييمًا', _section('topRated')),
+            _storeSection(Ar.bestRated, _section('topRated')),
           _nearbySection(),
           _adsOffersSection(_section('offers')),
           if (_section('availableNow').isNotEmpty)
