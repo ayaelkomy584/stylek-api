@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_client.dart';
+import '../../shared/unsaved_guard.dart';
 import '../../shared/map_picker.dart';
 import '../../shared/working_hours_editor.dart';
 import '../../core/theme/app_theme.dart';
@@ -176,8 +177,16 @@ class _BranchSetupPageState extends ConsumerState<BranchSetupPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.editing ? 'تعديل الفرع' : 'إضافة فرع')),
+    return UnsavedGuard(
+      // Only what the person typed counts: the governorate and city start
+      // filled, and an untouched form leaves without a question.
+      hasChanges: () =>
+          _name.text.trim().isNotEmpty ||
+          _phone.text.trim().isNotEmpty ||
+          _address.text.trim().isNotEmpty ||
+          _area.text.trim().isNotEmpty,
+      child: Scaffold(
+        appBar: AppBar(title: Text(widget.editing ? 'تعديل الفرع' : 'إضافة فرع')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
         children: [
@@ -260,7 +269,7 @@ class _BranchSetupPageState extends ConsumerState<BranchSetupPage> {
           ],
         ],
       ),
+      ),
     );
   }
-
 }

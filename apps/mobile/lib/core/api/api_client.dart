@@ -23,6 +23,11 @@ const String kApiBaseUrl = kApiBaseDefined == ''
     ? (kReleaseBuild ? kLiveApiBase : kEmulatorApiBase)
     : kApiBaseDefined;
 
+/// The platform panel lives on the web, not in the app: it has its own session
+/// and its own screens, and the app only opens a browser at it. Kept here beside
+/// the API base so a move is one line.
+const String kAdminPanelUrl = 'https://stylek-admin.onrender.com';
+
 /// Off unless a build turns it on. See [_ipv4Fallback].
 const bool kIpv4Fallback = bool.fromEnvironment('STYLEK_IPV4_FALLBACK');
 
@@ -313,6 +318,7 @@ class ApiClient {
     required String gender,
     required String dateOfBirth,
     String? inviteCode,
+    String? centreInviteCode,
   }) async {
     final res = await _dio.post<Map<String, dynamic>>('/auth/register/verify', data: {
       'phone': phone,
@@ -322,6 +328,7 @@ class ApiClient {
       'gender': gender,
       'dateOfBirth': dateOfBirth,
       if (inviteCode != null && inviteCode.isNotEmpty) 'inviteCode': inviteCode,
+      if (centreInviteCode != null && centreInviteCode.isNotEmpty) 'centreInviteCode': centreInviteCode,
     });
     final access = res.data?['accessToken'] as String?;
     final refresh = res.data?['refreshToken'] as String?;
@@ -447,6 +454,47 @@ class ApiClient {
       if (socials != null) 'socials': socials,
       if (categoryCodes != null && categoryCodes.isNotEmpty) 'categoryCodes': categoryCodes,
     });
+  }
+
+  /// The profile photo: raw image body, 2 MB at most, and the server stores it
+  /// as a 512x512 WebP. Removing it is its own call, so a photo can always be
+  /// taken back.
+  Future<void> uploadAvatar(List<int> bytes, String mimeType) async {
+    await _dio.post<void>(
+      '/users/me/avatar',
+      data: bytes,
+      options: Options(headers: {'content-type': mimeType}),
+    );
+  }
+
+  /// Deletes the account. The server wants the account's own number typed back
+  /// as confirmation; the screen has already asked twice by the time this runs.
+  /// A reason is optional and must be one of the codes the server accepts.
+  Future<void> deleteAccount(String confirmPhone, {String? reason, String? reasonNote}) async {
+    await _dio.delete<void>('/users/me', data: {
+      'confirmPhone': confirmPhone,
+      if (reason != null && reason.isNotEmpty) 'reason': reason,
+      if (reasonNote != null && reasonNote.isNotEmpty) 'reasonNote': reasonNote,
+    });
+  }
+
+  Future<void> removeAvatar() async {
+    await _dio.delete<void>('/users/me/avatar');
+  }
+
+  /// The centre's own invite code and how far it has got. The programme is
+  /// switched off at the server until the owner turns it on, and this answers
+  /// programmeEnabled false until then.
+  Future<Map<String, dynamic>> centreInvite() async {
+    final res = await _dio.get<Map<String, dynamic>>('/businesses/me/invite');
+    return res.data ?? <String, dynamic>{};
+  }
+
+  /// Puts a finished centre into the review queue. Called once, after the
+  /// business exists and both card sides are on file: submitting earlier would
+  /// queue a centre the server will refuse to approve.
+  Future<void> submitBusiness(String businessId) async {
+    await _dio.post<void>('/businesses/$businessId/submit');
   }
 
   /// One side of the ID card: `front` by default, `back` for the second photo.

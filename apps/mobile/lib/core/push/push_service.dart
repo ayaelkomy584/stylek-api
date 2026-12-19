@@ -10,18 +10,26 @@ import 'push_config.dart';
 /// reads in the notification is written by the server; the app only decides
 /// what to refresh and where a tap goes.
 class PushMessage {
-  const PushMessage({required this.type, this.bookingId});
+  const PushMessage({required this.type, this.bookingId, this.title, this.body});
 
   final String type;
   final String? bookingId;
 
-  static PushMessage? fromData(Map<String, dynamic> data) {
+  /// What the notification itself would have said. A message that arrives while
+  /// the app is open never becomes a notification, so the app has to draw the
+  /// same words itself or the person sees nothing at all.
+  final String? title;
+  final String? body;
+
+  static PushMessage? fromData(Map<String, dynamic> data, {String? title, String? body}) {
     final type = '${data['type'] ?? ''}'.trim();
     if (type.isEmpty) return null;
     final booking = data['bookingId'];
     return PushMessage(
       type: type,
       bookingId: booking == null ? null : '$booking',
+      title: title,
+      body: body,
     );
   }
 
@@ -54,10 +62,33 @@ class PushService {
   /// fresher data the moment one lands.
   Stream<PushMessage> get messages => _messages.stream;
 
+  /// Feeds a message to the same stream the phone feeds, so the banner can be
+  /// rendered and looked at without a device and without a real push.
+  @visibleForTesting
+  void debugEmit(PushMessage message) => _messages.add(message);
+
   /// Set once at start. Kept as callbacks so this file knows nothing about the
   /// API client or the router.
   Future<void> Function(String token, String platform)? onRegister;
   Future<void> Function(String token)? onUnregister;
+
+  /// Where a tap wanted to go while nobody was signed in. It is kept until the
+  /// sign-in finishes, so the person lands on the screen the notification was
+  /// about instead of on the home screen, having lost the reason they tapped.
+  String? _pendingRoute;
+
+  /// Takes the pending route, if any, and clears it: it is used once.
+  String? takePendingRoute() {
+    final route = _pendingRoute;
+    _pendingRoute = null;
+    return route;
+  }
+
+  void holdRoute(String route) => _pendingRoute = route;
+
+  /// True only when this phone's token reached the API. A granted permission
+  /// with no registration is still a phone that will never be notified.
+  bool get isRegistered => _registered != null;
   void Function(String route)? onOpen;
 
   bool _started = false;
@@ -72,10 +103,6 @@ class PushService {
       FirebaseMessaging.onBackgroundMessage(_onBackgroundMessage);
       final messaging = FirebaseMessaging.instance;
 
-      // Android 13 and up ask here, and so does iOS. A refusal is not an error:
-      // the app simply never receives a push.
-      await messaging.requestPermission(alert: true, badge: true, sound: true);
-
       // A push that lands while the app is open is handled by the app, not
       // drawn on top of it, so the person never reads the same thing twice.
       await messaging.setForegroundNotificationPresentationOptions(
@@ -84,26 +111,61 @@ class PushService {
         sound: false,
       );
 
-      _token = await messaging.getToken();
-      await _sendToApi();
-
       messaging.onTokenRefresh.listen((fresh) {
         _token = fresh;
         _sendToApi();
       });
 
       FirebaseMessaging.onMessage.listen((message) {
-        final parsed = PushMessage.fromData(message.data);
+        final parsed = PushMessage.fromData(
+          message.data,
+          title: message.notification?.title,
+          body: message.notification?.body,
+        );
         if (parsed != null) _messages.add(parsed);
       });
 
       FirebaseMessaging.onMessageOpenedApp.listen(_open);
       final initial = await messaging.getInitialMessage();
       if (initial != null) _open(initial);
+
+      // The phone is never asked from here. The screen that explains why is
+      // PushPrompt, and it calls permissionGranted() when the answer is yes.
+      // Without a yes there is no token and nothing is registered, so a refusal
+      // can never leave the app believing this phone receives pushes.
+      if (!await allowed()) return;
+      _token = await messaging.getToken();
+      await _sendToApi();
     } catch (_) {
       // No project behind the config, or the platform refused: push is off and
       // the rest of the app does not notice.
       _started = false;
+    }
+  }
+
+  /// Whether the phone allows notifications right now.
+  Future<bool> allowed() async {
+    if (kIsWeb || !kPushConfigured) return false;
+    try {
+      final settings = await FirebaseMessaging.instance.getNotificationSettings();
+      return settings.authorizationStatus == AuthorizationStatus.authorized ||
+          settings.authorizationStatus == AuthorizationStatus.provisional;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Called by the prompt after the phone says yes: the token can only be
+  /// fetched once permission exists, so this is the moment it goes to the API.
+  Future<void> permissionGranted() async {
+    if (kIsWeb || !kPushConfigured) return;
+    try {
+      if (!_started) await start();
+      if (!await allowed()) return;
+      _token = await FirebaseMessaging.instance.getToken();
+      await _sendToApi();
+    } catch (_) {
+      // Left for the next launch; nothing on a screen changes.
     }
   }
 

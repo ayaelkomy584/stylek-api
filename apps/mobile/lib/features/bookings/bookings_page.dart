@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../../shared/empty_view.dart';
+import '../../core/l10n/bidi.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:dio/dio.dart';
@@ -283,7 +284,7 @@ class _BookingsPageState extends ConsumerState<BookingsPage> {
                                 // The demo badge is not part of the name: it is the
                                 // tag above this line.
                                 '${branch?['nameAr'] ?? ''}'.replaceAll('[بيانات تجريبية]', '').trim(),
-                                if (queue != null) 'رقم الدور: ${queue['ticketNumber']}',
+                                if (queue != null) 'رقم الدور: ${ltr('${queue['ticketNumber']}')}',
                               ].join(' • '),
                               // Two lines: at 390 wide a state and a branch name do
                               // not fit on one, and an ellipsis cut the branch off.

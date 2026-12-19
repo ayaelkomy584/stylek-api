@@ -4,6 +4,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/api/api_client.dart';
+import '../../shared/unsaved_guard.dart';
 import '../../core/api/api_error.dart';
 import '../../core/l10n/categories.dart';
 import '../../core/theme/app_theme.dart';
@@ -27,6 +28,11 @@ class _BusinessAccountPageState extends ConsumerState<BusinessAccountPage> {
   final _instagram = TextEditingController();
   final _tiktok = TextEditingController();
   final _whatsapp = TextEditingController();
+
+  /// What the fields held when the screen loaded. The unsaved-work guard asks
+  /// whether they still match, not whether they are non-empty: everything here
+  /// starts filled.
+  Map<String, String> _initial = const {};
 
   String? _businessId;
   String? _categoriesError;
@@ -121,6 +127,14 @@ class _BusinessAccountPageState extends ConsumerState<BusinessAccountPage> {
         _instagram.text = '${socials['instagram'] ?? ''}';
         _tiktok.text = '${socials['tiktok'] ?? ''}';
         _whatsapp.text = '${socials['whatsapp'] ?? ''}';
+        _initial = {
+          'name': _name.text,
+          'phone': _phone.text,
+          'facebook': _facebook.text,
+          'instagram': _instagram.text,
+          'tiktok': _tiktok.text,
+          'whatsapp': _whatsapp.text,
+        };
         _loading = false;
       });
     } catch (_) {
@@ -399,7 +413,17 @@ class _BusinessAccountPageState extends ConsumerState<BusinessAccountPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return UnsavedGuard(
+      // The fields start filled with what is saved, so the question is only
+      // asked when the text has moved away from what was loaded.
+      hasChanges: () =>
+          _name.text != _initial['name'] ||
+          _phone.text != _initial['phone'] ||
+          _facebook.text != _initial['facebook'] ||
+          _instagram.text != _initial['instagram'] ||
+          _tiktok.text != _initial['tiktok'] ||
+          _whatsapp.text != _initial['whatsapp'],
+      child: Scaffold(
       appBar: AppBar(title: const Text('بيانات المركز')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -530,6 +554,7 @@ class _BusinessAccountPageState extends ConsumerState<BusinessAccountPage> {
                 ),
               ],
             ),
+      ),
     );
   }
 }

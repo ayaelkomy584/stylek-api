@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/subscription/owner_subscription.dart';
+import '../../core/l10n/bidi.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/api_error.dart';
 import '../../shared/dates.dart';
@@ -151,11 +152,11 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
                 crossAxisAlignment: CrossAxisAlignment.baseline,
                 textBaseline: TextBaseline.alphabetic,
                 children: [
-                  Text('${shownPrice.toInt()} جنيه',
+                  Text(ltr('${shownPrice.toInt()} جنيه'),
                       style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: kText)),
                   if (listPrice != null && listPrice > shownPrice) ...[
                     const SizedBox(width: 8),
-                    Text('${listPrice.toInt()} جنيه',
+                    Text(ltr('${listPrice.toInt()} جنيه'),
                         style: TextStyle(
                             fontSize: 13,
                             color: kMutedFaint,

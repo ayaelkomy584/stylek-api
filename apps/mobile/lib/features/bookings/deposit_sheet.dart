@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/l10n/bidi.dart';
 import '../../core/api/api_error.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -119,7 +120,7 @@ class _DepositSheetState extends ConsumerState<DepositSheet> {
                 if (info == null && _error == null) const LinearProgressIndicator(),
                 if (info != null) ...[
                   Text('المطلوب: ${info['amount']} جنيه', style: TextStyle(fontSize: 18, color: kText)),
-                  Text('رقم الحجز: ${info['reference']}'),
+                  Text('رقم الحجز: ${ltr('${info['reference']}')}'),
                   const SizedBox(height: 12),
                   ...channels.map((c) {
                     final ch = c as Map<String, dynamic>;

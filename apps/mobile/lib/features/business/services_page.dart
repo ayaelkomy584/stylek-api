@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
+import '../../shared/unsaved_guard.dart';
+import '../../core/l10n/bidi.dart';
 import '../../core/api/api_error.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -339,7 +341,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
     return Card(
       child: ListTile(
         title: Text('${row['nameAr'] ?? ''}'),
-        subtitle: Text('$price · $minutes',
+        subtitle: Text(ltr('$price · $minutes'),
             style: TextStyle(fontSize: 12, color: kMuted)),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
@@ -515,7 +517,15 @@ class _ServiceSheetState extends ConsumerState<_ServiceSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return UnsavedGuard(
+      // A dialog is dismissed by a back press too, and a half-typed service is
+      // work. Compared against what was there when it opened, so an edit that
+      // was not touched closes without a question.
+      hasChanges: () =>
+          _name.text != '${widget.row?['nameAr'] ?? ''}' ||
+          _price.text != (widget.row?['priceEgp'] == null ? '' : '${widget.row!['priceEgp']}') ||
+          _minutes.text != (widget.row?['durationMinutes'] == null ? '' : '${widget.row!['durationMinutes']}'),
+      child: AlertDialog(
       title: Text(_isNew ? 'إضافة خدمة' : '${widget.row!['nameAr'] ?? ''}'),
       content: SingleChildScrollView(
         child: Column(
@@ -562,6 +572,7 @@ class _ServiceSheetState extends ConsumerState<_ServiceSheet> {
         TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(false), child: const Text('إلغاء')),
         FilledButton(onPressed: _busy ? null : _save, child: const Text('حفظ')),
       ],
+      ),
     );
   }
 }

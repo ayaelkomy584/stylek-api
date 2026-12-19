@@ -1,6 +1,7 @@
 import 'dart:developer' as developer;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/l10n/ar.dart';
 import '../../core/storage/location_flag.dart';
@@ -23,6 +24,9 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
+  /// When the last back press happened on the first tab. Two presses within two
+  /// seconds leave the app; one press only says what the second will do.
+  DateTime? _lastBackAt;
   int _index = 0;
 
   /// حجوزاتي has to reload every time he comes back to it: a booking made a
@@ -115,12 +119,31 @@ class _HomeShellState extends State<HomeShell> {
       NavigationDestination(icon: tabIcon('profile', 3), label: Ar.account),
     ];
 
+    // Back never closes the app on the first press. On any tab but the first
+    // it goes to the first tab; on the first tab it says what a second press
+    // will do and waits two seconds for it. A press that kills the app is also
+    // how a half-filled form is lost.
     return PopScope(
-      canPop: _index == 0,
+      canPop: false,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop && _index != 0) {
+        if (didPop) return;
+        if (_index != 0) {
           setState(() => _index = 0);
+          return;
         }
+        final now = DateTime.now();
+        final last = _lastBackAt;
+        if (last != null && now.difference(last) < const Duration(seconds: 2)) {
+          SystemNavigator.pop();
+          return;
+        }
+        _lastBackAt = now;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(const SnackBar(
+            content: Text('اضغط رجوع تاني للخروج'),
+            duration: Duration(seconds: 2),
+          ));
       },
       child: Scaffold(
         body: IndexedStack(index: _index, children: children),

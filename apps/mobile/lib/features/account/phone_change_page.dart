@@ -3,8 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/l10n/bidi.dart';
 import '../../core/l10n/ar.dart';
+import '../../core/phone.dart';
+import 'package:flutter/services.dart';
 import '../../core/theme/app_theme.dart';
+import '../../shared/unsaved_guard.dart';
 
 class PhoneChangePage extends ConsumerStatefulWidget {
   const PhoneChangePage({super.key});
@@ -21,13 +25,23 @@ class _PhoneChangePageState extends ConsumerState<PhoneChangePage> {
   String? _done;
   bool _busy = false;
 
+  /// The same rule as signup: a screen that changes the number cannot put a
+  /// worse one on the account than the one signup refused.
+  String? _canonicalOrComplain() {
+    final phone = canonicalEgyptPhone(_phone.text);
+    if (phone == null) setState(() => _error = kPhoneWrong);
+    return phone;
+  }
+
   Future<void> _request() async {
+    final phone = _canonicalOrComplain();
+    if (phone == null) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final res = await ref.read(apiClientProvider).requestPhoneChange(_phone.text.trim());
+      final res = await ref.read(apiClientProvider).requestPhoneChange(phone);
       setState(() => _devCode = res['devCode'] as String?);
     } on DioException catch (e) {
       setState(() => _error = e.error is ApiError ? (e.error as ApiError).message : 'تعذر إرسال الرمز');
@@ -37,12 +51,14 @@ class _PhoneChangePageState extends ConsumerState<PhoneChangePage> {
   }
 
   Future<void> _verify() async {
+    final phone = _canonicalOrComplain();
+    if (phone == null) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final res = await ref.read(apiClientProvider).verifyPhoneChange(_phone.text.trim(), _code.text.trim());
+      final res = await ref.read(apiClientProvider).verifyPhoneChange(phone, _code.text.trim());
       setState(() => _done = 'الرقم اتغير إلى ${res['phone']}');
     } on DioException catch (e) {
       setState(() => _error = e.error is ApiError ? (e.error as ApiError).message : 'تعذر تغيير الرقم');
@@ -53,22 +69,29 @@ class _PhoneChangePageState extends ConsumerState<PhoneChangePage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return UnsavedGuard(
+      hasChanges: () => _phone.text.trim().isNotEmpty || _code.text.trim().isNotEmpty,
+      child: Scaffold(
       appBar: AppBar(title: const Text('تغيير رقم الهاتف')),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
           TextField(
             controller: _phone,
-            keyboardType: TextInputType.phone,
+            keyboardType: TextInputType.number,
             textDirection: TextDirection.ltr,
-            decoration: const InputDecoration(labelText: 'الرقم الجديد'),
+            inputFormatters: const [EgyptPhoneInputFormatter()],
+            decoration: const InputDecoration(
+              labelText: 'الرقم الجديد',
+              helperText: '01012345678',
+              helperStyle: TextStyle(fontSize: 11),
+            ),
           ),
           const SizedBox(height: 10),
           FilledButton(onPressed: _busy ? null : _request, child: const Text(Ar.sendCode)),
           if (_devCode != null) ...[
             const SizedBox(height: 8),
-            Text('${Ar.devCode}: $_devCode', textAlign: TextAlign.center),
+            Text(ltr('${Ar.devCode}: $_devCode'), textAlign: TextAlign.center),
           ],
           const SizedBox(height: 16),
           TextField(
@@ -92,6 +115,7 @@ class _PhoneChangePageState extends ConsumerState<PhoneChangePage> {
             Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: kError)),
           ],
         ],
+      ),
       ),
     );
   }

@@ -7,10 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/l10n/bidi.dart';
+import '../../core/phone.dart';
+import 'package:flutter/services.dart';
 import '../../core/l10n/ar.dart';
 import '../../shared/category_picker.dart';
 import '../../shared/dates.dart';
 import '../../shared/map_picker.dart';
+import '../../shared/unsaved_guard.dart';
 import '../../shared/working_hours_editor.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -49,6 +53,10 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   final _phone = TextEditingController();
   final _code = TextEditingController();
   final _invite = TextEditingController();
+
+  /// Set when the server refuses the invite code. It is a field problem, not a
+  /// dead end: the person keeps the code they were sent and fixes it here.
+  String? _inviteError;
   DateTime? _birthDate;
 
   /// A centre works in more than one category: hair and makeup together is a
@@ -80,6 +88,10 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   /// finish, the back is extra.
   XFile? _idCardFront;
   XFile? _idCardBack;
+
+  /// One submit per attempt. If the person retries the uploads, or the screen
+  /// is entered again, a second submit is a no-op rather than an error.
+  bool _submitted = false;
   String? _devCode;
   String? _error;
   String? _note;
@@ -127,17 +139,31 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     super.dispose();
   }
 
-  String get _phoneE164 {
-    final digits = _phone.text.replaceAll(RegExp(r'[^0-9+]'), '');
-    return digits;
+  /// The account's own number, canonical, or null when it cannot be one.
+  String? get _phoneCanonical => canonicalEgyptPhone(_phone.text);
+
+  /// The centre's number: a mobile is canonicalised, a landline is left as the
+  /// person wrote it, and anything that is not a phone at all is null.
+  String? _anyPhone(String raw) {
+    final text = raw.trim();
+    if (text.isEmpty) return null;
+    return canonicalEgyptPhone(text) ?? (looksLikePhone(text) ? text : null);
   }
 
-  String get _businessPhoneE164 {
-    final typed = _businessPhone.text.replaceAll(RegExp(r'[^0-9+]'), '');
-    return typed.isEmpty ? _phoneE164 : typed;
+  /// Every path that talks to the server starts here, so a number that cannot
+  /// become E.164 stops the screen instead of reaching the API.
+  String? _phoneOrComplain() {
+    final phone = _phoneCanonical;
+    if (phone == null) {
+      setState(() => _error = kPhoneWrong);
+      _revealProblem();
+    }
+    return phone;
   }
 
   Future<void> _request() async {
+    final phone = _phoneOrComplain();
+    if (phone == null) return;
     if (_email.text.trim().isEmpty) {
       setState(() => _error = 'الإيميل مطلوب عشان يوصلك كود التحقق.');
       _revealProblem();
@@ -150,7 +176,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     });
     try {
       final res = await ref.read(apiClientProvider).registerRequest(
-            phone: _phoneE164,
+            phone: phone,
             email: _email.text.trim(),
             accountType: _accountType,
           );
@@ -191,10 +217,12 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   /// The same request again for the same phone and email. It never reads the
   /// answer for a code and never prints one: all he learns is whether it went.
   Future<void> _resend() async {
+    final phone = _phoneOrComplain();
+    if (phone == null) return;
     setState(() => _resending = true);
     try {
       await ref.read(apiClientProvider).registerRequest(
-            phone: _phoneE164,
+            phone: phone,
             email: _email.text.trim(),
             accountType: _accountType,
           );
@@ -229,10 +257,11 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   /// leave him signed in with no centre and a form to fill again.
   String? _businessProblem() {
     if (_businessName.text.trim().length < 2) return 'اكتب اسم النشاط.';
-    if (_businessPhoneE164.replaceAll('+', '').length < 7) return 'اكتب رقم النشاط.';
+    final businessPhone = _anyPhone(_businessPhone.text);
+    if (businessPhone == null) return 'اكتب رقم النشاط.';
     if (_branchName.text.trim().length < 2) return 'اكتب اسم الفرع.';
-    final branchPhone = _branchPhone.text.trim().isEmpty ? _businessPhoneE164 : _branchPhone.text.trim();
-    if (branchPhone.replaceAll('+', '').length < 7) return 'اكتب رقم الفرع.';
+    final branchPhone = _branchPhone.text.trim().isEmpty ? businessPhone : _anyPhone(_branchPhone.text);
+    if (branchPhone == null) return 'اكتب رقم الفرع.';
     if (_branchAddress.text.trim().length < 5) return 'اكتب عنوان الفرع.';
     if (_city.text.trim().isEmpty) return 'اكتب المدينة.';
     final badDay = _hours.firstBadDay();
@@ -241,12 +270,28 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   }
 
   Future<void> _verify() async {
+    final phone = _phoneOrComplain();
+    if (phone == null) return;
     if (_birthDate == null) {
       setState(() => _error = 'اختار تاريخ الميلاد.');
       _revealProblem();
       return;
     }
     if (_accountType == 'business') {
+      // Both sides are required to create a centre. This is checked here and
+      // nowhere else: an existing centre that already has only a front is never
+      // blocked from editing its hours or services, because the rule belongs to
+      // creation, not to every later save.
+      if (_idCardFront == null) {
+        setState(() => _error = 'صورة البطاقة - الوش ناقصة.');
+        _revealProblem();
+        return;
+      }
+      if (_idCardBack == null) {
+        setState(() => _error = 'صورة البطاقة - الظهر ناقصة.');
+        _revealProblem();
+        return;
+      }
       final problem = _businessProblem();
       if (problem != null) {
         setState(() => _error = problem);
@@ -271,13 +316,16 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     });
     try {
       await ref.read(apiClientProvider).registerVerify(
-            phone: _phoneE164,
+            phone: phone,
             code: _code.text.trim(),
             firstName: firstName,
             lastName: lastName,
             gender: _gender,
             dateOfBirth: birth,
-            inviteCode: _invite.text.trim(),
+            // The centre's code travels as centreInviteCode, and only for a
+            // customer: a centre has no inviter, and the platform's own
+            // inviteCode is a different field that this screen does not use.
+            centreInviteCode: _accountType == 'business' ? null : _invite.text.trim(),
           );
       if (_accountType == 'business') {
         final created = await _createBusiness();
@@ -291,6 +339,17 @@ class _SignupPageState extends ConsumerState<SignupPage> {
       }
       if (mounted) context.go('/');
     } on DioException catch (e) {
+      final failure = e.error is ApiError ? e.error as ApiError : null;
+      if (failure?.code == 'INVITE_CODE_UNKNOWN') {
+        // The code is the problem, not the form: everything typed stays, the
+        // refusal sits under the field, and the person can fix the code.
+        setState(() {
+          _inviteError = 'الكود مش معروف. راجع الكود اللي اتبعتلك.';
+          _busy = false;
+        });
+        _revealProblem();
+        return;
+      }
       setState(() => _error = _message(e, _accountType == 'business' ? 'تعذر إنشاء المركز' : 'تعذر إنشاء الحساب'));
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -303,8 +362,17 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     final api = ref.read(apiClientProvider);
     final staff = int.tryParse(_staffCount.text.replaceAll(RegExp(r'[^0-9]'), ''));
     final ownerName = _ownerName.text.trim().isEmpty ? _fullName.text.trim() : _ownerName.text.trim();
-    final ownerPhone = _ownerPhone.text.trim().isEmpty ? _phoneE164 : _ownerPhone.text.trim();
-    final branchPhone = _branchPhone.text.trim().isEmpty ? _businessPhoneE164 : _branchPhone.text.trim();
+    final ownerPhone = _ownerPhone.text.trim().isEmpty
+        ? _phoneCanonical
+        : _anyPhone(_ownerPhone.text) ?? _phoneCanonical;
+    final branchPhone = _branchPhone.text.trim().isEmpty
+        ? _anyPhone(_businessPhone.text)
+        : _anyPhone(_branchPhone.text);
+    if (branchPhone == null) {
+      setState(() => _error = kPhoneWrong);
+      _revealProblem();
+      return false;
+    }
     if (_categoryCodes.isEmpty) {
       setState(() => _categoriesError = kCategoriesEmpty);
       _revealProblem();
@@ -312,11 +380,11 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     }
     final business = await api.createBusiness(
       nameAr: _businessName.text.trim(),
-      phone: _businessPhoneE164,
+      phone: _anyPhone(_businessPhone.text) ?? _phoneCanonical ?? '',
       activityType: _categoryCodes.isEmpty ? null : _categoryCodes.first,
       categoryCodes: _categoryCodes.toList(),
       ownerName: ownerName,
-      ownerPhone: ownerPhone,
+      ownerPhone: ownerPhone ?? '',
       staffCount: staff,
       branches: [
         {
@@ -337,6 +405,19 @@ class _SignupPageState extends ConsumerState<SignupPage> {
       final bytes = await _idCardFront!.readAsBytes();
       final mime = _idCardFront!.mimeType ?? _mimeFromName(_idCardFront!.name);
       await api.uploadIdCard(businessId, bytes, mime, side: 'front');
+    }
+    // Both sides are on file before the centre is submitted: the server will
+    // not approve one without them, so queueing it early would create a
+    // decision nobody can make.
+    if (businessId.isNotEmpty && !_submitted && _idCardFront != null && _idCardBack != null) {
+      _submitted = true;
+      try {
+        await api.submitBusiness(businessId);
+      } catch (_) {
+        // The centre stays unfinished and visibly so; nothing is shown here,
+        // because a submit that already went through must not read as a
+        // failure to the person who just finished the form.
+      }
     }
     if (_idCardBack != null && businessId.isNotEmpty) {
       // The back is the extra side: if that one upload fails, the centre still
@@ -455,15 +536,19 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   }
 
   Widget _field(TextEditingController controller, String label,
-      {TextInputType? keyboard, bool ltr = false, bool optional = false, int lines = 1}) {
+      {TextInputType? keyboard, bool ltr = false, bool optional = false, int lines = 1, bool phone = false, void Function()? onChanged}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _label(label, optional: optional),
         TextField(
           controller: controller,
-          keyboardType: keyboard,
+          onChanged: onChanged == null ? null : (_) => onChanged(),
+          keyboardType: phone ? TextInputType.number : keyboard,
           maxLines: lines,
+          inputFormatters: phone
+              ? const [EgyptPhoneInputFormatter()]
+              : null,
           textDirection: ltr ? TextDirection.ltr : null,
           decoration: InputDecoration(
             // The label above can scroll out of view while the field stays on
@@ -471,16 +556,40 @@ class _SignupPageState extends ConsumerState<SignupPage> {
             // inside the box keep it named at every scroll position.
             hintText: label,
             hintStyle: TextStyle(fontSize: 14, color: kMutedFaint),
+            // The shape sits under the field so nobody has to guess what the
+            // field wants: eleven digits, starting with 01.
+            helperText: phone ? '01012345678' : null,
+            helperStyle: TextStyle(fontSize: 11, color: kMutedFaint),
           ),
         ),
       ],
     );
   }
 
+  /// True once anything on the form has been filled in, which is what decides
+  /// whether leaving is worth a question. Opening the form and backing out is
+  /// not.
+  bool get _started {
+    for (final c in [
+      _fullName, _email, _phone, _code, _invite, _businessName, _businessPhone,
+      _ownerName, _ownerPhone, _staffCount, _branchName, _branchPhone, _area,
+      _branchAddress,
+    ]) {
+      if (c.text.trim().isNotEmpty) return true;
+    }
+    if (_birthDate != null) return true;
+    if (_idCardFront != null || _idCardBack != null) return true;
+    if (_businessLat != null || _businessLng != null) return true;
+    // The governorate and city start filled, so they are not evidence of work.
+    return _accountType != 'customer';
+  }
+
   @override
   Widget build(BuildContext context) {
     final isBusiness = _accountType == 'business';
-    return Scaffold(
+    return UnsavedGuard(
+      hasChanges: () => _started && !_busy,
+      child: Scaffold(
       appBar: AppBar(title: Text(isBusiness ? 'مركز جديد' : 'حساب جديد')),
       body: ListView(
         controller: _scroll,
@@ -543,7 +652,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
             ),
           ),
           _field(_email, 'الإيميل', keyboard: TextInputType.emailAddress, ltr: true),
-          _field(_phone, 'رقم التليفون', keyboard: TextInputType.phone, ltr: true),
+          _field(_phone, 'رقم التليفون', keyboard: TextInputType.phone, ltr: true, phone: true),
           const SizedBox(height: 10),
           // Outlined, never filled: the one filled button on this form is the
           // one that creates the account, at the bottom.
@@ -554,7 +663,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
           ),
           if (_devCode != null) ...[
             const SizedBox(height: 8),
-            Text('${Ar.devCode}: $_devCode', textAlign: TextAlign.center),
+            Text(ltr('${Ar.devCode}: $_devCode'), textAlign: TextAlign.center),
           ],
           _field(_code, 'كود التحقق', keyboard: TextInputType.number, ltr: true),
           if (_resendAvailable)
@@ -565,7 +674,18 @@ class _SignupPageState extends ConsumerState<SignupPage> {
                 child: Text(_resending ? 'جاري الإرسال...' : 'ابعته تاني'),
               ),
             ),
-          _field(_invite, 'كود الدعوة', optional: true, ltr: true),
+          // The invite code belongs to a customer: it is the centre that does
+          // the inviting, so a centre being created is never asked for one.
+          if (!isBusiness) ...[
+            _field(_invite, 'كود الدعوة', optional: true, ltr: true, onChanged: () {
+              if (_inviteError != null) setState(() => _inviteError = null);
+            }),
+            if (_inviteError != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2, bottom: 6),
+                child: Text(_inviteError!, style: TextStyle(fontSize: 12, color: kError)),
+              ),
+          ],
           if (isBusiness) ...[
             const Divider(height: 34),
             CategoryPicker(
@@ -617,7 +737,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
             WorkingHoursEditor(controller: _hours),
             _label('صورة البطاقة - الوش'),
             _cardBox(_idCardFront, onTap: () => _pickIdCard(back: false)),
-            _label('صورة البطاقة - الظهر', optional: true),
+            _label('صورة البطاقة - الظهر'),
             _cardBox(_idCardBack, onTap: () => _pickIdCard(back: true)),
           ],
           const SizedBox(height: 18),
@@ -635,6 +755,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
             Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: kError)),
           ],
         ],
+      ),
       ),
     );
   }
