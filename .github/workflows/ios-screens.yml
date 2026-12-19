@@ -94,13 +94,16 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p shots
+          # The workspace, not the project, and Flutter's own derived data: the
+          # plugin packages look for the Flutter module among build products,
+          # and a fresh derived data directory does not have it.
           xcodebuild test \
-            -project ios/Runner.xcodeproj \
+            -workspace ios/Runner.xcworkspace \
             -scheme RunnerUITests \
             -destination "id=$UDID" \
-            -derivedDataPath build/uitest \
+            -derivedDataPath build/ios \
             -resultBundlePath shots/guest.xcresult \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee uitest.log | tail -80
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee uitest.log | tail -120
 
       - name: Collect the screenshots
         if: always()
@@ -137,3 +140,12 @@ jobs:
             apps/mobile/uitest.log
           retention-days: 7
           if-no-files-found: warn
+
+      # continue-on-error above keeps the artifacts coming even when the test
+      # fails; this puts the failure back on the run, so a green run means the
+      # app was actually walked and every assertion held.
+      - name: Fail the run when the test failed
+        if: steps.smoke.outcome == 'failure'
+        run: |
+          echo "the guest smoke test failed: read the log and the pictures above"
+          exit 1
