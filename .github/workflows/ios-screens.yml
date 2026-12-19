@@ -61,10 +61,17 @@ jobs:
       # photographing whatever happened to be on top of it.
       - name: idb
         run: |
-          brew tap facebook/fb || true
-          brew install idb-companion
-          python3 -m pip install --quiet fb-idb
+          # Homebrew refuses a third-party tap until it is trusted, which is what
+          # stopped the first attempt.
+          brew tap facebook/fb
+          brew trust facebook/fb
+          brew install facebook/fb/idb-companion
+          python3 -m pip install --quiet --break-system-packages fb-idb \
+            || python3 -m pip install --quiet --user --break-system-packages fb-idb
+          echo "$HOME/Library/Python/$(python3 -c 'import sys;print("%d.%d" % sys.version_info[:2])')/bin" >> "$GITHUB_PATH"
+          which idb || true
           idb --version || true
+          idb_companion --version || true
 
       - name: Install and launch
         env:

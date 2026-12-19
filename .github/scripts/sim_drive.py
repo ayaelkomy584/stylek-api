@@ -11,25 +11,52 @@ is a finding, not a failure to hide.
 Usage: sim_drive.py <udid> <output-dir>
 """
 import json
+import re
 import subprocess
 import sys
 import time
+
+# idb accepts --udid either before or after the subcommand depending on version,
+# and --json only on some. Rather than pin one, probe once and remember what this
+# runner's idb actually takes.
+FORM = None
 
 
 def run(*args, check=False):
     return subprocess.run(args, capture_output=True, text=True, check=check)
 
 
+def _idb(udid, *args):
+    """Run one idb command in whichever argument shape this version accepts."""
+    global FORM
+    shapes = [
+        ("idb", "--udid", udid, *args),
+        ("idb", *args, "--udid", udid),
+        ("idb", *args),
+    ]
+    if FORM is not None:
+        shapes = [FORM] + [s for s in shapes if s != FORM]
+    last = None
+    for shape in shapes:
+        out = run(*shape)
+        if out.returncode == 0:
+            FORM = shape
+            return out
+        last = out
+    return last
+
+
 def describe(udid):
     """Every element on screen, with its frame, as iOS reports it."""
-    out = run("idb", "ui", "describe-all", "--udid", udid, "--json")
-    if out.returncode != 0:
-        print(f"  describe-all failed: {out.stderr.strip()[:200]}")
-        return []
+    out = _idb(udid, "ui", "describe-all", "--json")
+    text = out.stdout.strip() if out else ""
+    if not text or not text.startswith(("[", "{")):
+        out = _idb(udid, "ui", "describe-all")
+        text = (out.stdout if out else "").strip()
     try:
-        tree = json.loads(out.stdout)
+        tree = json.loads(text)
     except json.JSONDecodeError:
-        print("  describe-all returned something that is not JSON")
+        print(f"  describe-all gave no JSON: {(out.stderr if out else '')[:200]}")
         return []
     return tree if isinstance(tree, list) else tree.get("elements", [])
 
@@ -55,7 +82,15 @@ def find(elements, wanted):
 
 
 def centre(element):
+    """The middle of an element, from either frame shape iOS hands back."""
     frame = element.get("frame") or element.get("AXFrame") or {}
+    if isinstance(frame, str):
+        # "{{0.0, 0.0}, {390.0, 844.0}}" - origin then size.
+        numbers = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", frame)]
+        if len(numbers) >= 4:
+            x, y, w, h = numbers[:4]
+            return int(x + w / 2), int(y + h / 2)
+        return 0, 0
     x = frame.get("x", 0)
     y = frame.get("y", 0)
     w = frame.get("width", 0)
@@ -64,7 +99,7 @@ def centre(element):
 
 
 def tap(udid, x, y):
-    out = run("idb", "ui", "tap", "--udid", udid, str(x), str(y))
+    out = _idb(udid, "ui", "tap", str(x), str(y))
     if out.returncode != 0:
         print(f"  tap failed: {out.stderr.strip()[:160]}")
         return False
