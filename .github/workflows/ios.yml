@@ -45,6 +45,16 @@ jobs:
           channel: stable
           cache: true
 
+      # The default Xcode on this image is 16.4, and firebase_messaging's Swift
+      # package needs a newer tools version than that ships: the first real run
+      # failed with "'firebase-ios-sdk' >= 13.0.0 contains incompatible tools
+      # version (6.2.0)". The image carries 26.3 as well, so pick it explicitly
+      # rather than inherit whatever the image defaults to that month.
+      - name: Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app
+          xcodebuild -version
+
       - run: flutter pub get
 
       - name: Build without signing
@@ -105,6 +115,11 @@ jobs:
           flutter-version: '3.50.3'
           channel: stable
           cache: true
+
+      - name: Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app
+          xcodebuild -version
 
       - run: flutter pub get
 
