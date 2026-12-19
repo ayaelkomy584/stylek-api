@@ -73,15 +73,27 @@ final class GuestSmokeTests: XCTestCase {
 
     func testGuestWalk() throws {
         let app = XCUIApplication(bundleIdentifier: bundleId)
-        app.launch()
+        // Attach to the copy the workflow already launched rather than starting
+        // a fresh one: launched from here the app stayed on its boot spinner
+        // for three minutes while the same build reached the sheet in eight
+        // seconds when simctl started it. If it is not running, launch it.
+        app.activate()
 
         // 1. First open: the announcement sheet, which is what a fresh install
         //    shows because there is no session yet.
         // Generous on purpose: the sheet's own copy is drawn from the plans
         // request, and the free host can be cold on the first call of the day.
         let sheetTitle = el(app, "اشترك في ستايلك")
-        XCTAssertTrue(sheetTitle.waitForExistence(timeout: 180),
-                      "the first-open sheet never appeared")
+        if !sheetTitle.waitForExistence(timeout: 45) {
+            // Still nothing: stop it and start it again from here, once, and
+            // photograph the second attempt's first seconds so the difference
+            // between the two launches is on record.
+            shot("00-second-launch")
+            app.terminate()
+            app.launch()
+            _ = sheetTitle.waitForExistence(timeout: 120)
+        }
+        XCTAssertTrue(sheetTitle.exists, "the first-open sheet never appeared")
         shot("01-first-open-plans")
 
         let browse = el(app, "اتفرج الأول")
