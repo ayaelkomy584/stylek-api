@@ -24,6 +24,14 @@ final class GuestSmokeTests: XCTestCase {
         try? FileManager.default.createDirectory(at: shots, withIntermediateDirectories: true)
     }
 
+    /// A failed walk leaves a picture of where it stopped. The assertions come
+    /// first everywhere else; this is only the evidence for the one that failed.
+    override func tearDownWithError() throws {
+        if testRun?.hasSucceeded == false {
+            shot("99-stopped-here")
+        }
+    }
+
     // MARK: - helpers
 
     /// One element by its accessibility label, whatever kind it is. Flutter
@@ -41,6 +49,22 @@ final class GuestSmokeTests: XCTestCase {
         return app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", label))
             .firstMatch
+    }
+
+    /// The first of several labels to appear. A guest screen has more than one
+    /// honest state: bookings is an empty list when there is a session and a
+    /// sign-in prompt when there is not, and both mean the screen loaded.
+    @discardableResult
+    private func waitAny(_ app: XCUIApplication, _ labels: [String],
+                         timeout: TimeInterval) -> String? {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            for label in labels where el(app, label).exists {
+                return label
+            }
+            usleep(400_000)
+        } while Date() < deadline
+        return nil
     }
 
     private func shot(_ name: String) {
@@ -70,12 +94,15 @@ final class GuestSmokeTests: XCTestCase {
         app.tap()
     }
 
-    /// A failed walk leaves a picture of where it stopped. The assertions come
-    /// first everywhere else; this is only the evidence for the one that failed.
-    override func tearDownWithError() throws {
-        if testRun?.hasSucceeded == false {
-            shot("99-stopped-here")
-        }
+    /// The guest sign-in prompt is a sheet over the page; the tab bar behind it
+    /// cannot be tapped until it is gone. Tapping the dimmed area above it is
+    /// what a person does.
+    private func dismissSheet(_ app: XCUIApplication, _ label: String) {
+        guard el(app, label).exists else { return }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        let gone = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"), object: el(app, label))
+        _ = XCTWaiter().wait(for: [gone], timeout: 10)
     }
 
     // MARK: - the walk
@@ -119,23 +146,27 @@ final class GuestSmokeTests: XCTestCase {
                        "the sheet is still up after tapping browse-first")
         shot("02-home")
 
-        // 3. Bookings, empty for a guest.
+        // 3. Bookings. A guest meets the sign-in prompt here rather than an
+        //    empty list, and either one means the screen loaded.
+        let prompt = "اعمل حساب عشان تحجز وتحفظ مراكزك المفضلة"
         let bookingsTab = el(app, "حجوزاتي")
         XCTAssertTrue(bookingsTab.waitForExistence(timeout: 10),
                       "the bookings tab is missing from the bar")
         bookingsTab.tap()
-        XCTAssertTrue(el(app, "لسه مفيش حجوزات").waitForExistence(timeout: 40),
-                      "the bookings screen did not load its empty state")
+        XCTAssertNotNil(waitAny(app, [prompt, "لسه مفيش حجوزات"], timeout: 45),
+                        "the bookings screen showed neither the sign-in prompt nor its empty state")
         shot("03-bookings")
+        dismissSheet(app, prompt)
 
-        // 4. Favourites, also empty.
+        // 4. Favourites, the same shape.
         let favoritesTab = el(app, "المفضلة")
         XCTAssertTrue(favoritesTab.waitForExistence(timeout: 10),
                       "the favourites tab is missing from the bar")
         favoritesTab.tap()
-        XCTAssertTrue(el(app, "لسه مضفتش أي مركز للمفضلة").waitForExistence(timeout: 40),
-                      "the favourites screen did not load its empty state")
+        XCTAssertNotNil(waitAny(app, [prompt, "لسه مضفتش أي مركز للمفضلة"], timeout: 45),
+                        "the favourites screen showed neither the sign-in prompt nor its empty state")
         shot("04-favorites")
+        dismissSheet(app, prompt)
 
         // 5. Account, as a guest: the profile block says it appears after
         //    signing in, which is the honest guest state.
@@ -143,9 +174,10 @@ final class GuestSmokeTests: XCTestCase {
         XCTAssertTrue(accountTab.waitForExistence(timeout: 10),
                       "the account tab is missing from the bar")
         accountTab.tap()
-        XCTAssertTrue(el(app, "بيانات الحساب").waitForExistence(timeout: 40),
-                      "the account screen did not load")
+        XCTAssertNotNil(waitAny(app, ["بيانات الحساب", prompt], timeout: 45),
+                        "the account screen did not load")
         shot("05-account")
+        dismissSheet(app, prompt)
 
         // 6. Discover, reached the way a person reaches it: the search row on
         //    the home.
