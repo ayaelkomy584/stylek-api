@@ -99,7 +99,7 @@ jobs:
           # and a fresh derived data directory does not have it.
           xcodebuild test \
             -workspace ios/Runner.xcworkspace \
-            -scheme RunnerUITests \
+            -scheme Runner \
             -destination "id=$UDID" \
             -derivedDataPath build/ios \
             -resultBundlePath shots/guest.xcresult \

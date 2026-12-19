@@ -50,10 +50,25 @@ end
 
 target.add_dependency(app)
 
-scheme = Xcodeproj::XCScheme.new
-scheme.add_build_target(target)
-scheme.add_test_target(target)
-scheme.save_as(proj_path, 'RunnerUITests', true)
+# Run the tests through the app's own scheme. A scheme of its own made Xcode
+# build the app a second way, and the plugin packages could not find the Flutter
+# module that way; the Runner scheme is the one Flutter itself builds with, so
+# the test rides along on a build that is known to work.
+runner_scheme = Xcodeproj::XCScheme.shared_data_dir(proj_path) + 'Runner.xcscheme'
+if File.exist?(runner_scheme)
+  scheme = Xcodeproj::XCScheme.new(runner_scheme)
+  unless scheme.test_action.testables.any? { |t| t.buildable_references.any? { |r| r.target_name == 'RunnerUITests' } }
+    scheme.add_test_target(target)
+  end
+  scheme.save_as(proj_path, 'Runner', true)
+  puts 'added RunnerUITests to the Runner scheme'
+else
+  scheme = Xcodeproj::XCScheme.new
+  scheme.add_build_target(target)
+  scheme.add_test_target(target)
+  scheme.save_as(proj_path, 'RunnerUITests', true)
+  puts 'Runner scheme not found; wrote a RunnerUITests scheme instead'
+end
 
 proj.save
 puts "added RunnerUITests with #{Dir.glob(File.join(tests_dir, '*.swift')).size} source file(s)"
