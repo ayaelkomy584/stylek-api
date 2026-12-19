@@ -139,6 +139,20 @@ jobs:
             grep -E "Test Case|error:|failed|XCTAssert" uitest.log | tail -40 || true
           fi
 
+      # The app's own log, from the simulator's system log: the boot line says
+      # whether the session read returned, which is the difference between a
+      # stalled app and a stalled network.
+      - name: App log
+        if: always()
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set +e
+          xcrun simctl spawn "$UDID" log show --style compact --last 12m \
+            --predicate 'process == "Runner"' > app.log 2>&1
+          grep -iE "boot token|stylek|flutter|exception|error" app.log | tail -60
+          echo "--- lines: $(wc -l < app.log)"
+
       - name: What was captured
         if: always()
         run: |
@@ -154,6 +168,7 @@ jobs:
           path: |
             apps/mobile/shots
             apps/mobile/uitest.log
+            apps/mobile/app.log
           retention-days: 7
           if-no-files-found: warn
 
