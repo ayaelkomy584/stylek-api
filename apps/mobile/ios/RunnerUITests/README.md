@@ -24,10 +24,9 @@ spinner for three minutes, five runs in a row, while the same build reached the
 first screen in eight seconds when `simctl` started it. The app was never at
 fault, and the harness now tests the real thing.
 
-## Known gap
+## Labels
 
-The last walk stopped on the home assertion: the home was on screen, tab bar and
-all, but the test looks for a tab by exact accessibility label and Flutter
-reports the destination with more than the label alone. Matching the label as a
-substring is the one-line change. It is left as it is because the walk was
-bounded for one evening, not because the test is finished.
+Elements are found by exact accessibility label first, then by substring,
+because Flutter reports a tab destination with more than the word on it. The
+substring match is a superset of the exact one, so waiting on it is still a real
+wait: a screen that does not load still fails.

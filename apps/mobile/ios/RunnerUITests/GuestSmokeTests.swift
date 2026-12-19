@@ -26,11 +26,20 @@ final class GuestSmokeTests: XCTestCase {
 
     // MARK: - helpers
 
-    /// One element by its exact accessibility label, whatever kind it is.
-    /// Flutter exposes the Arabic copy as the label, so the label is the test.
+    /// One element by its accessibility label, whatever kind it is. Flutter
+    /// exposes the Arabic copy as the label, so the label is the test.
+    ///
+    /// Exact first, then a substring: a tab's label comes back with more than
+    /// the word on it, and an exact match finds nothing on a screen that is
+    /// plainly there. The substring match is a superset, so waiting on it is
+    /// still a real wait.
     private func el(_ app: XCUIApplication, _ label: String) -> XCUIElement {
-        app.descendants(matching: .any)
+        let exact = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label == %@", label))
+            .firstMatch
+        if exact.exists { return exact }
+        return app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", label))
             .firstMatch
     }
 
