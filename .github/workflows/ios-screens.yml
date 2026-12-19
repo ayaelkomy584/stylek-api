@@ -1,0 +1,111 @@
+name: ios-screens
+
+# What the app actually looks like on an iPhone, without his Apple account.
+#
+# The simulator needs no signing, no provisioning and no team, so this is the one
+# way to put the real app on a real iOS build of the code and photograph it. The
+# app talks to production, so the pictures show real payloads rather than fixtures.
+#
+# Navigation without a UI-automation harness: the app registers its own scheme
+# (stylek://) and the router maps it, so each screen is reached by opening a URL
+# rather than tapping. Screens that need a tap or a signed-in session are captured
+# as they open, and anything that breaks is photographed as it broke.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-screens-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screens:
+    name: Simulator build and screenshots
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app
+          xcodebuild -version
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      # A simulator build needs no signing at all, which is why this can be done
+      # today and the signed device build cannot.
+      - name: Build for the simulator
+        run: flutter build ios --simulator --debug --dart-define=STYLEK_API_BASE=https://stylek-api.onrender.com/api
+
+      - name: Pick and boot an iPhone
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available --json | python3 -c "
+import json,sys
+data=json.load(sys.stdin)['devices']
+best=None
+for runtime, devices in data.items():
+    if 'iOS' not in runtime: continue
+    for d in devices:
+        if not d.get('isAvailable'): continue
+        name=d['name']
+        if not name.startswith('iPhone'): continue
+        if best is None or name > best[1]:
+            best=(d['udid'], name, runtime)
+if best: print(best[0])
+")
+          if [ -z "$UDID" ]; then echo "no iPhone simulator found"; xcrun simctl list devices available | head -40; exit 1; fi
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl list devices | grep "$UDID"
+
+      - name: Install and launch
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          APP=build/ios/iphonesimulator/Runner.app
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl launch "$UDID" com.stylek.app || true
+
+      # Each URL is a screen. The wait is generous on purpose: the first launch
+      # has to reach the API over the network before anything is drawn.
+      - name: Screens
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+          BRANCH: 8781b578-61f5-45af-bea2-2e1b03a225f2
+        run: |
+          set -x
+          mkdir -p shots
+          sleep 12
+          xcrun simctl io "$UDID" screenshot shots/01-home.png
+          for target in "02-login:/login" "03-plans:/plans" "04-branch:/branch/$BRANCH" "05-signup:/signup" "06-business:/business"; do
+            name="${target%%:*}"; path="${target#*:}"
+            xcrun simctl openurl "$UDID" "stylek://$path" || true
+            sleep 6
+            xcrun simctl io "$UDID" screenshot "shots/$name.png"
+          done
+          ls -la shots
+
+      - name: What was captured
+        run: |
+          for f in shots/*.png; do
+            echo "$f $(/usr/bin/sips -g pixelWidth -g pixelHeight "$f" | tail -2 | tr '\n' ' ')"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-screens
+          path: apps/mobile/shots
+          retention-days: 7
+          if-no-files-found: error

@@ -66,6 +66,23 @@
 	<array>
 		<string>remote-notification</string>
 	</array>
+	<!-- The app's own scheme, so stylek://branch/<id> reaches it on iOS exactly as
+	     it does on Android. Without this the scheme is unregistered here and every
+	     branch QR link is dead on an iPhone, which is the kind of gap that only
+	     shows up when someone scans the code with the phone in their hand. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.stylek.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>stylek</string>
+			</array>
+		</dict>
+	</array>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>
