@@ -110,16 +110,25 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p shots
-          # The workspace, not the project, and Flutter's own derived data: the
-          # plugin packages look for the Flutter module among build products,
-          # and a fresh derived data directory does not have it.
-          xcodebuild test \
-            -workspace ios/Runner.xcworkspace \
-            -scheme Runner \
+          # Build the test bundle only - no app target - then run it against the
+          # app Flutter already built and simctl already installed, which is the
+          # copy a person would run.
+          xcodebuild build-for-testing \
+            -project ios/Runner.xcodeproj \
+            -scheme RunnerUITests \
             -destination "id=$UDID" \
-            -derivedDataPath build/ios \
-            -resultBundlePath shots/guest.xcresult \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee uitest.log | tail -120
+            -derivedDataPath build/uitest \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee uitest.log | tail -40
+          xcrun simctl install "$UDID" build/ios/iphonesimulator/Runner.app
+          xcrun simctl terminate "$UDID" com.stylek.app || true
+          xcrun simctl launch "$UDID" com.stylek.app
+          sleep 20
+          XCTESTRUN=$(ls build/uitest/Build/Products/*.xctestrun | head -1)
+          echo "xctestrun: $XCTESTRUN"
+          xcodebuild test-without-building \
+            -xctestrun "$XCTESTRUN" \
+            -destination "id=$UDID" \
+            -resultBundlePath shots/guest.xcresult 2>&1 | tee -a uitest.log | tail -120
 
       - name: Collect the screenshots
         if: always()

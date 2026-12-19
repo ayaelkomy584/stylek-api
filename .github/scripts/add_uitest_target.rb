@@ -35,7 +35,6 @@ target.build_configurations.each do |config|
   settings = config.build_settings
   settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'com.stylek.app.uitests'
   settings['PRODUCT_NAME'] = '$(TARGET_NAME)'
-  settings['TEST_TARGET_NAME'] = 'Runner'
   settings['SWIFT_VERSION'] = '5.0'
   settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
   settings['TARGETED_DEVICE_FAMILY'] = '1'
@@ -48,27 +47,18 @@ target.build_configurations.each do |config|
   settings['ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES'] = 'YES'
 end
 
-target.add_dependency(app)
+# No dependency on the app and no TEST_TARGET_NAME: this bundle drives whatever
+# copy is already installed, so the app under test is the one Flutter built and
+# the one a person would run. Building the app here as well made Xcode install a
+# second copy of it, and that copy could not read the keychain - which is the
+# difference between the runs that reach the first screen and the runs that sit
+# on the boot spinner.
 
-# Run the tests through the app's own scheme. A scheme of its own made Xcode
-# build the app a second way, and the plugin packages could not find the Flutter
-# module that way; the Runner scheme is the one Flutter itself builds with, so
-# the test rides along on a build that is known to work.
-runner_scheme = Xcodeproj::XCScheme.shared_data_dir(proj_path) + 'Runner.xcscheme'
-if File.exist?(runner_scheme)
-  scheme = Xcodeproj::XCScheme.new(runner_scheme)
-  unless scheme.test_action.testables.any? { |t| t.buildable_references.any? { |r| r.target_name == 'RunnerUITests' } }
-    scheme.add_test_target(target)
-  end
-  scheme.save_as(proj_path, 'Runner', true)
-  puts 'added RunnerUITests to the Runner scheme'
-else
-  scheme = Xcodeproj::XCScheme.new
-  scheme.add_build_target(target)
-  scheme.add_test_target(target)
-  scheme.save_as(proj_path, 'RunnerUITests', true)
-  puts 'Runner scheme not found; wrote a RunnerUITests scheme instead'
-end
+scheme = Xcodeproj::XCScheme.new
+scheme.add_build_target(target)
+scheme.add_test_target(target)
+scheme.save_as(proj_path, 'RunnerUITests', true)
+puts 'wrote the RunnerUITests scheme'
 
 proj.save
 puts "added RunnerUITests with #{Dir.glob(File.join(tests_dir, '*.swift')).size} source file(s)"
