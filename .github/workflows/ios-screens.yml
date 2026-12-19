@@ -83,6 +83,22 @@ jobs:
       # test target below is Apple's own driver, it asserts as well as taps, and
       # it keeps working. It is added to the generated project here rather than
       # committed, so the app's own project file stays theirs.
+      # The free instance sleeps when nobody uses it, and the app's first screen
+      # waits on a plans request: a cold start puts the sheet on screen with a
+      # spinner in it for as long as the server takes. Warm it here, so the test
+      # measures the app rather than the hosting.
+      - name: Wake the API
+        run: |
+          for i in $(seq 1 24); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 \
+              https://stylek-api.onrender.com/api/auth/config || true)
+            echo "attempt $i: $code"
+            [ "$code" = "200" ] && break
+            sleep 5
+          done
+          curl -s -o /dev/null -w 'warm: %{http_code} in %{time_total}s\n' \
+            https://stylek-api.onrender.com/api/auth/config
+
       - name: Add the UI test target
         run: ruby "$GITHUB_WORKSPACE/.github/scripts/add_uitest_target.rb" ios/Runner.xcodeproj
 

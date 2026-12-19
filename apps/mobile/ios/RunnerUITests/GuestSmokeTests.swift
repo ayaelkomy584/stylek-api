@@ -61,6 +61,14 @@ final class GuestSmokeTests: XCTestCase {
         app.tap()
     }
 
+    /// A failed walk leaves a picture of where it stopped. The assertions come
+    /// first everywhere else; this is only the evidence for the one that failed.
+    override func tearDownWithError() throws {
+        if testRun?.hasSucceeded == false {
+            shot("99-stopped-here")
+        }
+    }
+
     // MARK: - the walk
 
     func testGuestWalk() throws {
@@ -69,8 +77,10 @@ final class GuestSmokeTests: XCTestCase {
 
         // 1. First open: the announcement sheet, which is what a fresh install
         //    shows because there is no session yet.
+        // Generous on purpose: the sheet's own copy is drawn from the plans
+        // request, and the free host can be cold on the first call of the day.
         let sheetTitle = el(app, "اشترك في ستايلك")
-        XCTAssertTrue(sheetTitle.waitForExistence(timeout: 90),
+        XCTAssertTrue(sheetTitle.waitForExistence(timeout: 180),
                       "the first-open sheet never appeared")
         shot("01-first-open-plans")
 
