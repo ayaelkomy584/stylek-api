@@ -28,6 +28,9 @@ def main() -> int:
             name = entry.get("name", "")
             if not name.startswith("iPhone"):
                 continue
+            # The SE is a 750x1334 shape from 2022: real, but not what he holds.
+            if "SE" in name:
+                continue
             # Newest runtime first, then the highest model name: an iPhone 17 is
             # a better picture of the product than an iPhone SE from 2020.
             key = (runtime, name)

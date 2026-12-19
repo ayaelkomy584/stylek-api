@@ -76,10 +76,15 @@ jobs:
           mkdir -p shots
           sleep 12
           xcrun simctl io "$UDID" screenshot shots/01-home.png
+          # Opening a URL at a running app makes iOS ask "Open in STYLEK?" and that
+          # dialog needs a tap we do not have. Terminating first makes the URL the
+          # launch reason instead, which the app's router takes directly.
           for target in "02-login:/login" "03-plans:/plans" "04-branch:/branch/$BRANCH" "05-signup:/signup" "06-business:/business"; do
             name="${target%%:*}"; path="${target#*:}"
+            xcrun simctl terminate "$UDID" com.stylek.app || true
+            sleep 2
             xcrun simctl openurl "$UDID" "stylek://$path" || true
-            sleep 6
+            sleep 8
             xcrun simctl io "$UDID" screenshot "shots/$name.png"
           done
           ls -la shots
