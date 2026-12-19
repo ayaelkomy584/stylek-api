@@ -82,6 +82,19 @@ jobs:
           xcrun simctl install "$UDID" "$APP"
           xcrun simctl launch "$UDID" com.stylek.app || true
 
+      # What the icon looks like where a person actually meets it: the home
+      # screen, after the app has been closed.
+      - name: Icon on the springboard
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          mkdir -p shots
+          xcrun simctl terminate "$UDID" com.stylek.app || true
+          sleep 4
+          xcrun simctl io "$UDID" screenshot shots/00-icon.png
+          xcrun simctl launch "$UDID" com.stylek.app
+          sleep 12
+
       - name: Screens
         env:
           UDID: ${{ steps.sim.outputs.udid }}

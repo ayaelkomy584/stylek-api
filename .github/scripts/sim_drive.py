@@ -138,6 +138,11 @@ def main() -> int:
 
     # Leave the announcement sheet the way a customer would: by browsing.
     step(udid, outdir, "01", "home", ["اتفرج الأول", "Browse", "اتفرج"], wait=6)
+    # If the sheet is still up, the tap did nothing. Say so here, with the tree
+    # to prove it, instead of carrying a dead tap through six more steps.
+    still = describe(udid)
+    if any("اتفرج الأول" in label_of(e) for e in still):
+        print("  the sheet is still up: the tap did not register")
     # The home's own tabs, which are the app's spine.
     step(udid, outdir, "02", "discover", ["اكتشف", "Discover"], wait=5)
     step(udid, outdir, "03", "bookings", ["حجوزاتي", "My bookings", "حجوزات"], wait=5)
