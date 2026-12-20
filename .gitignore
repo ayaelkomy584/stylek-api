@@ -7,3 +7,7 @@ android/key.properties
 android/*.jks
 infra/dev-pg/data/
 serve-demo.js
+
+# Golden-test failure output: written by the framework on every failed
+# comparison, differs every run, and is not source.
+apps/mobile/test/failures/
