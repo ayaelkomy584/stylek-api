@@ -122,6 +122,7 @@ void main() {
             matchesGoldenFile('goldens/bar-scale-${scale.toStringAsFixed(1)}.png'));
       }
       var overflow = tester.takeException();
+      debugPrint('EXC=$scale ${overflow?.toString().split("\n").first}');
       final overflowType = overflow?.runtimeType ?? 'none';
       while ((overflow = tester.takeException()) != null) {}
       debugPrint('SCALE=$scale navH=${navRect.height} navBottom=${navRect.bottom} '
