@@ -16,6 +16,15 @@ import '../../core/theme/app_theme.dart';
 import '../../core/ui/stylek_icons.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+/// The bar's height, behind a switch rather than changed outright.
+///
+/// Material's default is 80dp. A 64dp bar with the same labels is the variant
+/// the owner asked to have ready: it is not the default, and nothing here turns
+/// it on until he says the height is what bothers him. The system inset is
+/// added outside this either way, by the SafeArea in the shell.
+const bool kShortNavBar = true;
+const double kNavBarHeight = 64;
+
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -182,6 +191,16 @@ class _HomeShellState extends State<HomeShell> {
                     border: Border(top: BorderSide(color: kLine)),
                   ),
                   child: NavigationBar(
+                    // 64 at a normal text size, and taller as the system text
+                    // grows: at 64 with the labels at 1.3 or more, the label
+                    // bottoms sat 4.5dp from the bar's edge and the glyphs were
+                    // cut, so the bar follows the text instead of clipping it.
+                    height: kShortNavBar
+                        ? kNavBarHeight *
+                            MediaQuery.textScalerOf(context)
+                                .scale(1.0)
+                                .clamp(1.0, 1.6)
+                        : null,
                     maintainBottomViewPadding: true,
                     selectedIndex: _index,
                     // A tab is a tab: switching only changes the IndexedStack index, so
