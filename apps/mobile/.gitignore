@@ -46,6 +46,3 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
-
-# A golden test writes its failure images here; they are output, not source.
-test/failures/
