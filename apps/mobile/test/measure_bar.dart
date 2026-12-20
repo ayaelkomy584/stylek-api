@@ -97,6 +97,13 @@ void main() {
       await tester.pumpAndSettle(const Duration(milliseconds: 200));
 
       final navFinder = find.byType(NavigationBar);
+      // The labels inside the bar, whatever the icons are drawn with.
+      final labelRects = <Rect>[];
+      for (final e in find.descendant(of: find.byType(NavigationBar), matching: find.byType(Text)).evaluate()) {
+        final box = e.renderObject;
+        if (box is RenderBox && box.hasSize) labelRects.add(box.localToGlobal(Offset.zero) & box.size);
+      }
+      final iconRect = labelRects.isEmpty ? Rect.zero : labelRects.first;
       final navSize = tester.getSize(navFinder);
       final navRect = tester.getRect(navFinder);
       final safeFinder = find.ancestor(of: navFinder, matching: find.byType(SafeArea)).first;
@@ -105,6 +112,10 @@ void main() {
       final scaffoldSize = tester.getSize(scaffoldFinder);
       final ctx = tester.element(navFinder);
       final mq = MediaQuery.of(ctx);
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/bar-inset-${inset.toInt()}.png'));
+      debugPrint('INSET=$inset iconTop=${iconRect.top} iconBottom=${iconRect.bottom} '
+          'safeTop=${tester.getRect(safeFinder).top} safeBottom=${tester.getRect(safeFinder).bottom} '
+          'navTop=${navRect.top} navBottom=${navRect.bottom}');
       debugPrint('INSET=$inset screen=${scaffoldSize.height} '
           'safeAreaH=${safeSize.height} navH=${navSize.height} navTop=${navRect.top} '
           'mqPaddingBottom=${mq.padding.bottom} mqViewPaddingBottom=${mq.viewPadding.bottom} '
