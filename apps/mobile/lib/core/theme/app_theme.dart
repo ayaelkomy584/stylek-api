@@ -286,7 +286,11 @@ ThemeData buildTheme([Pal palette = palDay]) {
       // but a hairline to separate it, so a bar that was there read as empty
       // space. One step up keeps it a bar. The height is not forced any more:
       // the bar keeps its own height and the system inset is paid outside it.
-      backgroundColor: p.brightness == Brightness.dark ? p.surfaceAlt : p.surface,
+      // The bar paints its own background, so this is the line that decides
+      // what a person sees. In the day palette it was p.surface, which is pure
+      // white on an Ivory page: that was the white slab under the icons, and
+      // recolouring anything behind the bar could never have changed it.
+      backgroundColor: p.brightness == Brightness.dark ? p.surfaceAlt : p.bg,
       elevation: 0,
       indicatorColor: Colors.transparent,
       labelTextStyle: WidgetStatePropertyAll(TextStyle(fontFamily: kFontFamily, fontSize: 10, color: p.ink2)),
