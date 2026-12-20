@@ -38,7 +38,6 @@ class _HomeShellState extends State<HomeShell> {
   /// guest tabs.
   bool? _signedIn;
 
-
   /// The announcement sheet belongs to the first open of the app, not to every
   /// session change: signing out must not put it back on the screen.
   bool _gateShown = false;
@@ -96,7 +95,12 @@ class _HomeShellState extends State<HomeShell> {
     // app look like it had no bookings and no favourites at all. The two he
     // cannot open yet answer with the sign-up gate instead of switching.
     final children = guest
-        ? const <Widget>[HomePage(), SizedBox.shrink(), SizedBox.shrink(), AccountPage()]
+        ? const <Widget>[
+            HomePage(),
+            SizedBox.shrink(),
+            SizedBox.shrink(),
+            AccountPage()
+          ]
         : <Widget>[
             const HomePage(),
             BookingsPage(key: ValueKey('bookings-$_bookingsVisit')),
@@ -162,38 +166,43 @@ class _HomeShellState extends State<HomeShell> {
             child: MediaQuery.removeViewPadding(
               context: context,
               removeBottom: true,
+              // Two layers, because one cannot do both jobs: the shadow sits
+              // behind the bar, and the hairline sits in front of it. The
+              // NavigationBar paints its own opaque background over everything
+              // drawn behind it, so a border on the box underneath was covered
+              // and the bar lost its edge the moment it stopped being white.
               child: DecoratedBox(
-                // Ivory, the page's own colour, not the white card surface: the
-                // bar painted pure white over a cream page, and because the bar
-                // carries its own top padding the white ran well above the
-                // icons as a band that read as an unfinished screen. The
-                // hairline and the shadow are what separate the bar now.
                 decoration: BoxDecoration(
                   color: kPage,
-                  border: Border(top: BorderSide(color: kLine)),
                   boxShadow: kNavShadow,
                 ),
-                child: NavigationBar(
-                  maintainBottomViewPadding: true,
-                  selectedIndex: _index,
-            // A tab is a tab: switching only changes the IndexedStack index, so
-            // the bottom bar never disappears and one back leaves the tab. It
-            // used to also go() to a nested route, which stacked a second full
-            // page over the shell and needed two backs to get out.
-            onDestinationSelected: (value) {
-              // A guest keeps all four tabs. Hiding the bar made the app look
-              // like it had no bookings and no favourites at all, so the three
-              // he cannot open yet answer with the gate instead of switching.
-              if (guest && value != 0) {
-                showGuestLock(context);
-                return;
-              }
-              setState(() {
-                if (value == 1) _bookingsVisit++;
-                _index = value;
-              });
-            },
-                  destinations: destinations,
+                child: DecoratedBox(
+                  position: DecorationPosition.foreground,
+                  decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: kLine)),
+                  ),
+                  child: NavigationBar(
+                    maintainBottomViewPadding: true,
+                    selectedIndex: _index,
+                    // A tab is a tab: switching only changes the IndexedStack index, so
+                    // the bottom bar never disappears and one back leaves the tab. It
+                    // used to also go() to a nested route, which stacked a second full
+                    // page over the shell and needed two backs to get out.
+                    onDestinationSelected: (value) {
+                      // A guest keeps all four tabs. Hiding the bar made the app look
+                      // like it had no bookings and no favourites at all, so the three
+                      // he cannot open yet answer with the gate instead of switching.
+                      if (guest && value != 0) {
+                        showGuestLock(context);
+                        return;
+                      }
+                      setState(() {
+                        if (value == 1) _bookingsVisit++;
+                        _index = value;
+                      });
+                    },
+                    destinations: destinations,
+                  ),
                 ),
               ),
             ),
