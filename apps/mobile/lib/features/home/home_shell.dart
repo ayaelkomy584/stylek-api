@@ -163,8 +163,13 @@ class _HomeShellState extends State<HomeShell> {
               context: context,
               removeBottom: true,
               child: DecoratedBox(
+                // Ivory, the page's own colour, not the white card surface: the
+                // bar painted pure white over a cream page, and because the bar
+                // carries its own top padding the white ran well above the
+                // icons as a band that read as an unfinished screen. The
+                // hairline and the shadow are what separate the bar now.
                 decoration: BoxDecoration(
-                  color: kCard,
+                  color: kPage,
                   border: Border(top: BorderSide(color: kLine)),
                   boxShadow: kNavShadow,
                 ),
