@@ -112,8 +112,45 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -3000));
-    await tester.pumpAndSettle();
+
+    // Every scrollable on the page: axis, direction, offset and extent.
+    final states = tester.stateList<ScrollableState>(find.byType(Scrollable)).toList();
+    for (var i = 0; i < states.length; i++) {
+      final pos = states[i].position;
+      debugPrint('SCROLL $i axis=${pos.axis} dir=${pos.axisDirection} '
+          'pixels=${pos.pixels} max=${pos.maxScrollExtent} viewport=${pos.viewportDimension}');
+    }
+    // Where the two offers cards actually sit.
+    for (final finder in [find.textContaining('ميكب'), find.textContaining('قص الشعر'), find.text('20%'), find.textContaining('50%')]) {
+      for (final e in finder.evaluate()) {
+        final box = e.renderObject;
+        if (box is RenderBox && box.hasSize) {
+          debugPrint('CARD "${(e.widget as Text).data}" rect=${box.localToGlobal(Offset.zero)} size=${box.size}');
+        }
+      }
+    }
+    // Can the offers rail actually move?
+    final rail = states.firstWhere((s) => s.position.axis == Axis.horizontal && s.position.maxScrollExtent > 0,
+        orElse: () => states.first);
+    if (rail.position.maxScrollExtent > 0) {
+      rail.position.jumpTo(rail.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      debugPrint('RAIL after jump: pixels=${rail.position.pixels} max=${rail.position.maxScrollExtent}');
+      rail.position.jumpTo(0);
+      await tester.pumpAndSettle();
+    }
+
+    // Scroll the page to its real end, not a guessed distance.
+    final vertical = tester
+        .stateList<ScrollableState>(find.byType(Scrollable))
+        .firstWhere((s) => s.position.axis == Axis.vertical);
+    var guard = 0;
+    while (vertical.position.pixels < vertical.position.maxScrollExtent && guard++ < 40) {
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -600));
+      await tester.pumpAndSettle();
+    }
+    debugPrint('PAGE at end: pixels=${vertical.position.pixels} '
+        'max=${vertical.position.maxScrollExtent}');
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/home-live-bottom.png'));
   });
 }
