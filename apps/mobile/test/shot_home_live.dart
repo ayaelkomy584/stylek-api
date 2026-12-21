@@ -113,6 +113,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // Bring the offers rail into view first: a ListView builds its children
+    // lazily, so measuring at the top measures nothing.
+    final pageScroll = tester
+        .stateList<ScrollableState>(find.byType(Scrollable))
+        .firstWhere((s) => s.position.axis == Axis.vertical);
+    pageScroll.position.jumpTo(300);
+    await tester.pumpAndSettle();
     // Every scrollable on the page: axis, direction, offset and extent.
     final states = tester.stateList<ScrollableState>(find.byType(Scrollable)).toList();
     for (var i = 0; i < states.length; i++) {

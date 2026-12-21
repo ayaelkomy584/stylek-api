@@ -76,7 +76,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   final _branchName = TextEditingController();
   final _branchPhone = TextEditingController();
   final _governorate = TextEditingController(text: 'الدقهلية');
-  final _city = TextEditingController(text: 'بلقاس');
+  final _city = TextEditingController();
   final _area = TextEditingController();
   final _branchAddress = TextEditingController();
   final _hours = WorkingHoursController();
@@ -536,7 +536,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   }
 
   Widget _field(TextEditingController controller, String label,
-      {TextInputType? keyboard, bool ltr = false, bool optional = false, int lines = 1, bool phone = false, void Function()? onChanged}) {
+      {TextInputType? keyboard, bool ltr = false, bool optional = false, int lines = 1, bool phone = false, String? hint, void Function()? onChanged}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -554,7 +554,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
             // The label above can scroll out of view while the field stays on
             // screen, which leaves an empty box nobody can name. The same words
             // inside the box keep it named at every scroll position.
-            hintText: label,
+            hintText: hint ?? label,
             hintStyle: TextStyle(fontSize: 14, color: kMutedFaint),
             // The shape sits under the field so nobody has to guess what the
             // field wants: eleven digits, starting with 01.
@@ -713,7 +713,9 @@ class _SignupPageState extends ConsumerState<SignupPage> {
             _field(_branchName, 'اسم الفرع'),
             _field(_branchPhone, 'رقم الفرع', keyboard: TextInputType.phone, ltr: true),
             _field(_governorate, 'المحافظة'),
-            _field(_city, 'المدينة'),
+            // بلقاس is where the app's first centres are, offered as a hint to
+            // type over rather than a value to delete.
+            _field(_city, 'المدينة', hint: 'بلقاس'),
             _field(_area, 'المنطقة', optional: true),
             _field(_branchAddress, 'العنوان', lines: 2),
             _label('الموقع على الخريطة'),

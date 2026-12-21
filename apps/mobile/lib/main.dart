@@ -52,8 +52,10 @@ class _PushBootstrapState extends ConsumerState<PushBootstrap> {
         // A tap from a notification, with the app closed or in the background.
         // Signed in, it goes straight there; signed out, the destination waits
         // through the sign-in instead of being lost.
-        final signedIn = await TokenStore().readAccessToken() != null;
-        if (signedIn) {
+        // Unknown is not signed out: if the store cannot be read, the person
+        // keeps the journey they tapped rather than being sent to sign in.
+        final signedIn = await TokenStore().hasStoredSession();
+        if (signedIn != false) {
           ref.read(routerProvider).go(route);
         } else {
           PushService.instance.holdRoute(route);
@@ -62,7 +64,7 @@ class _PushBootstrapState extends ConsumerState<PushBootstrap> {
       };
     // A session may already be stored from the last time the app ran.
     unawaited(PushService.instance.start().then((_) async {
-      if (await TokenStore().readAccessToken() != null) {
+      if (await TokenStore().hasStoredSession() ?? false) {
         await PushService.instance.sessionChanged();
       }
     }));
