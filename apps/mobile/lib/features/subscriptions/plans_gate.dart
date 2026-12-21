@@ -87,11 +87,13 @@ Future<void> showGuestLock(BuildContext context) {
 /// they tapped, with the lock overlay on top of it; closing the lock takes them
 /// back where they came from instead of leaving the details open.
 Future<void> openBranch(BuildContext context, String branchId) async {
-  final token = await TokenStore().readAccessToken();
+  // Only a definite "no session" shows the guest lock; an unreadable store
+  // opens the branch as if signed in, because the API will say so anyway.
+  final signedIn = await TokenStore().hasStoredSession();
   if (!context.mounted) return;
   await Navigator.of(context).push<void>(
     MaterialPageRoute(
-      builder: (_) => token == null
+      builder: (_) => signedIn == false
           ? _GuestBranchPage(branchId: branchId)
           : BranchPage(branchId: branchId),
     ),
@@ -186,7 +188,7 @@ class _PlansSheetState extends ConsumerState<_PlansSheet> {
                 child: _error != null
                     ? ErrorView(message: _error!, onRetry: _load)
                     : _loading
-                        ? const WarmingView()
+                        ? const WarmingView(beforeSession: true)
                         : SingleChildScrollView(
                             padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
                             child: Column(

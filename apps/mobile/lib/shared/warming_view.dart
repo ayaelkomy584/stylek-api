@@ -9,7 +9,13 @@ import '../core/theme/app_theme.dart';
 /// promising a second and explains the wait instead: a line that says "one
 /// second" for half a minute is a promise the app breaks.
 class WarmingView extends StatefulWidget {
-  const WarmingView({super.key});
+  const WarmingView({super.key, this.beforeSession = false});
+
+  /// True where this sits before the app knows whether there is a session, such
+  /// as the gate at the first open. There the screen says only that it is
+  /// getting ready: naming the server before anything has been asked of it
+  /// blames a machine for a wait it has not caused.
+  final bool beforeSession;
 
   @override
   State<WarmingView> createState() => _WarmingViewState();
@@ -30,6 +36,7 @@ class _WarmingViewState extends State<WarmingView> {
       if (mounted) setState(() => _slow = true);
     });
     _wakingTimer = Timer(const Duration(seconds: 4), () {
+      if (widget.beforeSession) return;
       if (mounted) {
         setState(() {
           _slow = true;

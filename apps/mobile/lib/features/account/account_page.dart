@@ -71,8 +71,8 @@ class _AccountPageState extends ConsumerState<AccountPage> {
   }
 
   Future<void> _load() async {
-    final token = await TokenStore().readAccessToken();
-    if (mounted) setState(() => _signedIn = token != null);
+    final signedIn = await TokenStore().hasStoredSession();
+    if (mounted) setState(() => _signedIn = signedIn ?? true);
     try {
       final api = ref.read(apiClientProvider);
       final me = await api.me();

@@ -47,7 +47,7 @@ class _BranchSetupPageState extends ConsumerState<BranchSetupPage> {
   final _phone = TextEditingController();
   final _governorate = TextEditingController(text: 'الدقهلية');
   final _address = TextEditingController();
-  final _city = TextEditingController(text: 'بلقاس');
+  final _city = TextEditingController();
   final _area = TextEditingController();
 
   double? _lat;
@@ -224,7 +224,9 @@ class _BranchSetupPageState extends ConsumerState<BranchSetupPage> {
           const SizedBox(height: 12),
           Text('المدينة', style: TextStyle(fontSize: 13, color: kMuted)),
           const SizedBox(height: 6),
-          TextField(controller: _city),
+          // بلقاس is a suggestion, not a value: it sits as a hint and the field
+          // starts empty, so a centre elsewhere does not delete it first.
+          TextField(controller: _city, decoration: const InputDecoration(hintText: 'بلقاس')),
           const SizedBox(height: 12),
           Text('المنطقة', style: TextStyle(fontSize: 13, color: kMuted)),
           const SizedBox(height: 6),

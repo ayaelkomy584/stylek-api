@@ -382,7 +382,9 @@ class _HomePageState extends ConsumerState<HomePage>
                   SvgPicture.asset(Ik.functional('location', dark: _dark),
                       width: Ik.inlineSize, height: Ik.inlineSize),
                   const SizedBox(width: 4),
-                  Text(_areaPicked ?? 'بلقاس', style: tMeta()),
+                  // No area picked is not the same as being in a town: the chip
+                  // asks for the area instead of naming one he may not be in.
+                  Text(_areaPicked ?? 'حدد موقعي', style: tMeta()),
                   const SizedBox(width: 2),
                   Icon(Icons.expand_more, size: 14, color: kMuted),
                 ],

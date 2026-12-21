@@ -1,3 +1,5 @@
+import 'dart:developer';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -10,7 +12,8 @@ import '../push/push_service.dart';
 abstract class TokenSink {
   Future<String?> readAccessToken();
   Future<String?> readRefreshToken();
-  Future<void> save({required String accessToken, required String refreshToken});
+  Future<void> save(
+      {required String accessToken, required String refreshToken});
   Future<void> clear();
 }
 
@@ -27,7 +30,8 @@ class TokenStore implements TokenSink {
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
   @override
-  Future<void> save({required String accessToken, required String refreshToken}) async {
+  Future<void> save(
+      {required String accessToken, required String refreshToken}) async {
     await _storage.write(key: _accessKey, value: accessToken);
     await _storage.write(key: _refreshKey, value: refreshToken);
     revision.value++;
@@ -35,6 +39,22 @@ class TokenStore implements TokenSink {
 
   @override
   Future<String?> readAccessToken() => _storage.read(key: _accessKey);
+
+  /// Whether a session is stored, where null means the platform store could not
+  /// be read at all.
+  ///
+  /// A keychain fault is not a signed-out answer, and treating it as one signs a
+  /// real person out of a session that still exists. The fault is logged loudly
+  /// and the caller decides; it never clears anything by itself.
+  Future<bool?> hasStoredSession() async {
+    try {
+      return (await _storage.read(key: _accessKey)) != null;
+    } catch (error, stack) {
+      log('keychain read failed: $error\n$stack',
+          name: 'stylek.session', level: 1000);
+      return null;
+    }
+  }
 
   @override
   Future<String?> readRefreshToken() => _storage.read(key: _refreshKey);

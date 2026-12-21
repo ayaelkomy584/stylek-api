@@ -53,7 +53,7 @@ class _PushBannerHostState extends State<PushBannerHost> {
 
   Future<void> _tap(PushMessage message) async {
     if (mounted) setState(() => _showing = null);
-    final signedIn = await TokenStore().readAccessToken() != null;
+    final signedIn = await TokenStore().hasStoredSession() != false;
     if (!mounted) return;
     final router = GoRouter.of(context);
     if (signedIn) {
