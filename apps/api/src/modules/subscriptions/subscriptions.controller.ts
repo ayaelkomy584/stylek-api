@@ -5,6 +5,7 @@ import { CurrentUser, type RequestUser } from '../../common/decorators/current-u
 import { jobTokenAccepted } from '../../common/job-token';
 import { recordJobRun } from '../../common/job-run';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { warmUpDatabase } from '../../common/prisma/connection-error';
 import { Permissions } from '../../common/decorators/permissions.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import type { Access } from '../../common/types/access.types';
@@ -81,6 +82,7 @@ export class SubscriptionJobsController {
     if (!jobTokenAccepted(token, 'subscription-reminders')) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     }
+    await warmUpDatabase(this.prisma, 'subscription-reminders');
     const counts = await this.subscriptions.runReminders();
     await recordJobRun(this.prisma, 'subscription-reminders', counts);
     return counts;
@@ -93,6 +95,7 @@ export class SubscriptionJobsController {
     if (!jobTokenAccepted(token, 'appointment-reminders')) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     }
+    await warmUpDatabase(this.prisma, 'appointment-reminders');
     const counts = await this.appointmentReminders.run();
     await recordJobRun(this.prisma, 'appointment-reminders', counts);
     return counts;

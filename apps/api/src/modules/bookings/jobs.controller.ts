@@ -3,6 +3,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { jobTokenAccepted } from '../../common/job-token';
 import { recordJobRun } from '../../common/job-run';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { warmUpDatabase } from '../../common/prisma/connection-error';
 import { Public } from '../../common/decorators/public.decorator';
 import { AvailabilityService } from './availability.service';
 import { BookingsService } from './bookings.service';
@@ -34,6 +35,7 @@ export class BookingJobsController {
     if (!jobTokenAccepted(token, 'booking-expiry')) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     }
+    await warmUpDatabase(this.prisma, 'booking-expiry');
     const expired = await this.availability.expireStale();
     // The same sweep finishes what the clock has finished: a slot that ended, a
     // service that has run its length and a grace that has passed. Without this a
@@ -59,6 +61,7 @@ export class BookingJobsController {
     if (!jobTokenAccepted(token, 'guest-purge')) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     }
+    await warmUpDatabase(this.prisma, 'guest-purge');
     const cutoff = new Date(Date.now() - GUEST_PURGE_AFTER_DAYS * 86_400_000);
     const gone = await this.prisma.user.deleteMany({
       where: {
@@ -84,6 +87,7 @@ export class BookingJobsController {
     if (!jobTokenAccepted(token, 'invite-rewards')) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     }
+    await warmUpDatabase(this.prisma, 'invite-rewards');
     const result = await this.invite.runAwards();
     await recordJobRun(this.prisma, 'invite-rewards', result);
     return result;

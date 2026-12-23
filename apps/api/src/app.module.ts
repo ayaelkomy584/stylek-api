@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule, RequestMethod } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { PrismaModule } from './common/prisma/prisma.module';
@@ -23,6 +23,7 @@ import { BookingsModule } from './modules/bookings/bookings.module';
 import { AdsModule } from './modules/ads/ads.module';
 import { ColdStartRetryInterceptor } from './common/interceptors/cold-start-retry.interceptor';
 import { PublicPageModule } from './modules/public-page/public-page.module';
+import { RouteContextMiddleware } from './common/middleware/route-context.middleware';
 
 @Module({
   imports: [
@@ -53,4 +54,12 @@ import { PublicPageModule } from './modules/public-page/public-page.module';
     { provide: APP_INTERCEPTOR, useClass: ColdStartRetryInterceptor },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  /**
+   * Every request records its route, so a database connection retry can be
+   * logged against the request that needed it rather than anonymously.
+   */
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RouteContextMiddleware).forRoutes({ path: '*', method: RequestMethod.ALL });
+  }
+}
