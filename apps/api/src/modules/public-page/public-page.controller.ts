@@ -60,6 +60,16 @@ export class BranchPageController {
     // so a client following an old code is not told the page still works.
     res.status(live ? 200 : 404).send(html);
   }
+
+  @Public()
+  @Get(':branchId/card')
+  @ApiOperation({ summary: 'The print sheet: the card at its real size, and one button' })
+  async card(@Param('branchId') branchId: string, @Res() res: Response) {
+    const { html, live } = await this.pages.cardPage(branchId);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    res.status(live ? 200 : 404).send(html);
+  }
 }
 
 @ApiTags('public')
@@ -77,6 +87,24 @@ export class PublicPageController {
     const { buffer } = await this.pages.qrPng(branchId, size ? Number(size) : undefined);
     res.setHeader('Content-Type', 'image/png');
     // A public image with nothing secret in it: any page may show or save it.
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.status(200).send(buffer);
+  }
+
+  @Public()
+  @Get(':branchId/card.png')
+  @ApiProduces('image/png')
+  @ApiOperation({
+    summary: 'The printed card: the branch code with the centre logo inside it, the booking sentence and the page address',
+  })
+  async card(
+    @Param('branchId') branchId: string,
+    @Query('mm') widthMm: string | undefined,
+    @Res() res: Response,
+  ) {
+    const { buffer } = await this.pages.cardPng(branchId, widthMm ? Number(widthMm) : undefined);
+    res.setHeader('Content-Type', 'image/png');
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.status(200).send(buffer);

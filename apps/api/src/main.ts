@@ -17,7 +17,12 @@ async function bootstrap() {
   app.set('trust proxy', 1);
   // The branch page lives at /b/<id>, outside the api prefix: it is what a
   // printed QR opens, and a short path is what keeps the code sparse.
-  app.setGlobalPrefix('api', { exclude: [{ path: 'b/:branchId', method: RequestMethod.GET }] });
+  app.setGlobalPrefix('api', {
+    exclude: [
+      { path: 'b/:branchId', method: RequestMethod.GET },
+      { path: 'b/:branchId/card', method: RequestMethod.GET },
+    ],
+  });
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

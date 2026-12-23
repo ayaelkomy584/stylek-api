@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import QRCode from 'qrcode';
+import { BRANCH_CARD_ARABIC, BRANCH_CARD_LATIN, branchCard, qrWithLogo, stylekMark } from './branch-card';
+import { cardSheetHtml } from './card-sheet';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { publiclyVisibleBusinessWhere } from '../../common/subscription-gate';
 import { publicBase } from '../../common/branch-links';
@@ -27,6 +29,10 @@ const WEEKDAY_AR: Record<number, string> = {
 export const QR_SIZE_DEFAULT = 1024;
 export const QR_SIZE_MIN = 256;
 export const QR_SIZE_MAX = 2048;
+/** The printed card's width in millimetres: what a centre actually puts on the counter. */
+export const CARD_WIDTH_DEFAULT_MM = 90;
+export const CARD_WIDTH_MIN_MM = 40;
+export const CARD_WIDTH_MAX_MM = 200;
 /** A branch cannot hand out more than this many tickets in one day. */
 export const TICKETS_PER_DAY_MAX = 500;
 /**
@@ -50,7 +56,7 @@ export class PublicPageService {
   private async liveBranch(branchId: string) {
     return this.prisma.branch.findFirst({
       where: { id: branchId, deletedAt: null, status: 'active', business: publiclyVisibleBusinessWhere() },
-      select: { id: true },
+      select: { id: true, business: { select: { avatarBytes: true, avatarContentType: true, avatarUpdatedAt: true } } },
     });
   }
 
@@ -77,6 +83,66 @@ export class PublicPageService {
       color: { dark: '#000000ff', light: '#ffffffff' },
     });
     return { buffer, url, size: pixels };
+  }
+
+  /**
+   * The centre's own name and mark for the card's header. One business, one mark:
+   * every branch of the same centre carries the same logo above its code.
+   */
+  private async businessHeader(
+    branchId: string,
+  ): Promise<{ name: string; logo: Buffer | null }> {
+    const branch = await this.prisma.branch.findFirst({
+      where: { id: branchId },
+      select: {
+        business: {
+          select: { nameAr: true, avatarBytes: true, avatarUpdatedAt: true },
+        },
+      },
+    });
+    const business = branch?.business;
+    const logo =
+      business?.avatarBytes && business.avatarUpdatedAt ? Buffer.from(business.avatarBytes) : null;
+    return { name: business?.nameAr ?? '', logo };
+  }
+
+  /**
+   * The printed card: the code with the centre's logo inside it, the booking
+   * sentence, and the page address as text. The logo is the centre's own, and the
+   * STYLEK comb stands in until it uploads one.
+   */
+  async cardPng(
+    branchId: string,
+    widthMm?: number,
+  ): Promise<{ buffer: Buffer; url: string; widthMm: number }> {
+    const branch = await this.liveBranch(branchId);
+    if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'This branch is not live yet' });
+    const url = this.pageUrl(branchId);
+    const header = await this.businessHeader(branchId);
+    // The comb is always inside the code; the centre's own logo sits in the header.
+    const qr = await qrWithLogo(url, { size: 900, logo: stylekMark() });
+    const mm = Math.min(CARD_WIDTH_MAX_MM, Math.max(CARD_WIDTH_MIN_MM, Math.round(widthMm ?? CARD_WIDTH_DEFAULT_MM)));
+    const buffer = await branchCard({
+      title: header.name,
+      headerLogo: header.logo,
+      latin: BRANCH_CARD_LATIN,
+      arabic: BRANCH_CARD_ARABIC,
+      link: url,
+      qrPng: qr,
+      widthMm: mm,
+    });
+    return { buffer, url, widthMm: mm };
+  }
+
+  /**
+   * The sheet a centre prints from: the card at its real millimetre size, and a
+   * print button. Nothing else on it, because the only thing on the paper should
+   * be the card.
+   */
+  async cardPage(branchId: string): Promise<{ html: string; live: boolean }> {
+    const branch = await this.liveBranch(branchId);
+    if (!branch) return { html: cardSheetHtml(null), live: false };
+    return { html: cardSheetHtml(branchId), live: true };
   }
 
   /** Everything the page shows, in one query, so it renders in a single round trip. */
