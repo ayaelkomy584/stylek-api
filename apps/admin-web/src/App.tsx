@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, hasToken } from './lib/api';
 import LoginPage from './pages/Login';
+import { BrandMark } from './components/BrandLockup';
 import BusinessesPage from './pages/Businesses';
 import BranchesPage from './pages/Branches';
 import UsersPage from './pages/Users';
@@ -56,7 +57,10 @@ export default function App() {
   return (
     <div className="app">
       <aside className="sidebar">
-        <h1>ستايلك</h1>
+        <div className="brand">
+          <BrandMark height={20} />
+          <h1>ستايلك</h1>
+        </div>
         <p>لوحة إدارة المنصة</p>
         {visible.map((t) => (
           <button key={t.key} className={tab === t.key ? 'active' : ''} onClick={() => setTab(t.key)}>
