@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
-import { connectionErrorCode, currentRoute, RETRY_DELAY_MS, sleep } from './connection-error';
+import { connectionErrorCode, currentRoute, RETRY_DELAY_MS, retryableConnectionError, sleep } from './connection-error';
 
 /**
  * Serverless Postgres (Neon) scales compute to zero when idle, so the first
@@ -30,14 +30,14 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   }
 
   /**
-   * The same client with one safety net: a query whose connection was refused is
-   * run once more.
+   * The same client with one safety net: a query whose connection failed is run
+   * once more, but only when running it again cannot write anything twice.
    *
-   * A refused connection means the query never reached the database, so a second
-   * attempt at that same query cannot duplicate anything. That is the whole of
-   * what is retried: P1001 and P1002 only, once, and never a query that may have
-   * run. Each retry is logged at warn with the code and the route, so a pattern
-   * stays visible instead of disappearing into a clean answer.
+   * P1001 (the database was never reached) is retried on any operation. P1002
+   * (the server was reached and then timed out) is retried on reads only,
+   * because the statement may already have run. Each retry is logged at warn with
+   * the code, the operation and the route, so a pattern stays visible instead of
+   * disappearing into a clean answer.
    */
   withConnectionRetry(): PrismaService {
     const extended = this.$extends({
@@ -47,7 +47,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
             return await query(args);
           } catch (error) {
             const code = connectionErrorCode(error);
-            if (!code) throw error;
+            if (!code || !retryableConnectionError(code, operation)) throw error;
             this.logger.warn(
               `Connection error ${code} on ${model ?? 'query'}.${operation} at ${currentRoute()}: retrying once`,
             );

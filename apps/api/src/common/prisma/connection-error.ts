@@ -2,15 +2,40 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { PrismaClient } from '@prisma/client';
 
 /**
- * The only errors worth a retry.
+ * The only errors worth a retry, and what each one is allowed to retry.
  *
- * P1001 is "Can't reach database server" and P1002 is a connection that timed
- * out on the way in. Both mean the query never reached the database, so running
- * it again cannot duplicate a write. Everything else - a unique violation, a
- * failed transaction, a constraint - may already have run, and retrying it would
- * be a second attempt at something that happened. Those are never retried here.
+ * P1001 means the database was never reached, so the statement cannot have run
+ * and a second attempt is safe whatever the operation is.
+ *
+ * P1002 means the server was reached and then timed out. The statement may
+ * already have run, so a mutation retried on P1002 could write twice: a second
+ * booking, a second push, a second reward. Only reads are retried on P1002, and
+ * only model reads - not raw SQL, which can be a write or can be holding a lock
+ * inside a transaction.
+ *
+ * Every other error - a unique violation, a constraint, a failed transaction -
+ * is never retried, because it either already happened or tells us something.
  */
 const CONNECTION_ERROR_CODES = ['P1001', 'P1002'];
+
+/** Prisma operations that only read. */
+const READ_OPERATIONS = new Set([
+  'findUnique',
+  'findUniqueOrThrow',
+  'findFirst',
+  'findFirstOrThrow',
+  'findMany',
+  'count',
+  'aggregate',
+  'groupBy',
+]);
+
+/**
+ * Whether this failure may be retried for this operation. P1001: anything.
+ * P1002: reads only, because the statement may already have run.
+ */
+export const retryableConnectionError = (code: string, operation: string): boolean =>
+  code === 'P1001' || (code === 'P1002' && READ_OPERATIONS.has(operation));
 
 /** How long to wait before the single retry. */
 export const RETRY_DELAY_MS = 2000;
@@ -55,6 +80,9 @@ export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve
  * than being a method on it, so it works on the extended client too.
  */
 export const warmUpDatabase = async (prisma: PrismaClient, job: string): Promise<void> => {
+  // SELECT 1 reads nothing and writes nothing, so both codes are safe to retry
+  // here even though P1002 means the statement may have run: a second SELECT 1
+  // has no effect to duplicate.
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     try {
       await runWithRoute(`job ${job}`, () => prisma.$queryRaw`SELECT 1`);

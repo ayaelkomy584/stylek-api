@@ -9,9 +9,11 @@ import { connectionErrorCode } from '../prisma/connection-error';
  * happens to be the first visitor after a quiet period sees data, not a 500.
  * Writes are never retried here, because a retry could duplicate them.
  *
- * The retry is limited to the two connection errors that mean the query never
- * reached the database (P1001, P1002). Every other failure, including a pool
- * timeout, is left alone.
+ * Only P1001 is retried here: the database was never reached, so nothing ran.
+ * P1002 is not, because it means the server was reached and then timed out, and
+ * a GET handler in this app can write - the lazy expiry sweep runs inside the
+ * availability read - so re-running the handler could repeat a write. Every
+ * other failure, including a pool timeout, is left alone.
  */
 @Injectable()
 export class ColdStartRetryInterceptor implements NestInterceptor {
@@ -20,7 +22,7 @@ export class ColdStartRetryInterceptor implements NestInterceptor {
     const isRead = request.method === 'GET';
     return next.handle().pipe(
       catchError((error) => {
-        if (!isRead || !connectionErrorCode(error)) return throwError(() => error);
+        if (!isRead || connectionErrorCode(error) !== 'P1001') return throwError(() => error);
         return of(null).pipe(
           delay(2000),
           mergeMap(() => next.handle()),
