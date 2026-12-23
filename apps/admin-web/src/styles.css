@@ -132,6 +132,8 @@ input, select, textarea { font-family: inherit; }
   padding: var(--s20) var(--s14);
 }
 .brand { display: flex; align-items: center; gap: var(--s8); margin: 0 0 var(--s4); }
+/* The brand drawings are inline SVG from one file; the box sets the size. */
+.lockup svg, .mark svg { display: block; height: 100%; width: 100%; }
 .sidebar h1 { font-size: 19.5px; font-weight: 700; letter-spacing: -0.2px; margin: 0; color: var(--ink); }
 .sidebar p { margin: 0 0 var(--s20); font-size: 11.5px; font-weight: 500; color: var(--ink-2); }
 .sidebar button {
