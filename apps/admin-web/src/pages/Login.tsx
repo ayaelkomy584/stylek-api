@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, errorText, setToken } from '../lib/api';
+import { BrandLockup } from '../components/BrandLockup';
 
 const DEMO_ACCOUNTS = [
   { phone: '+201000000001', label: 'دخول تجريبي كمسؤول المنصة' },
@@ -96,9 +97,9 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
 
   return (
     <div className="login card">
-      <div style={{ textAlign: 'center', marginBottom: 8 }}>
-        <img src="/vectors/brand/stylek-lockup.svg" alt="STYLEK" height={34} style={{ maxWidth: '100%' }} />
-        <div style={{ color: 'var(--gold)', fontSize: 13, marginTop: 4 }}>ستايلك</div>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', color: 'var(--ink)', marginBottom: 8 }}>
+        <BrandLockup height={30} />
+        <div style={{ color: 'var(--gold)', fontSize: 13, marginTop: 6 }}>ستايلك</div>
       </div>
       <h2 style={{ color: 'var(--ink)', marginTop: 0 }}>ستايلك | لوحة إدارة المنصة</h2>
 
