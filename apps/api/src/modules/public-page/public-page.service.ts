@@ -31,6 +31,8 @@ export const QR_SIZE_MIN = 256;
 export const QR_SIZE_MAX = 2048;
 /** The printed card's width in millimetres: what a centre actually puts on the counter. */
 export const CARD_WIDTH_DEFAULT_MM = 90;
+/** An address that is still the old UUID form, from a card printed before slugs. */
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const CARD_WIDTH_MIN_MM = 40;
 export const CARD_WIDTH_MAX_MM = 200;
 /** A branch cannot hand out more than this many tickets in one day. */
@@ -53,16 +55,38 @@ export class PublicPageService {
    * business whose subscription is running. The page and the PNG must agree on
    * this, or a centre prints a code that leads nowhere.
    */
-  private async liveBranch(branchId: string) {
+  /**
+   * A branch by either address it answers to: its slug (what a card prints) or its
+   * UUID (what earlier cards printed, and what the app used before slugs existed).
+   * Both resolve to the same live branch; nothing else about them differs.
+   */
+  private async liveBranch(idOrSlug: string) {
     return this.prisma.branch.findFirst({
-      where: { id: branchId, deletedAt: null, status: 'active', business: publiclyVisibleBusinessWhere() },
-      select: { id: true, business: { select: { avatarBytes: true, avatarContentType: true, avatarUpdatedAt: true } } },
+      where: {
+        deletedAt: null,
+        status: 'active',
+        business: publiclyVisibleBusinessWhere(),
+        ...(UUID_PATTERN.test(idOrSlug) ? { id: idOrSlug } : { slug: idOrSlug }),
+      },
+      select: {
+        id: true,
+        slug: true,
+        business: { select: { avatarBytes: true, avatarContentType: true, avatarUpdatedAt: true } },
+      },
     });
   }
 
+  /**
+   * Where a printed code should point. The slug is the address; a branch created
+   * before slugs existed falls back to its UUID until the backfill has run.
+   */
+  private addressOf(branch: { id: string; slug: string | null }): string {
+    return branch.slug ?? branch.id;
+  }
+
   /** The address a printed code points at. The path never changes, only the host. */
-  pageUrl(branchId: string): string {
-    return `${publicBase()}/b/${branchId}`;
+  pageUrl(address: string): string {
+    return `${publicBase()}/b/${address}`;
   }
 
   /**
@@ -74,7 +98,7 @@ export class PublicPageService {
     const branch = await this.liveBranch(branchId);
     if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'This branch is not live yet' });
     const pixels = Math.min(QR_SIZE_MAX, Math.max(QR_SIZE_MIN, Math.round(size ?? QR_SIZE_DEFAULT)));
-    const url = this.pageUrl(branchId);
+    const url = this.pageUrl(this.addressOf(branch));
     const buffer = await QRCode.toBuffer(url, {
       type: 'png',
       width: pixels,
@@ -117,7 +141,7 @@ export class PublicPageService {
   ): Promise<{ buffer: Buffer; url: string; widthMm: number }> {
     const branch = await this.liveBranch(branchId);
     if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'This branch is not live yet' });
-    const url = this.pageUrl(branchId);
+    const url = this.pageUrl(this.addressOf(branch));
     const header = await this.businessHeader(branchId);
     // The comb is always inside the code; the centre's own logo sits in the header.
     const qr = await qrWithLogo(url, { size: 900, logo: stylekMark() });
@@ -139,21 +163,27 @@ export class PublicPageService {
    * print button. Nothing else on it, because the only thing on the paper should
    * be the card.
    */
-  async cardPage(branchId: string): Promise<{ html: string; live: boolean }> {
-    const branch = await this.liveBranch(branchId);
-    if (!branch) return { html: cardSheetHtml(null), live: false };
-    return { html: cardSheetHtml(branchId), live: true };
+  async cardPage(idOrSlug: string): Promise<{ html: string; live: boolean; slug: string | null }> {
+    const branch = await this.liveBranch(idOrSlug);
+    if (!branch) return { html: cardSheetHtml(null), live: false, slug: null };
+    return { html: cardSheetHtml(this.addressOf(branch)), live: true, slug: branch.slug };
   }
 
   /** Everything the page shows, in one query, so it renders in a single round trip. */
-  async page(branchId: string): Promise<{ html: string; live: boolean }> {
+  async page(idOrSlug: string): Promise<{ html: string; live: boolean; slug: string | null }> {
     const base = publicBase();
     const branch = await this.prisma.branch.findFirst({
       // The same gate as the PNG: a branch that is not live shows the page's
       // one sentence instead of its services.
-      where: { id: branchId, deletedAt: null, status: 'active', business: publiclyVisibleBusinessWhere() },
+      where: {
+        deletedAt: null,
+        status: 'active',
+        business: publiclyVisibleBusinessWhere(),
+        ...(UUID_PATTERN.test(idOrSlug) ? { id: idOrSlug } : { slug: idOrSlug }),
+      },
       select: {
         id: true,
+        slug: true,
         nameAr: true,
         phone: true,
         governorate: true,
@@ -188,8 +218,8 @@ export class PublicPageService {
     if (!branch || branch.business?.status !== 'approved') {
       // The one sentence, and live:false so the route answers as gone rather
       // than as a page that still works.
-      return { live: false, html: renderBranchPage({
-        branchId,
+      return { live: false, slug: null, html: renderBranchPage({
+        branchId: idOrSlug,
         branchName: '',
         businessName: '',
         logoUrl: null,
@@ -204,7 +234,8 @@ export class PublicPageService {
     }
     const businessId = branch.business.id;
     const data: PageData = {
-      branchId,
+      // The UUID, not the slug: the page's booking form posts to the branch by id.
+      branchId: branch.id,
       branchName: branch.nameAr,
       businessName: branch.business.nameAr,
       logoUrl: branch.business.avatarUpdatedAt ? `${base}/api/businesses/${businessId}/avatar` : null,
@@ -231,7 +262,7 @@ export class PublicPageService {
       weekdays: [0, 1, 2, 3, 4, 5, 6].map((i) => WEEKDAY_AR[i]),
       leadMinutes: GUEST_LEAD_HOURS * 60,
     };
-    return { live: true, html: renderBranchPage(data) };
+    return { live: true, slug: branch.slug ?? null, html: renderBranchPage(data) };
   }
 
   /**

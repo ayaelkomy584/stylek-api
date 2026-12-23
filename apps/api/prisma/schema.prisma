@@ -467,6 +467,10 @@ model Business {
 model Branch {
   id                    String       @id @default(uuid()) @db.Uuid
   businessId            String       @map("business_id") @db.Uuid
+  /// The branch's address in letters, printed on its card and encoded in its QR.
+  /// Generated once from the centre's name and never regenerated on rename: a
+  /// printed code cannot be recalled.
+  slug                  String?      @unique @db.VarChar(60)
   nameAr                String       @map("name_ar") @db.VarChar(160)
   phone                 String       @db.VarChar(20)
   governorate           String       @db.VarChar(80)

@@ -7,6 +7,7 @@ import type { Access } from '../../common/types/access.types';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { assertBothCardSides } from './id-card-rule';
 import { InviteService } from './invite.service';
+import { allocateBranchSlug } from '../../common/branch-slug';
 
 type SocialsInput = { facebook?: string | null; instagram?: string | null; tiktok?: string | null; whatsapp?: string | null };
 
@@ -151,9 +152,11 @@ export class BusinessesService {
             });
           }
         }
+        const branchSlug = await allocateBranchSlug(tx, business.nameAr);
         const branch = await tx.branch.create({
           data: {
             businessId: business.id,
+            slug: branchSlug,
             nameAr: branchInput.nameAr,
             phone: branchInput.phone,
             governorate: branchInput.governorate ?? '',

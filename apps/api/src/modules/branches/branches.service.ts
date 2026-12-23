@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { BranchStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { branchLinks } from '../../common/branch-links';
+import { allocateBranchSlug } from '../../common/branch-slug';
 import { AccessService } from '../rbac/access.service';
 import { AuditService } from '../audit/audit.service';
 import type { Access } from '../../common/types/access.types';
@@ -28,9 +29,15 @@ export class BranchesService {
   async create(actorId: string, access: Access, businessId: string, dto: CreateBranchInput) {
     this.access.assertBusiness(access, businessId);
     return this.prisma.$transaction(async (tx) => {
+      const business = await tx.business.findUniqueOrThrow({
+        where: { id: businessId },
+        select: { nameAr: true },
+      });
+      const slug = await allocateBranchSlug(tx, business.nameAr);
       const branch = await tx.branch.create({
         data: {
           businessId,
+          slug,
           nameAr: dto.nameAr,
           phone: dto.phone,
           governorate: dto.governorate,
@@ -69,7 +76,7 @@ export class BranchesService {
       }),
       this.prisma.branch.count({ where }),
     ]);
-    return { data: data.map((row) => ({ ...row, ...branchLinks(row.id) })), total };
+    return { data: data.map((row) => ({ ...row, ...branchLinks(row) })), total };
   }
 
   async listAccessible(access: Access, q: { city?: string; limit: number; offset: number }) {
@@ -99,7 +106,7 @@ export class BranchesService {
     return {
       data: data.map(({ business, ...branch }) => ({
         ...branch,
-        ...branchLinks(branch.id),
+        ...branchLinks(branch),
         business: business
           ? {
               id: business.id,
@@ -129,7 +136,7 @@ export class BranchesService {
     });
     if (!branch) throw new NotFoundException({ code: 'BRANCH_NOT_FOUND', message: 'Unknown branch' });
     this.access.assertBranch(access, branch);
-    return { ...branch, ...branchLinks(branch.id) };
+    return { ...branch, ...branchLinks(branch) };
   }
 
   async update(

@@ -35,6 +35,15 @@ const PLATE_OVERLAP = 1.12;
 const MARK_SHARE = 0.22;
 
 /**
+ * And as a count of the code's own squares. A short address makes a smaller
+ * version of the code, where a mark measured only in pixels covers more of the
+ * modules and the strictest decoder loses the timing pattern across the middle.
+ * Capping it at this many modules keeps the code readable whatever length the
+ * address turns out to be: the short slug still scans where the long UUID did.
+ */
+const MARK_MODULES_MAX = 10;
+
+/**
  * The comb. A missing asset must not take the card down: a code without a mark
  * still books, and that is better than no code at all.
  */
@@ -54,7 +63,8 @@ export const stylekMark = (): Buffer | null => {
  * to survive being printed and then photographed by a cheap camera. At H this URL
  * is version 8, 49 modules; with the mark at 22% of the width the code still
  * decoded in two independent decoders at every size, blur, tilt and JPEG quality
- * tried, down to a 220px capture.
+ * tried, down to a 220px capture. A short slug is a smaller version of the code,
+ * so the mark is capped by modules as well as by width.
  */
 export const qrWithLogo = async (url: string, options: { size: number; logo?: Buffer | null }): Promise<Buffer> => {
   const { size, logo } = options;
@@ -67,7 +77,9 @@ export const qrWithLogo = async (url: string, options: { size: number; logo?: Bu
   });
   if (!logo) return plain;
 
-  const markWidth = Math.round(size * MARK_SHARE);
+  const grid = QRCode.create(url, { errorCorrectionLevel: 'H' }).modules.size;
+  const modulePx = size / (grid + 8);
+  const markWidth = Math.round(Math.min(size * MARK_SHARE, modulePx * MARK_MODULES_MAX));
   const inset = Math.round(markWidth * 0.06);
   const drawn = await sharp(logo)
     .resize({ width: markWidth - inset * 2, fit: 'inside', background: { r: 0, g: 0, b: 0, alpha: 0 } })

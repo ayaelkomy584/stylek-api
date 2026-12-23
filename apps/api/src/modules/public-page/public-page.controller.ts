@@ -53,7 +53,13 @@ export class BranchPageController {
   @Get(':branchId')
   @ApiOperation({ summary: 'The branch page: name, logo, photos, address, hours, services and the two actions' })
   async page(@Param('branchId') branchId: string, @Res() res: Response) {
-    const { html, live } = await this.pages.page(branchId);
+    const { html, live, slug } = await this.pages.page(branchId);
+    // A card printed before slugs carries the UUID. It still lands, and lands on
+    // the address the next card will print, so the two never drift apart.
+    if (live && slug && branchId !== slug) {
+      res.redirect(301, `/b/${slug}`);
+      return;
+    }
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=60');
     // A branch that is gone answers as gone, with the same readable sentence,
@@ -65,7 +71,11 @@ export class BranchPageController {
   @Get(':branchId/card')
   @ApiOperation({ summary: 'The print sheet: the card at its real size, and one button' })
   async card(@Param('branchId') branchId: string, @Res() res: Response) {
-    const { html, live } = await this.pages.cardPage(branchId);
+    const { html, live, slug } = await this.pages.cardPage(branchId);
+    if (live && slug && branchId !== slug) {
+      res.redirect(301, `/b/${slug}/card`);
+      return;
+    }
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=60');
     res.status(live ? 200 : 404).send(html);

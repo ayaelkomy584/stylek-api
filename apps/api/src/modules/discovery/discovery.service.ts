@@ -80,7 +80,7 @@ export class DiscoveryService {
       nameAr: branch.nameAr,
       businessId: branch.businessId,
       // The page the printed code opens, and the code itself.
-      ...branchLinks(branch.id),
+      ...branchLinks(branch),
       businessName: branch.business?.nameAr ?? null,
       avatarUrl: branch.business?.avatarUpdatedAt ? `/api/businesses/${branch.businessId}/avatar` : null,
       // The shop's own photos, in the order the owner arranged them.

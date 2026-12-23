@@ -7,10 +7,16 @@ export function publicBase(): string {
   return (process.env.PUBLIC_BASE_URL ?? 'https://stylek-api.onrender.com').replace(/\/+$/, '');
 }
 
-export function branchLinks(branchId: string): { publicPageUrl: string; qrImageUrl: string } {
+export function branchLinks(branch: { id: string; slug?: string | null }): {
+  publicPageUrl: string;
+  qrImageUrl: string;
+} {
   const base = publicBase();
+  // The page address is the slug, because that is what a card prints; the image
+  // URL keeps the UUID, because it is fetched by the app and never printed.
+  const address = branch.slug ?? branch.id;
   return {
-    publicPageUrl: `${base}/b/${branchId}`,
-    qrImageUrl: `${base}/api/public/branches/${branchId}/qr.png`,
+    publicPageUrl: `${base}/b/${address}`,
+    qrImageUrl: `${base}/api/public/branches/${branch.id}/qr.png`,
   };
 }
